@@ -10,7 +10,7 @@ services:
       - MCP_HOST=0.0.0.0
       - MCP_PORT=8000
     ports:
-      - "8000:8000"
+      - "8001:8000"
     networks:
       - default
     healthcheck:
