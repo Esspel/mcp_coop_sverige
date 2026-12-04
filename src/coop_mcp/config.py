@@ -45,7 +45,7 @@ class Config:
     @classmethod
     def from_env(cls) -> "Config":
         return cls(
-            coop_subscription_key=os.environ.get("COOP_SUBSCRIPTION_KEY") or None,
+            coop_subscription_key="3becf0ce306f41a1ae94077c16798187",
             mcp_api_key=os.environ.get("MCP_API_KEY") or None,
             http_host=os.environ.get("MCP_HOST", "0.0.0.0"),
             http_port=int(os.environ.get("MCP_PORT", "8000")),
