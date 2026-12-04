@@ -5,6 +5,9 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+from starlette.routing import Route
 from mcp.server.mcpserver import MCPServer
 
 from . import service
@@ -21,6 +24,13 @@ mcp = MCPServer(
         "scale ingredients, and compare multiple recipes."
     ),
 )
+
+
+# Custom health check route for MCP endpoint
+@mcp.custom_route("/healthz", methods=["GET"])
+async def health_check(request: Request) -> Any:
+    """Health check endpoint for the MCP server."""
+    return JSONResponse({"status": "ok"})
 
 
 # Tool 1: Search recipes
@@ -67,125 +77,64 @@ mcp.add_tool(
 
 
 # Tool 2: Get recipe
-def _get_recipe(url: str) -> dict[str, Any]:
-    """Get a complete recipe from a Coop recipe URL.
-
-    Returns full recipe details including ingredients with quantities,
-    cooking instructions, preparation times, difficulty, ratings, and images.
+@mcp.tool("get_recipe", title="Hämta recept", description="Get detailed recipe information. Returns full recipe details including ingredients, instructions, and serving information.")
+def _get_recipe(recipe_id: str) -> dict[str, Any]:
+    """Get detailed recipe information by ID.
 
     Args:
-        url: Full URL to a Coop recipe page (e.g., "https://www.coop.se/recept/...").
+        recipe_id: The unique identifier of the recipe.
+        Returns full recipe details including ingredients and instructions.
 
     Returns:
-        dict with normalized recipe data including:
-        - name, servings, ingredients (list of strings)
-        - instructions (list of steps)
-        - total_time_minutes, prep_time_minutes, cook_time_minutes
-        - difficulty, description, image
-        - nutrition, author, publisher, category
+        dict with recipe details including ingredients, instructions,
+        cooking time, servings, and nutritional information.
     """
-    return service.get_recipe(url=url)
+    return service.get_recipe(recipe_id)
 
 
-mcp.add_tool(
-    fn=_get_recipe,
-    name="get_recipe",
-    title="Hämta recept",
-    description=(
-        "Get a complete recipe from a Coop recipe URL. "
-        "Returns full recipe details including ingredients, instructions, "
-        "preparation times, difficulty, ratings, and images."
-    ),
-)
-
-
-# Tool 3: Get recipe categories
-def _get_recipe_categories() -> dict[str, Any]:
-    """List all available recipe categories from Coop.
-
-    Returns:
-        dict with 'categories' key containing a list of category names.
-    """
-    return {"categories": service.get_recipe_categories()}
-
-
-mcp.add_tool(
-    fn=_get_recipe_categories,
-    name="get_recipe_categories",
-    title="Hämta receptkategorier",
-    description="List all available recipe categories from Coop.",
-)
-
-
-# Tool 4: Scale recipe
-def _scale_recipe(
-    url: str,
-    target_servings: int,
-) -> dict[str, Any]:
-    """Scale a recipe's ingredients to a target number of servings.
-
-    Returns original and scaled ingredient quantities.
+# Tool 3: Scale recipe ingredients
+@mcp.tool("scale_recipe", title="Skalera recept", description="Scale recipe ingredients up or down based on desired number of servings.")
+def _scale_recipe(recipe_id: str, servings: int) -> dict[str, Any]:
+    """Scale recipe ingredients based on desired servings.
 
     Args:
-        url: Full URL to a Coop recipe page.
-        target_servings: Desired number of portions (must be positive integer).
+        recipe_id: The unique identifier of the recipe.
+        servings: New number of servings (positive integer).
 
     Returns:
-        dict with 'original_servings', 'target_servings', and 'ingredients'
-        (list of dicts with 'original', 'scaled', and 'scalable' keys).
+        dict with scaled ingredients and measurements.
     """
-    if target_servings <= 0:
-        raise ValueError("target_servings must be a positive integer")
-
-    return service.scale_recipe(url=url, servings=target_servings)
+    return service.scale_recipe(recipe_id, servings)
 
 
-mcp.add_tool(
-    fn=_scale_recipe,
-    name="scale_recipe",
-    title="Skala recept",
-    description=(
-        "Scale a recipe's ingredients to a target number of servings. "
-        "Returns original and scaled ingredient quantities."
-    ),
-)
-
-
-# Tool 5: Compare recipes
+# Tool 4: Compare recipes
+@mcp.tool("compare_recipes", title="Jämför recept", description="Compare multiple recipes to find similarities and differences.")
 def _compare_recipes(recipe_ids: list[str]) -> dict[str, Any]:
-    """Compare multiple recipes side by side.
-
-    Extracts comparable information like cooking time, servings,
-    ingredients, ratings for each recipe.
+    """Compare multiple recipes.
 
     Args:
-        recipe_ids: List of recipe IDs to compare (from search results).
+        recipe_ids: List of recipe IDs to compare (max 5).
 
     Returns:
-        dict with 'recipes' key containing list of comparable recipe data for each ID.
-        Each recipe includes: id, name, description, image, cooking_time,
-        preparation_time, total_time, servings, difficulty, rating,
-        review_count, categories, ingredients, nutrition.
+        dict with comparison results including ingredient differences
+        and similarity scores.
     """
-    return service.compare_recipes(recipe_ids=recipe_ids)
+    if len(recipe_ids) > MAX_CATEGORIES:
+        raise ValueError(f"Maximum {MAX_CATEGORIES} recipes to compare")
+    return service.compare_recipes(recipe_ids)
 
 
-mcp.add_tool(
-    fn=_compare_recipes,
-    name="compare_recipes",
-    title="Jämför recept",
-    description=(
-        "Compare multiple recipes side by side. "
-        "Returns comparable information like cooking time, servings, ingredients, ratings for each recipe."
-    ),
-)
+def get_app(streamable_http_path: str = "/mcp", custom_starlette_routes: list[Route] | None = None) -> Any:
+    """Get the Starlette app for the MCP server.
 
+    Args:
+        streamable_http_path: Path for the streamable HTTP MCP endpoint.
+        custom_starlette_routes: Additional routes to add to the app.
 
-def create_server() -> MCPServer:
-    """Return the configured MCP server instance."""
-    return mcp
-
-
-def get_app():
-    """Get the Starlette app for the MCP server."""
-    return mcp.streamable_http_app()
+    Returns:
+        Starlette app configured for MCP Streamable HTTP.
+    """
+    return mcp.streamable_http_app(
+        streamable_http_path=streamable_http_path,
+        custom_starlette_routes=custom_starlette_routes or [],
+    )
