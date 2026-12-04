@@ -4,7 +4,6 @@ and optional API-key middleware."""
 from __future__ import annotations
 
 import logging
-from typing import Any
 
 from starlette.middleware import Middleware
 
@@ -27,10 +26,14 @@ def setup_service() -> None:
 
 
 def build_app():
-    """Build the Starlette app: MCP streamable HTTP at /mcp."""
+    """Build the Starlette app: MCP streamable HTTP at /mcp.
+
+    The health endpoint is registered via @mcp.custom_route in mcp_server.py.
+    """
     cfg = load_config()
 
-    # Get the MCP app - the health route is already registered via @mcp.custom_route
+    # streamable_http_app() wires up the session manager's lifespan, which
+    # starts/stops the StreamableHTTP session manager around the app's life.
     app = mcp.streamable_http_app(
         streamable_http_path=cfg.api_path,
     )
