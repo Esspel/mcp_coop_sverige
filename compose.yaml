@@ -1,0 +1,23 @@
+services:
+  mcp-coop:
+    build: .
+    image: mcp-coop
+    container_name: mcp-coop
+    restart: unless-stopped
+    environment:
+      - COOP_SUBSCRIPTION_KEY=${COOP_SUBSCRIPTION_KEY}
+      - MCP_API_KEY=${MCP_API_KEY:-}
+      - MCP_HOST=0.0.0.0
+      - MCP_PORT=8000
+    ports:
+      - "8000:8000"
+    networks:
+      - default
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+networks:
+  default:

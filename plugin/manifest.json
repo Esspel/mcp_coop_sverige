@@ -1,0 +1,10 @@
+{
+  "name": "Coop Recept",
+  "description": "Sök och hämta recept från Coop Sverige genom MCP-verktyg. Använd verktygen för att söka recept, hämta fullständiga receptuppgifter, skala portionsmängder och jämföra flera recept.",
+  "version": "1.0.0",
+  "mcp": {
+    "type": "http",
+    "baseUrl": "http://localhost:8000/mcp",
+    "transport": "streamable-http"
+  }
+}
