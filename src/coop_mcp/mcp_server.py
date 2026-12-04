@@ -11,9 +11,18 @@ from starlette.routing import Route
 from mcp.server.mcpserver import MCPServer
 
 from . import service
-from .config import MAX_CATEGORIES, MAX_LIMIT, MAX_QUERY_LENGTH, MIN_LIMIT
+from .config import MAX_LIMIT, MIN_LIMIT
 
 logger = logging.getLogger("coop_mcp")
+
+
+def create_server() -> MCPServer:
+    """Factory function to create a fresh MCP server instance.
+
+    This is useful for testing, to avoid shared state between tests.
+    """
+    return mcp
+
 
 # Create MCP server instance
 mcp = MCPServer(
@@ -55,7 +64,6 @@ def _search_recipes(
         dict with 'total', 'returned', 'items' (list of recipe summaries),
         and 'categories' (available categories).
     """
-    # Validate limit
     if limit < MIN_LIMIT:
         limit = MIN_LIMIT
     elif limit > MAX_LIMIT:
@@ -77,64 +85,58 @@ mcp.add_tool(
 
 
 # Tool 2: Get recipe
-@mcp.tool("get_recipe", title="Hämta recept", description="Get detailed recipe information. Returns full recipe details including ingredients, instructions, and serving information.")
-def _get_recipe(recipe_id: str) -> dict[str, Any]:
-    """Get detailed recipe information by ID.
+@mcp.tool("get_recipe", title="Hämta recept", description="Get detailed recipe information from a Coop recipe page. Pass the recipe's 'id' from search_recipes results (preferred) or 'url' as a fallback.")
+def _get_recipe(recipe_id: int | str | None = None, url: str | None = None) -> dict[str, Any]:
+    """Get detailed recipe information by recipe ID or URL.
 
     Args:
-        recipe_id: The unique identifier of the recipe.
-        Returns full recipe details including ingredients and instructions.
+        recipe_id: Recipe ID from search_recipes results. This is the same
+                     value as externalId in the Coop detail API.
+        url: URL of the Coop recipe page, i.e. the 'url' field from
+             search_recipes results. Optional if recipe_id is provided.
 
     Returns:
         dict with recipe details including ingredients, instructions,
         cooking time, servings, and nutritional information.
     """
-    return service.get_recipe(recipe_id)
+    return service.get_recipe(url=url, recipe_id=recipe_id)
 
 
 # Tool 3: Scale recipe ingredients
-@mcp.tool("scale_recipe", title="Skalera recept", description="Scale recipe ingredients up or down based on desired number of servings.")
-def _scale_recipe(recipe_id: str, servings: int) -> dict[str, Any]:
+@mcp.tool("scale_recipe", title="Skalera recept", description="Scale a recipe's ingredients to a target number of servings. Pass the recipe's 'id' from search_recipes results (preferred) or 'url' as a fallback.")
+def _scale_recipe(servings: int, url: str | None = None, recipe_id: int | str | None = None) -> dict[str, Any]:
     """Scale recipe ingredients based on desired servings.
 
     Args:
-        recipe_id: The unique identifier of the recipe.
         servings: New number of servings (positive integer).
+        url: URL of the Coop recipe page, i.e. the 'url' field from
+             search_recipes results. Optional if recipe_id is provided.
+        recipe_id: Recipe ID from search_recipes results. This is the same
+                     value as externalId in the Coop detail API.
 
     Returns:
         dict with scaled ingredients and measurements.
     """
-    return service.scale_recipe(recipe_id, servings)
+    return service.scale_recipe(url=url, servings=servings, recipe_id=recipe_id)
 
 
 # Tool 4: Compare recipes
-@mcp.tool("compare_recipes", title="Jämför recept", description="Compare multiple recipes to find similarities and differences.")
-def _compare_recipes(recipe_ids: list[str]) -> dict[str, Any]:
+@mcp.tool("compare_recipes", title="Jämför recept", description="Compare multiple recipes to find similarities and differences. Pass the recipes' 'id' fields from search_recipes results (max 5).")
+def _compare_recipes(recipe_ids: list[int | str] | None = None, urls: list[str] | None = None) -> dict[str, Any]:
     """Compare multiple recipes.
 
     Args:
-        recipe_ids: List of recipe IDs to compare (max 5).
+        recipe_ids: List of recipe IDs from search_recipes results (max 5).
+                    This is the preferred method as it uses the detail API.
+        urls: Alternative list of Coop recipe page URLs from search results (max 5).
 
     Returns:
         dict with comparison results including ingredient differences
         and similarity scores.
     """
-    if len(recipe_ids) > MAX_CATEGORIES:
-        raise ValueError(f"Maximum {MAX_CATEGORIES} recipes to compare")
-    return service.compare_recipes(recipe_ids)
-
-
-def get_app(streamable_http_path: str = "/mcp", custom_starlette_routes: list[Route] | None = None) -> Any:
-    """Get the Starlette app for the MCP server.
-
-    Args:
-        streamable_http_path: Path for the streamable HTTP MCP endpoint.
-        custom_starlette_routes: Additional routes to add to the app.
-
-    Returns:
-        Starlette app configured for MCP Streamable HTTP.
-    """
-    return mcp.streamable_http_app(
-        streamable_http_path=streamable_http_path,
-        custom_starlette_routes=custom_starlette_routes or [],
-    )
+    if recipe_ids:
+        if len(recipe_ids) > 5:
+            raise ValueError("Maximum 5 recipes to compare")
+    if urls and len(urls) > 5:
+        raise ValueError("Maximum 5 recipes to compare")
+    return service.compare_recipes(urls=urls or [], external_ids=recipe_ids)

@@ -7,7 +7,16 @@ from typing import Any
 
 import httpx
 
-from .config import COOP_API_BASE_URL, COOP_API_VERSION, COOP_SEARCH_PATH, HTTP_TIMEOUT, MAX_RETRIES, RETRY_BACKOFF_SECONDS
+from .config import (
+    COOP_API_BASE_URL,
+    COOP_API_VERSION,
+    COOP_RECIPE_API_BASE_URL,
+    COOP_RECIPE_API_VERSION,
+    COOP_SEARCH_PATH,
+    HTTP_TIMEOUT,
+    MAX_RETRIES,
+    RETRY_BACKOFF_SECONDS,
+)
 
 
 class CoopAPIError(Exception):
@@ -118,3 +127,49 @@ class CoopAPIClient:
                 if attempt < MAX_RETRIES:
                     time.sleep(RETRY_BACKOFF_SECONDS * (2**attempt))
         raise CoopAPIError(f"Coop API request failed: {last_error}")
+
+    def get_recipe_by_id(self, recipe_id: int | str) -> dict[str, Any]:
+        """Get a full recipe by its external ID (the numeric Coop recipe ID).
+
+        Uses Coop's dedicated recipe detail endpoint which returns all
+        parts, ingredients, and cooking instructions.
+
+        Args:
+            recipe_id: The numeric externalId of the recipe (not the search result id).
+
+        Returns:
+            Full recipe detail dict with recipePart, ingredients, cookingInstructions, etc.
+        """
+        url = f"{COOP_RECIPE_API_BASE_URL}/recipes/{recipe_id}?api-version={COOP_RECIPE_API_VERSION}"
+        response = self._client.get(
+            url,
+            headers={
+                "Accept": "application/json",
+                "Ocp-Apim-Subscription-Key": self._api_key,
+            },
+        )
+        response.raise_for_status()
+        return response.json()
+
+    def get_recipes_by_external_ids(self, external_ids: list[int | str]) -> list[dict[str, Any]]:
+        """Get multiple recipes by their external IDs in one request.
+
+        Args:
+            external_ids: List of numeric externalIds of recipes.
+
+        Returns:
+            List of full recipe detail dicts (preserves order; missing return empty dict).
+        """
+        if not external_ids:
+            return []
+        ids_param = ",".join(str(i) for i in external_ids)
+        url = f"{COOP_RECIPE_API_BASE_URL}/recipes?recipeIds={ids_param}&api-version={COOP_RECIPE_API_VERSION}"
+        response = self._client.get(
+            url,
+            headers={
+                "Accept": "application/json",
+                "Ocp-Apim-Subscription-Key": self._api_key,
+            },
+        )
+        response.raise_for_status()
+        return response.json()

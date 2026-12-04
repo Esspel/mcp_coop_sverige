@@ -10,8 +10,17 @@ COOP_API_BASE_URL = "https://external.api.coop.se"
 COOP_SEARCH_PATH = "/personalization/search/recipes"
 COOP_API_VERSION = "v1"
 
+# Coop recipe detail API (serves full recipes by id, same subscription key)
+COOP_RECIPE_API_BASE_URL = "https://proxy.api.coop.se/external/recipe"
+COOP_RECIPE_API_VERSION = "v1"
+
 # Allowed domains for fetching recipe pages (Coop only).
 ALLOWED_COOP_DOMAINS: tuple[str, ...] = ("coop.se", "coopen.se")
+
+# Base URL for the public Coop website. The search API returns recipe 'url'
+# fields as relative paths (e.g. '/recept/...') that need this base to
+# become fetchable absolute URLs.
+COOP_WEBSITE_BASE_URL = "https://www.coop.se"
 
 # HTTP client defaults
 HTTP_TIMEOUT: float = 15.0
