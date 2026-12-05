@@ -1,7 +1,5 @@
 /* Coop Sverige theme extending @openai/apps-sdk-ui design system */
 
-@import "@openai/apps-sdk-ui/css";
-
 :root {
   /* Coop Color Palette - override design tokens */
   --color-primary: #008A14;
