@@ -319,9 +319,13 @@ async def compare_recipes(
         return {"error": "Maximum 5 recipes can be compared at once"}
     if urls and len(urls) > 5:
         return {"error": "Maximum 5 recipes can be compared at once"}
+    # Must have at least 2 recipes total
+    total_recipes = (len(recipe_ids) if recipe_ids else 0) + (len(urls) if urls else 0)
+    if total_recipes < 2:
+        return {"error": "At least 2 recipes required for comparison"}
 
     try:
-        return service.compare_recipes(recipe_ids=recipe_ids, urls=urls)
+        return service.compare_recipes(urls=urls or [], external_ids=recipe_ids or [])
     except CoopAPIError as e:
         logger.error("Coop API error in compare_recipes: %s", e)
         return {"error": f"Coop API error: {str(e)}"}
