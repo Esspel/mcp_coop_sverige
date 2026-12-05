@@ -1,20 +1,21 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
   Button,
   Badge,
+  Icon,
+  Alert,
+  Card,
+  CardHeader,
+  CardTitle,
+  CardContent,
   Flex,
   Text,
-  Icon,
-  Toast,
-  ToastProvider,
-  Toaster,
   Separator,
-} from '@openai/apps-sdk-ui';
+  Input,
+  Skeleton,
+  SkeletonText,
+} from '../lib/apps-sdk-ui';
+import { useMcpTool } from '../hooks/useMcpTool';
 
 interface Recipe {
   id: number | string;
@@ -48,450 +49,389 @@ interface ScaledIngredientGroup {
     unit?: string;
     prefix?: string;
     scaled_quantity_text?: string;
-    scalable?: boolean;
-    original_text?: string;
-    postPreparation?: string;
-    prePreparation?: string;
-    checked?: boolean;
   }>;
 }
 
-export function RecipeDetailWidget() {
-  const [recipe, setRecipe] = useState<Recipe | null>(null);
-  const [loading, setLoading] = useState(true);
+interface RecipeDetailArgs {
+  recipe_id?: number | string;
+  servings?: number;
+}
+
+interface RecipeDetailResult extends Recipe {
+  scaled_ingredient_groups?: ScaledIngredientGroup[];
+  target_servings?: number;
+}
+
+interface RecipeDetailWidgetProps {
+  initialArgs?: RecipeDetailArgs;
+  initialResult?: RecipeDetailResult;
+}
+
+export function RecipeDetailWidget({ initialArgs, initialResult }: RecipeDetailWidgetProps) {
+  const { callTool, loading, lastError, isConnected } = useMcpTool();
   const [error, setError] = useState<string | null>(null);
-  const [originalServings, setOriginalServings] = useState(4);
-  const [currentServings, setCurrentServings] = useState(4);
-  const [scaledGroupsCache, setScaledGroupsCache] = useState<Map<number, ScaledIngredientGroup[]>>(new Map());
+  const [recipe, setRecipe] = useState<RecipeDetailResult | null>(null);
+  const [currentServings, setCurrentServings] = useState<number>(initialArgs?.servings || 0);
+  const [originalServings, setOriginalServings] = useState<number>(0);
+  const [isScaled, setIsScaled] = useState(false);
+  const [scalingInProgress, setScalingInProgress] = useState(false);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const recipeId = params.get('recipe_id');
-    if (recipeId) {
-      loadRecipe(parseInt(recipeId, 10));
-    } else {
-      setError('Ingen recept-ID angiven');
-      setLoading(false);
+    if (!isConnected) {
+      setError('Not connected to MCP host');
+      return;
+    }
+    setError(null);
+
+    if (initialResult) {
+      setRecipe(initialResult);
+      if (initialResult.servings) {
+        setCurrentServings(initialResult.servings);
+        setOriginalServings(initialResult.servings);
+      }
+      if (initialResult.scaled_ingredient_groups) {
+        setIsScaled(true);
+      }
+      return;
     }
 
-    // Listen for skybridge tool calls
-    if (window.skybridge) {
-      window.skybridge.onMessage((message: any) => {
-        if (message.method === 'tools/call' && message.params?.name === 'get_recipe') {
-          const args = message.params.arguments || {};
-          if (args.recipe_id) {
-            loadRecipe(args.recipe_id);
-          }
+    if (initialArgs?.recipe_id) {
+      fetchRecipe(initialArgs.recipe_id, initialArgs.servings);
+    }
+  }, [initialArgs?.recipe_id, initialArgs?.servings, isConnected]);
+
+  const fetchRecipe = useCallback(async (recipeId: number | string, servings?: number) => {
+    setError(null);
+    try {
+      const result = await callTool<RecipeDetailResult>('get_recipe', { recipe_id: recipeId, servings });
+      if (result.isError) {
+        setError(result.error || 'Failed to fetch recipe');
+        return;
+      }
+      if (result.data) {
+        setRecipe(result.data);
+        if (result.data.servings) {
+          setCurrentServings(result.data.servings);
+          setOriginalServings(result.data.servings);
         }
-      });
+        if (result.data.scaled_ingredient_groups) {
+          setIsScaled(true);
+        }
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch recipe');
     }
-  }, []);
+  }, [callTool]);
 
-  const loadRecipe = async (recipeId: number) => {
-    setLoading(true);
+  const handleScale = useCallback(async (servings: number) => {
+    if (!recipe || scalingInProgress) return;
+    if (!recipe.id) return;
+
+    setScalingInProgress(true);
     setError(null);
 
     try {
-      const result = await callTool('get_recipe', { recipe_id: recipeId });
-      if (result) {
-        setRecipe(result);
-        setOriginalServings(result.servings || 4);
-        setCurrentServings(result.servings || 4);
-
-        // Cache scaled ingredient groups if available
-        if (result.scaled_ingredient_groups && result.target_servings) {
-          const cache = new Map(scaledGroupsCache);
-          cache.set(result.target_servings, result.scaled_ingredient_groups);
-          setScaledGroupsCache(cache);
-        }
+      const result = await callTool<RecipeDetailResult>('scale_recipe', { recipe_id: recipe.id, servings });
+      if (result.isError) {
+        setError(result.error || 'Failed to scale recipe');
+        // Revert on error
+        setCurrentServings(originalServings);
+        return;
+      }
+      if (result.data) {
+        setRecipe(result.data);
+        setCurrentServings(servings);
+        setIsScaled(true);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Kunde inte ladda receptet');
+      setError(err instanceof Error ? err.message : 'Failed to scale recipe');
+      setCurrentServings(originalServings);
     } finally {
-      setLoading(false);
+      setScalingInProgress(false);
     }
+  }, [recipe, originalServings, scalingInProgress, callTool]);
+
+  const formatTime = (minutes?: number) => {
+    if (!minutes) return '—';
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    return h > 0 ? `${h}h ${m}min` : `${m}min`;
   };
 
-  const callTool = async (name: string, args: any): Promise<any> => {
-    if (window.skybridge) {
-      return new Promise((resolve, reject) => {
-        const id = Math.random().toString(36).substr(2, 9);
-        const message = {
-          jsonrpc: '2.0',
-          id,
-          method: 'tools/call',
-          params: { name, arguments: args },
-        };
-
-        const handler = (msg: any) => {
-          if (msg.id === id) {
-            window.skybridge?.onMessage(handler);
-            if (msg.error) reject(new Error(msg.error.message));
-            else resolve(msg.result);
-          }
-        };
-        window.skybridge.onMessage(handler);
-        window.skybridge.send(message);
-      });
-    }
-    throw new Error('No skybridge connection');
-  };
-
-  const scaleRecipe = async (servings: number) => {
-    if (!recipe) return;
-
-    setLoading(true);
-    try {
-      const result = await callTool('scale_recipe', { recipe_id: recipe.id, servings });
-      if (result?.scaled_ingredient_groups) {
-        const cache = new Map(scaledGroupsCache);
-        cache.set(result.target_servings, result.scaled_ingredient_groups);
-        setScaledGroupsCache(cache);
-        setCurrentServings(result.target_servings);
-        setOriginalServings(result.original_servings);
-        showToast(`Portioner ändrade till ${result.target_servings}`);
+  const formatQuantity = (ing: any) => {
+    if (ing.scaled_quantity_text) return ing.scaled_quantity_text;
+    if (ing.quantity_min !== undefined && ing.quantity_max !== undefined) {
+      if (ing.quantity_min === ing.quantity_max) {
+        return `${ing.quantity_min}${ing.unit ? ` ${ing.unit}` : ''}`;
       }
-    } catch (err) {
-      showToast('Kunde inte skala receptet', 'error');
-    } finally {
-      setLoading(false);
+      return `${ing.quantity_min}-${ing.quantity_max}${ing.unit ? ` ${ing.unit}` : ''}`;
     }
+    if (ing.quantity_min !== undefined) {
+      return `${ing.quantity_min}${ing.unit ? ` ${ing.unit}` : ''}`;
+    }
+    return '—';
   };
 
-  const changePortions = (delta: number) => {
-    const newServings = currentServings + delta;
-    if (newServings < 1) return;
+  const renderIngredient = (ing: any) => (
+    <Flex align="center" gap="2" key={ing.key || ing.name} className="py-1">
+      <Text size="sm" color="secondary" className="w-24 shrink-0">
+        {ing.prefix ? `${ing.prefix} ` : ''}{ing.name}
+      </Text>
+      <Text size="sm" weight="medium" color="primary" className="flex-1 text-right">
+        {formatQuantity(ing)}
+      </Text>
+    </Flex>
+  );
 
-    if (scaledGroupsCache.has(newServings)) {
-      setCurrentServings(newServings);
-      showToast(`Portioner ändrade till ${newServings}`);
-    } else {
-      scaleRecipe(newServings);
-    }
-  };
+  const renderIngredientGroup = (group: { name: string; ingredients: any[] }, index: number) => (
+    <div key={index} className="mb-4">
+      {group.name && (
+        <Text size="sm" weight="bold" color="secondary" className="mb-2 uppercase tracking-wide">
+          {group.name}
+        </Text>
+      )}
+      <Flex direction="column" gap="1">
+        {group.ingredients.map((ing, i) => renderIngredient({ ...ing, key: i }))}
+      </Flex>
+    </div>
+  );
 
-  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
-    // Toast will be shown via state in a real implementation
-    console.log(`${type}: ${message}`);
-  };
-
-  const groupsToShow = scaledGroupsCache.get(currentServings) || recipe?.ingredient_groups || [];
-
-  const formatQuantity = (value: number | undefined, unit?: string, prefix?: string) => {
-    if (value === undefined || value === null) return '';
-    if (Number.isInteger(value)) return `${prefix || ''}${value}${unit ? ` ${unit}` : ''}`;
-
-    const fractions: Record<number, string> = {
-      0.125: '1/8', 0.25: '1/4', 0.333: '1/3', 0.5: '1/2',
-      0.666: '2/3', 0.75: '3/4', 0.875: '7/8',
-    };
-
-    for (const [decimal, fraction] of Object.entries(fractions)) {
-      if (Math.abs(value - decimal) < 0.01) return `${prefix || ''}${fraction}${unit ? ` ${unit}` : ''}`;
-    }
-
-    const whole = Math.floor(value);
-    const remainder = value - whole;
-    for (const [decimal, fraction] of Object.entries(fractions)) {
-      if (Math.abs(remainder - decimal) < 0.01 && whole > 0) {
-        return `${prefix || ''}${whole} ${fraction}${unit ? ` ${unit}` : ''}`;
-      }
-    }
-
-    return `${prefix || ''}${value.toFixed(1).replace('.', ',')}${unit ? ` ${unit}` : ''}`;
-  };
-
-  if (loading && !recipe) {
+  if (loading) {
     return (
       <div className="widget-container">
-        <div className="recipe-detail">
-          <div className="skeleton-image" />
-          <div className="skeleton-title" style={{ width: '60%' }} />
-          <Flex gap="4" className="flex-wrap text-sm text-secondary">
-            <div className="skeleton-text" style={{ width: '120px' }} />
-            <div className="skeleton-text" style={{ width: '100px' }} />
-            <div className="skeleton-text" style={{ width: '100px' }} />
-          </Flex>
-          <div className="section mt-8">
-            <div className="skeleton-title" style={{ width: '30%', borderBottom: '2px solid var(--color-primary)', paddingBottom: '8px', marginBottom: '16px' }} />
-            <div className="skeleton-text" style={{ width: '80%' }} />
-            <div className="skeleton-text" style={{ width: '60%' }} />
-            <div className="skeleton-text" style={{ width: '100%' }} />
-            <div className="skeleton-text" style={{ width: '70%' }} />
-          </div>
-          <div className="section mt-8">
-            <div className="skeleton-title" style={{ width: '30%', borderBottom: '2px solid var(--color-primary)', paddingBottom: '8px', marginBottom: '16px' }} />
-            <div className="skeleton-text" style={{ width: '80%' }} />
-            <div className="skeleton-text" style={{ width: '60%' }} />
-            <div className="skeleton-text" style={{ width: '100%' }} />
-          </div>
-          <div className="section mt-8">
-            <div className="skeleton-title" style={{ width: '30%', borderBottom: '2px solid var(--color-primary)', paddingBottom: '8px', marginBottom: '16px' }} />
-            <div className="skeleton-text" style={{ width: '100%' }} />
-            <div className="skeleton-text" style={{ width: '80%' }} />
-            <div className="skeleton-text" style={{ width: '60%' }} />
+        <div className="widget-main p-4">
+          <div className="space-y-4">
+            <Skeleton className="h-8 w-1/3" />
+            <Skeleton className="h-40 w-full rounded-lg" />
+            <SkeletonText className="h-4 w-full" />
+            <SkeletonText className="h-4 w-2/3" />
+            <Separator />
+            {[...Array(5)].map((_, i) => (
+              <SkeletonText key={i} className="h-5 w-full" />
+            ))}
           </div>
         </div>
       </div>
     );
   }
 
-  if (error) {
+  if (!recipe) {
     return (
       <div className="widget-container">
-        <div className="recipe-detail error-state">
-          <Icon name="alert-circle" size={48} className="text-muted" style={{ opacity: 0.6, marginBottom: '16px' }} />
-          <Text as="h2" weight="medium" size="lg" color="primary" className="mb-2">
-            Kunde inte ladda recept
+        <div className="widget-main p-4 text-center py-12">
+          <Icon name="bookOpen" size={48} className="mx-auto mb-4 text-muted" />
+          <Text size="lg" color="secondary" weight="medium">
+            {error ? 'Kunde inte ladda receptet' : 'Välj ett recept för att se detaljer'}
           </Text>
-          <Text size="sm" color="secondary" className="mb-4">
-            {error}
-          </Text>
-          <Button onClick={() => window.location.reload()}>Försök igen</Button>
+          {error && <Text size="sm" color="secondary" className="mt-2">{error}</Text>}
         </div>
       </div>
     );
   }
-
-  if (!recipe) return null;
 
   return (
     <div className="widget-container">
-      <ToastProvider>
-        <div className="recipe-detail">
-          <header className="recipe-header">
-            <img
-              className="recipe-detail-image"
-              src={recipe.image || 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4MDAiIGhlaWdodD0iNDUwIiB2aWV3Qm94PSIwIDAgODAwIDQ1MCI+PHJlY3Qgd2lkdGg9IjgwMCIgaGVpZ2h0PSI0NTAiIGZpbGw9IiNGMUQ1QUQiLz48dGV4dCB4PSI0MDAiIHk9IjIyNSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMjQiIGZpbGw9IiM4QTg0N0UiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGRvbWluYW50LWJhc2VsaW5lPSJtaWRkbGUiPkJpbGRlcmJpZGVuPC90ZXh0Pjwvc3ZnPg=='}
-              alt={recipe.name}
-              loading="lazy"
-            />
-            <CardTitle className="recipe-detail-title">{recipe.name}</CardTitle>
-            <Flex gap="4" className="flex-wrap recipe-detail-meta">
-              {recipe.rating !== undefined && recipe.rating !== null && (
-                <Flex gap="1" className="recipe-detail-meta-item">
-                  <Icon name="star" size={16} fill="currentColor" />
-                  <Text size="sm" color="secondary">{recipe.rating.toFixed(1)}</Text>
-                </Flex>
-              )}
-              {recipe.cook_time && (
-                <Flex gap="1" className="recipe-detail-meta-item">
-                  <Icon name="clock" size={16} />
-                  <Text size="sm" color="secondary">{recipe.cook_time} min tillagning</Text>
-                </Flex>
-              )}
-              {recipe.prep_time && (
-                <Flex gap="1" className="recipe-detail-meta-item">
-                  <Icon name="clock" size={16} />
-                  <Text size="sm" color="secondary">{recipe.prep_time} min förberedelse</Text>
-                </Flex>
-              )}
-              {recipe.total_time && (
-                <Flex gap="1" className="recipe-detail-meta-item">
-                  <Icon name="clock" size={16} />
-                  <Text size="sm" color="secondary">{recipe.total_time} min totalt</Text>
-                </Flex>
-              )}
-              {recipe.servings && (
-                <Flex gap="1" className="recipe-detail-meta-item">
-                  <Icon name="users" size={16} />
-                  <Text size="sm" color="secondary">{recipe.servings} portioner</Text>
-                </Flex>
-              )}
-              {recipe.categories && recipe.categories.length > 0 && (
-                <Badge variant="neutral" className="recipe-detail-meta-item">
-                  {recipe.categories.join(', ')}
-                </Badge>
-              )}
-            </Flex>
-
-            <div className="portion-selector" style={{ marginTop: '16px' }}>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="portion-btn"
-                onClick={() => changePortions(-1)}
-                disabled={currentServings <= 1}
-                aria-label="Minska portioner"
-              >
-                <Icon name="minus" size={20} />
-              </Button>
-              <Text className="portion-value" weight="semibold" size="lg">{currentServings}</Text>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="portion-btn"
-                onClick={() => changePortions(1)}
-                aria-label="Öka portioner"
-              >
-                <Icon name="plus" size={20} />
-              </Button>
-              <Text size="sm" color="muted" style={{ marginLeft: '8px' }}>portioner</Text>
+      <div className="widget-main p-4">
+        <div className="space-y-6 max-w-3xl mx-auto">
+          {/* Header with image */}
+          {recipe.image && (
+            <div className="relative h-48 w-full rounded-lg overflow-hidden">
+              <img src={recipe.image} alt={recipe.name} className="w-full h-full object-cover" />
             </div>
-          </header>
-
-          {recipe.description && (
-            <section className="section">
-              <CardTitle className="recipe-detail-section-title">Beskrivning</CardTitle>
-              <CardDescription style={{ color: 'var(--color-text-secondary)', lineHeight: 'var(--line-height-relaxed)' }}>
-                {recipe.description}
-              </CardDescription>
-            </section>
           )}
 
-          {groupsToShow.length > 0 && (
-            <section className="section">
-              <Flex justify="between" items="center" className="mb-4">
-                <CardTitle className="recipe-detail-section-title" style={{ margin: 0 }}>Ingredienser</CardTitle>
-                <div className="portion-selector">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="portion-btn"
-                    onClick={() => changePortions(-1)}
-                    disabled={currentServings <= 1}
-                    aria-label="Minska portioner"
-                  >
-                    <Icon name="minus" size={20} />
-                  </Button>
-                  <Text className="portion-value" weight="semibold" size="lg">{currentServings}</Text>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="portion-btn"
-                    onClick={() => changePortions(1)}
-                    aria-label="Öka portioner"
-                  >
-                    <Icon name="plus" size={20} />
-                  </Button>
-                  <Text size="sm" color="muted" style={{ marginLeft: '8px' }}>portioner</Text>
-                </div>
-              </Flex>
-
-              <div id="ingredientsContainer">
-                {groupsToShow.map((group, groupIdx) => (
-                  <div key={groupIdx} className="ingredient-group">
-                    {group.name && (
-                      <Text className="ingredient-group-title" weight="semibold" size="sm" color="secondary">
-                        {group.name}
-                      </Text>
-                    )}
-                    <ul className="ingredient-list">
-                      {group.ingredients.map((ing, idx) => (
-                        <li key={`${groupIdx}-${idx}`} className="ingredient-item">
-                          <div className="ingredient-info">
-                            <Text className="ingredient-name" weight="medium" size="sm">{ing.name}</Text>
-                            {ing.scaled_quantity_text && (
-                              <Text className="ingredient-quantity" size="sm" color="secondary">
-                                {ing.scaled_quantity_text}
-                              </Text>
-                            )}
-                            {(!ing.scaled_quantity_text && ing.quantity_min !== undefined) && (
-                              <Text className="ingredient-quantity" size="sm" color="secondary">
-                                {formatQuantity(ing.quantity_min, ing.unit, ing.prefix)}
-                              </Text>
-                            )}
-                            {ing.postPreparation && (
-                              <Text className="ingredient-preparation" size="xs" color="muted">
-                                {ing.postPreparation}
-                              </Text>
-                            )}
-                            {ing.prePreparation && (
-                              <Text className="ingredient-preparation" size="xs" color="muted">
-                                {ing.prePreparation}
-                              </Text>
-                            )}
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {recipe.instructions && recipe.instructions.length > 0 && (
-            <section className="section">
-              <CardTitle className="recipe-detail-section-title">Tillagning</CardTitle>
-              <ol className="instruction-list">
-                {recipe.instructions.map((step, idx) => (
-                  <li key={idx} className="instruction-item">
-                    <span className="instruction-number">{idx + 1}</span>
-                    <Text className="instruction-content" size="base" lineHeight="relaxed">
-                      {step}
-                    </Text>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          )}
-
-          {recipe.nutrition && (
-            <section className="section">
-              <CardTitle className="recipe-detail-section-title">Näringsvärden (per portion)</CardTitle>
-              <Flex gap="4" className="nutrition-grid">
-                {[
-                  { key: 'protein_gram', label: 'Protein', unit: 'g' },
-                  { key: 'carb_gram', label: 'Kolhydrater', unit: 'g' },
-                  { key: 'fat_gram', label: 'Fett', unit: 'g' },
-                ].map(item => (
-                  <Card key={item.key} className="nutrition-item">
-                    <Text className="nutrition-label" size="xs" weight="medium" color="muted">
-                      {item.label}
-                    </Text>
-                    {recipe.nutrition[item.key] !== null && recipe.nutrition[item.key] !== undefined ? (
-                      <>
-                        <Text className="nutrition-value" weight="bold" size="2xl">
-                          {recipe.nutrition[item.key].toFixed(1)}
-                          <Text className="nutrition-unit" size="sm" weight="normal" color="secondary">
-                            {item.unit}
-                          </Text>
-                        </Text>
-                      </>
-                    ) : (
-                      <Text className="nutrition-value nutrition-not-available">Ej tillgängligt</Text>
-                    )}
-                  </Card>
-                ))}
-              </Flex>
-            </section>
-          )}
-
-          <Flex gap="3" className="recipe-actions">
+          {/* Title and description */}
+          <div>
+            <Text weight="bold" size="2xl" className="mb-2">{recipe.name}</Text>
+            {recipe.description && <Text color="secondary" className="mb-4">{recipe.description}</Text>}
             {recipe.url && (
-              <Button asChild>
-                <a href={recipe.url} target="_blank" rel="noopener noreferrer">
-                  <Flex gap="2" items="center">
-                    <Icon name="external-link" size={18} />
-                    <Text>Visa på Coop.se</Text>
-                  </Flex>
-                </a>
+              <Button color="secondary" variant="ghost" size="sm" onClick={() => window.open(recipe.url, '_blank')}>
+                <Icon name="externalLink" size={14} className="mr-1" />
+                Visa på Coop.se
               </Button>
             )}
-            <Button variant="secondary" onClick={async () => {
-              if (recipe.url) {
-                try {
-                  if (navigator.share) {
-                    await navigator.share({ title: recipe.name, url: recipe.url });
-                  } else {
-                    await navigator.clipboard.writeText(recipe.url);
-                    showToast('Länk kopierad');
-                  }
-                } catch (e) {
-                  if ((e as Error).name !== 'AbortError') showToast('Kunde inte dela', 'error');
-                }
-              }
-            }}>
-              <Flex gap="2" items="center">
-                <Icon name="share-2" size={18} />
-                <Text>Dela</Text>
-              </Flex>
-            </Button>
+          </div>
+
+          {/* Meta badges */}
+          <Flex gap="2" wrap="wrap" className="mb-4">
+            {recipe.servings && (
+              <Badge color={isScaled ? 'info' : 'secondary'} variant={isScaled ? 'solid' : 'soft'} size="md">
+                {isScaled ? (
+                  <>
+                    <Icon name="arrowRight" size={12} className="mr-1" />
+                    {originalServings} → {currentServings} portioner
+                  </>
+                ) : (
+                  <>
+                    <Icon name="users" size={12} className="mr-1" />
+                    {recipe.servings} portioner
+                  </>
+                )}
+              </Badge>
+            )}
+            {recipe.total_time && (
+              <Badge color="secondary" variant="soft" size="md">
+                <Icon name="clock" size={12} className="mr-1" />
+                {formatTime(recipe.total_time)}
+              </Badge>
+            )}
+            {recipe.cook_time && (
+              <Badge color="secondary" variant="soft" size="md">
+                <Icon name="clock" size={12} className="mr-1" />
+                Tillagning: {formatTime(recipe.cook_time)}
+              </Badge>
+            )}
+            {recipe.prep_time && (
+              <Badge color="secondary" variant="soft" size="md">
+                <Icon name="clock" size={12} className="mr-1" />
+                Förberedelse: {formatTime(recipe.prep_time)}
+              </Badge>
+            )}
+            {recipe.oven_temp && (
+              <Badge color="secondary" variant="soft" size="md">
+                <Icon name="clock" size={12} className="mr-1" />
+                Ugn: {recipe.oven_temp}°C
+              </Badge>
+            )}
+            {recipe.categories && recipe.categories.map((cat, idx) => (
+              <Badge key={idx} color="secondary" variant="soft" size="sm">
+                {cat}
+              </Badge>
+            ))}
           </Flex>
+
+          {/* Portion Scaling */}
+          <Card className="mb-6">
+            <CardContent className="p-4">
+              <Flex align="center" justify="space-between" wrap="wrap" gap="3">
+                <Flex align="center" gap="3">
+                  <Text weight="medium" color="secondary">
+                    Justera portioner:
+                  </Text>
+                  <Flex align="center" gap="2">
+                    <Button color="secondary" variant="outline" size="sm" onClick={() => handleScale(Math.max(1, currentServings - 1))} disabled={scalingInProgress || currentServings <= 1}>
+                      <Icon name="chevronLeft" size={16} />
+                    </Button>
+                    <Input
+                      type="number"
+                      min="1"
+                      max="50"
+                      value={currentServings}
+                      onChange={(e) => {
+                        const val = parseInt(e.target.value);
+                        if (!isNaN(val) && val >= 1 && val <= 50) {
+                          handleScale(val);
+                        }
+                      }}
+                      className="w-20 text-center"
+                      size="sm"
+                    />
+                    <Button color="secondary" variant="outline" size="sm" onClick={() => handleScale(Math.min(50, currentServings + 1))} disabled={scalingInProgress || currentServings >= 50}>
+                      <Icon name="chevronRight" size={16} />
+                    </Button>
+                  </Flex>
+                </Flex>
+                {isScaled && (
+                  <Button color="secondary" variant="ghost" size="sm" onClick={() => handleScale(originalServings)}>
+                    Återställ till original ({originalServings})
+                  </Button>
+                )}
+              </Flex>
+              {scalingInProgress && (
+                <Flex align="center" gap="2" className="mt-2 text-sm color-secondary">
+                  <Icon name="spin" size={14} className="animate-spin" />
+                  Skalar recept...
+                </Flex>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Error Display */}
+          {(error || lastError) && (
+            <Alert color="danger" className="mb-4" title={error ?? lastError ?? ''} />
+          )}
+
+          {/* Nutrition Info */}
+          {recipe.nutrition && (
+            <Card className="mb-6">
+              <CardHeader>
+                <CardTitle>Näringsvärde (per portion)</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Flex gap="4" wrap="wrap">
+                  {recipe.nutrition.protein_gram !== undefined && (
+                    <Card className="nutrition-card flex-1 min-w-[120px]">
+                      <CardContent className="p-4 text-center">
+                        <Text weight="bold" size="xl" color="primary">{recipe.nutrition.protein_gram}g</Text>
+                        <Text size="xs" color="secondary">Protein</Text>
+                      </CardContent>
+                    </Card>
+                  )}
+                  {recipe.nutrition.carb_gram !== undefined && (
+                    <Card className="nutrition-card flex-1 min-w-[120px]">
+                      <CardContent className="p-4 text-center">
+                        <Text weight="bold" size="xl" color="primary">{recipe.nutrition.carb_gram}g</Text>
+                        <Text size="xs" color="secondary">Kolhydrater</Text>
+                      </CardContent>
+                    </Card>
+                  )}
+                  {recipe.nutrition.fat_gram !== undefined && (
+                    <Card className="nutrition-card flex-1 min-w-[120px]">
+                      <CardContent className="p-4 text-center">
+                        <Text weight="bold" size="xl" color="secondary">{recipe.nutrition.fat_gram}g</Text>
+                        <Text size="xs" color="secondary">Fett</Text>
+                      </CardContent>
+                    </Card>
+                  )}
+                </Flex>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Ingredients */}
+          <Card className="mb-6">
+            <CardHeader>
+              <CardTitle>Ingredienser</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {recipe.scaled_ingredient_groups && recipe.scaled_ingredient_groups.length > 0 ? (
+                recipe.scaled_ingredient_groups.map((group, idx) => renderIngredientGroup(group, idx))
+              ) : recipe.ingredient_groups && recipe.ingredient_groups.length > 0 ? (
+                recipe.ingredient_groups.map((group, idx) => renderIngredientGroup(group, idx))
+              ) : recipe.ingredients && recipe.ingredients.length > 0 ? (
+                <Flex direction="column" gap="1">
+                  {recipe.ingredients.map((ing, i) => renderIngredient({ ...ing, key: i }))}
+                </Flex>
+              ) : (
+                <Text color="secondary" className="text-center py-8">
+                  Inga ingredienser tillgängliga
+                </Text>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Instructions */}
+          {recipe.instructions && recipe.instructions.length > 0 && (
+            <Card className="mb-6">
+              <CardHeader>
+                <CardTitle>Instruktioner</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Flex direction="column" gap="4">
+                  {recipe.instructions.map((step, idx) => (
+                    <Flex gap="3" key={idx} className="pb-3 last:pb-0">
+                      <div className="flex-shrink-0 w-8 h-8 rounded-full bg-primary text-white flex items-center justify-center text-sm font-bold">
+                        {idx + 1}
+                      </div>
+                      <Text size="sm" className="pt-1 flex-1">{step}</Text>
+                    </Flex>
+                  ))}
+                </Flex>
+              </CardContent>
+            </Card>
+          )}
         </div>
-        <Toaster />
-      </ToastProvider>
+      </div>
     </div>
   );
 }

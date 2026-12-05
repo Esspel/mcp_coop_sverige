@@ -16,3 +16,7 @@ docker-compose.override.yaml
 
 # OS
 .DS_Store
+
+# Node
+node_modules/
+dist/

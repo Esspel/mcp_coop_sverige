@@ -1,23 +1,24 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import path from 'path';
 
 export default defineConfig({
   plugins: [react()],
+  resolve: {
+    alias: {
+      '@': path.resolve(__dirname, './src'),
+    },
+  },
   build: {
     outDir: 'dist',
-    lib: {
-      entry: 'src/main.tsx',
-      name: 'CoopMCPUI',
-      formats: ['es'],
-      fileName: 'index',
-    },
     rollupOptions: {
-      external: ['react', 'react-dom'],
+      input: {
+        main: path.resolve(__dirname, 'index.html'),
+      },
       output: {
-        globals: {
-          react: 'React',
-          'react-dom': 'ReactDOM',
-        },
+        assetFileNames: 'assets/[name][extname]',
+        chunkFileNames: 'assets/[name].[hash].js',
+        entryFileNames: 'assets/[name].[hash].js',
       },
     },
   },

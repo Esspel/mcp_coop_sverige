@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { AppsSDKUIProvider } from '@openai/apps-sdk-ui';
+import { AppsSDKUIProvider } from '@openai/apps-sdk-ui/components/AppsSDKUIProvider';
 import { SearchResultsWidget } from './widgets/SearchResultsWidget';
 import { RecipeDetailWidget } from './widgets/RecipeDetailWidget';
 import { RecipeComparisonWidget } from './widgets/RecipeComparisonWidget';
@@ -29,7 +29,7 @@ const container = document.getElementById('root');
 if (container) {
   const root = createRoot(container);
   root.render(
-    <AppsSDKUIProvider>
+    <AppsSDKUIProvider linkComponent="a">
       <Widget />
     </AppsSDKUIProvider>
   );

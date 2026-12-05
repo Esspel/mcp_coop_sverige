@@ -1,48 +1,26 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
   Button,
   Badge,
   Input,
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectItem,
-  Skeleton,
+  Icon,
+  Alert,
+  Card,
+  CardTitle,
+  CardDescription,
+  CardContent,
   Flex,
   Text,
-  Icon,
-  Toast,
-  ToastProvider,
-  Toaster,
-} from '@openai/apps-sdk-ui';
-
-interface Recipe {
-  id: number | string;
-  name: string;
-  description?: string;
-  url: string;
-  image?: string;
-  rating?: number;
-  cooking_time?: number;
-  servings?: number;
-  categories?: string[];
-}
-
-interface SearchResponse {
-  total: number;
-  returned: number;
-  items: Recipe[];
-  categories: string[];
-}
+  Skeleton,
+  SkeletonText,
+  Select,
+} from '../lib/apps-sdk-ui';
+import { useMcpTool, McpToolResult } from '../hooks/useMcpTool';
+import * as Icons from '@openai/apps-sdk-ui/components/Icon';
 
 interface SearchParams {
   query?: string;
+  ingredients?: string[];
   category?: string;
   meal_type?: string;
   difficulty?: string;
@@ -53,314 +31,434 @@ interface SearchParams {
   sort_by?: string;
 }
 
-export function SearchResultsWidget() {
-  const [recipes, setRecipes] = useState<Recipe[]>([]);
+interface Recipe {
+  id: number | string;
+  name: string;
+  description?: string;
+  url?: string;
+  image?: string;
+  rating?: number;
+  cooking_time?: number;
+  servings?: number;
+  categories?: string[];
+}
+
+interface SearchResultData {
+  items: Recipe[];
+  total: number;
+  categories?: string[];
+  filter_metadata?: Record<string, unknown>;
+}
+
+interface SearchResultsWidgetProps {
+  initialArgs?: SearchParams;
+  initialResult?: SearchResultData;
+}
+
+export function SearchResultsWidget({ initialArgs, initialResult }: SearchResultsWidgetProps) {
+  const { callTool, loading: toolLoading, lastError, isConnected } = useMcpTool();
+  const [recipes, setRecipes] = useState<Recipe[]>(initialResult?.items ?? []);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [total, setTotal] = useState(0);
-  const [searchParams, setSearchParams] = useState<SearchParams>({
-    query: '',
-    limit: 10,
-  });
-  const [categories, setCategories] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(initialArgs ? null : 'Enter a search query');
+  const [total, setTotal] = useState(initialResult?.total ?? 0);
+  const [categories, setCategories] = useState<string[]>(initialResult?.categories ?? []);
+  const [searchParams, setSearchParams] = useState<SearchParams>(initialArgs ?? { query: '' });
+  const [filterExpanded, setFilterExpanded] = useState(false);
+  const [pendingSearch, setPendingSearch] = useState<SearchParams | null>(null);
 
-  // Initialize with URL params or skybridge
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const query = params.get('query');
-    if (query) {
-      setSearchParams(prev => ({ ...prev, query }));
-      performSearch(query);
-    }
-
-    // Listen for skybridge tool calls
-    if (window.skybridge) {
-      window.skybridge.onMessage((message: any) => {
-        if (message.method === 'tools/call' && message.params?.name === 'search_recipes') {
-          const args = message.params.arguments || {};
-          setSearchParams(args);
-          performSearch(args.query || '', args);
-        }
-      });
-    }
-  }, []);
-
-  const performSearch = async (query: string, filters: SearchParams = {}) => {
-    setLoading(true);
-    setError(null);
-
-    try {
-      // Call MCP tool via skybridge
-      const result = await callTool('search_recipes', {
-        query,
-        ...filters,
-      });
-
-      if (result?.items) {
-        setRecipes(result.items);
-        setTotal(result.total || result.items.length);
-        if (result.categories) {
-          setCategories(result.categories);
-        }
+  // Perform the actual search
+  const performSearch = useCallback(
+    async (params: SearchParams) => {
+      if (!isConnected) {
+        setError('Not connected to MCP host');
+        return;
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sökning misslyckades');
-    } finally {
-      setLoading(false);
-    }
-  };
 
-  const callTool = async (name: string, args: any): Promise<any> => {
-    if (window.skybridge) {
-      return new Promise((resolve, reject) => {
-        const id = Math.random().toString(36).substr(2, 9);
-        const message = {
-          jsonrpc: '2.0',
-          id,
-          method: 'tools/call',
-          params: { name, arguments: args },
-        };
+      setLoading(true);
+      setError(null);
 
-        const handler = (msg: any) => {
-          if (msg.id === id) {
-            window.skybridge?.onMessage(handler); // Remove listener
-            if (msg.error) reject(new Error(msg.error.message));
-            else resolve(msg.result);
+      try {
+        // Clean up params - remove undefined values
+        const cleanParams: Record<string, unknown> = {};
+        Object.entries(params).forEach(([key, value]) => {
+          if (value !== undefined && value !== '' && value !== null) {
+            if (Array.isArray(value) && value.length === 0) return;
+            cleanParams[key] = value;
           }
-        };
-        window.skybridge.onMessage(handler);
-        window.skybridge.send(message);
-      });
-    }
-
-    // Fallback for standalone mode
-    throw new Error('No skybridge connection');
-  };
-
-  const handleRecipeClick = (recipeId: number | string) => {
-    // Navigate to recipe detail
-    const url = new URL('/ui/recipe-detail', window.location.origin);
-    url.searchParams.set('recipe_id', String(recipeId));
-    window.location.href = url.toString();
-
-    // Update model context
-    if (window.skybridge) {
-      const recipe = recipes.find(r => r.id === recipeId);
-      if (recipe) {
-        window.skybridge.send({
-          jsonrpc: '2.0',
-          method: 'ui/update-model-context',
-          params: {
-            context: {
-              selectedRecipe: {
-                id: recipe.id,
-                name: recipe.name,
-                url: recipe.url,
-                image: recipe.image,
-              },
-            },
-          },
         });
+
+        const result: McpToolResult<SearchResultData> = await callTool<SearchResultData>(
+          'search_recipes',
+          cleanParams
+        );
+
+        if (result.isError) {
+          setError(result.error || 'Search failed');
+          setRecipes([]);
+          setTotal(0);
+        } else if (result.data) {
+          setRecipes(result.data.items ?? []);
+          setTotal(result.data.total ?? 0);
+          if (result.data.categories) {
+            setCategories(result.data.categories);
+          }
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Search failed');
+        setRecipes([]);
+        setTotal(0);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [callTool, isConnected]
+  );
+
+  // Handle initial search if args provided
+  useEffect(() => {
+    if (initialArgs && initialArgs.query) {
+      setSearchParams(initialArgs);
+      performSearch(initialArgs);
+    }
+  }, []); // Only run once on mount
+
+  // Handle initial result if provided
+  useEffect(() => {
+    if (initialResult && !initialArgs) {
+      setRecipes(initialResult.items ?? []);
+      setTotal(initialResult.total ?? 0);
+      if (initialResult.categories) {
+        setCategories(initialResult.categories);
       }
     }
-  };
+  }, [initialResult, initialArgs]);
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (searchParams.query?.trim()) {
-      performSearch(searchParams.query.trim(), searchParams);
-    }
-  };
+  const handleSearch = useCallback(
+    (e: React.FormEvent) => {
+      e.preventDefault();
+      const params = { ...searchParams };
+      setPendingSearch(params);
+      performSearch(params);
+    },
+    [searchParams, performSearch]
+  );
 
-  if (loading) {
+  const handleParamChange = useCallback(
+    (key: string, value: string | number | string[] | { value: string; label: string } | undefined) => {
+      const actualValue = value && typeof value === 'object' && 'value' in value ? value.value : value;
+      setSearchParams((prev) => ({ ...prev, [key]: actualValue }));
+    },
+    []
+  );
+
+  const handleClearFilters = useCallback(() => {
+    const query = searchParams.query;
+    setSearchParams({ query });
+    setPendingSearch({ query });
+    performSearch({ query });
+  }, [searchParams.query, performSearch]);
+
+  const hasActiveFilters = Object.entries(searchParams).some(
+    ([key, value]) => key !== 'query' && value !== undefined && value !== '' && value !== null
+  );
+
+  // Render loading skeletons
+  const renderSkeletons = () => (
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      {Array.from({ length: 8 }).map((_, i) => (
+        <Card key={i} className="h-full">
+          <CardContent className="p-4">
+            <Skeleton className="h-40 w-full rounded-lg mb-3" />
+            <SkeletonText className="h-6 w-3/4 mb-2" />
+            <SkeletonText className="h-4 w-1/2 mb-1" />
+            <SkeletonText className="h-4 w-1/4" />
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  );
+
+  if (loading || toolLoading) {
     return (
       <div className="widget-container">
-        <Flex direction="column" gap="4" className="p-4">
-          <Skeleton className="h-8 w-64" />
-          <Flex gap="4" className="flex-wrap">
-            <Skeleton className="h-10 w-64" />
-            <Skeleton className="h-10 w-48" />
-            <Skeleton className="h-10 w-48" />
-            <Skeleton className="h-10 w-48" />
-          </Flex>
-        </Flex>
-        <Flex direction="column" gap="4" className="p-4">
-          {[...Array(4)].map((_, i) => (
-            <Card key={i} className="recipe-card">
-              <Skeleton className="recipe-card-image" />
-              <CardContent className="p-4 flex-1 flex flex-col">
-                <Skeleton className="h-6 w-3/4 mb-2" />
-                <Flex gap="3" className="flex-wrap text-xs text-muted">
-                  <Skeleton className="h-4 w-24" />
-                  <Skeleton className="h-4 w-20" />
-                  <Skeleton className="h-4 w-20" />
-                  <Skeleton className="h-4 w-20" />
-                </Flex>
-                <Skeleton className="h-4 w-full mt-2 mb-4" />
-                <Skeleton className="h-4 w-1/2 mt-auto" />
-              </CardContent>
-            </Card>
-          ))}
-        </Flex>
+        <div className="widget-main p-4">
+          <div className="mb-6">
+            <Text weight="bold" size="xl" color="primary">
+              Sök recept
+            </Text>
+          </div>
+          {renderSkeletons()}
+        </div>
       </div>
     );
   }
 
   return (
     <div className="widget-container">
-      <ToastProvider>
-        <div className="p-4">
-          <Flex direction="column" gap="4" className="mb-6">
-            <Flex direction="column" gap="2">
-              <Text as="h1" weight="bold" size="2xl" color="primary">
-                Sök recept
-              </Text>
-              <Text size="sm" color="secondary">
-                {total > 0 ? `${total} recept hittade, visar ${recipes.length}` : 'Inga recept hittades'}
-              </Text>
-            </Flex>
-
-            <form onSubmit={handleSearch} className="flex gap-2 flex-wrap">
-              <Input
-                placeholder="Sök recept (t.ex. pannkakor, tacos, lasagne)..."
-                value={searchParams.query || ''}
-                onChange={(e) => setSearchParams(prev => ({ ...prev, query: e.target.value }))}
-                className="flex-1 min-w-[200px]"
-              />
-              <Button type="submit" disabled={loading}>
-                {loading ? 'Söker...' : 'Sök'}
-              </Button>
-            </form>
-
-            <Flex gap="2" className="flex-wrap">
-              <Select
-                value={searchParams.category || ''}
-                onValueChange={(value) => setSearchParams(prev => ({ ...prev, category: value || undefined }))}
-              >
-                <SelectTrigger className="w-[180px]">
-                  <SelectValue placeholder="Kategori" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="">Alla kategorier</SelectItem>
-                  {categories.map(cat => (
-                    <SelectItem key={cat} value={cat}>{cat}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <Select
-                value={searchParams.meal_type || ''}
-                onValueChange={(value) => setSearchParams(prev => ({ ...prev, meal_type: value || undefined }))}
-              >
-                <SelectTrigger className="w-[180px]">
-                  <SelectValue placeholder="Måltidstyp" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="">Alla måltider</SelectItem>
-                  <SelectItem value="Middag">Middag</SelectItem>
-                  <SelectItem value="Frukost">Frukost</SelectItem>
-                  <SelectItem value="Brunch">Brunch</SelectItem>
-                  <SelectItem value="Efterrätt">Efterrätt</SelectItem>
-                  <SelectItem value="Lunch">Lunch</SelectItem>
-                </SelectContent>
-              </Select>
-
-              <Select
-                value={searchParams.difficulty || ''}
-                onValueChange={(value) => setSearchParams(prev => ({ ...prev, difficulty: value || undefined }))}
-              >
-                <SelectTrigger className="w-[160px]">
-                  <SelectValue placeholder="Svårighet" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="">Alla</SelectItem>
-                  <SelectItem value="Enkel">Enkel</SelectItem>
-                  <SelectItem value="Snabb">Snabb</SelectItem>
-                  <SelectItem value="Medel">Medel</SelectItem>
-                  <SelectItem value="Avancerad">Avancerad</SelectItem>
-                </SelectContent>
-              </Select>
-            </Flex>
-          </Flex>
-
-          {error && (
-            <Toast variant="destructive" open onOpenChange={() => setError(null)}>
-              <Toast.Title>Fel</Toast.Title>
-              <Toast.Description>{error}</Toast.Description>
-            </Toast>
-          )}
-
-          {recipes.length === 0 && !loading && !error && (
-            <div className="empty-state">
-              <Icon name="search" size={64} className="text-muted" style={{ opacity: 0.5 }} />
-              <Text as="h2" weight="medium" size="lg" color="secondary" className="mt-4">
-                Inga recept hittades
-              </Text>
-              <Text size="sm" color="muted" className="mt-2 max-w-xs">
-                Din sökning gav inga träffar. Prova att ändra sökord eller filter.
-              </Text>
-            </div>
-          )}
-
-          <Flex direction="column" gap="4" className="flex-1">
-            <Flex gap="4" className="flex-wrap">
-              {recipes.map(recipe => (
-                <Card
-                  key={recipe.id}
-                  className="recipe-card"
-                  onClick={() => handleRecipeClick(recipe.id)}
-                  style={{ cursor: 'pointer' }}
-                >
-                  <img
-                    className="recipe-card-image"
-                    src={recipe.image || 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyODAiIGhlaWdodD0iMjEwIiB2aWV3Qm94PSIwIDAgMjgwIDIxMCI+PHJlY3Qgd2lkdGg9IjI4MCIgaGVpZ2h0PSIyMTAiIGZpbGw9IiNGMUQ1QUQiLz48dGV4dCB4PSIxNDAiIHk9IjEwNSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMTQiIGZpbGw9IiM4QTg0N0UiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGRvbWluYW50LWJhc2VsaW5lPSJtaWRkbGUiPkJpbGRlcmJpZGVuPC90ZXh0Pjwvc3ZnPg=='}
-                    alt={recipe.name}
-                    loading="lazy"
+      <div className="widget-main p-4">
+        {/* Search Form */}
+        <Card className="mb-6">
+          <CardContent className="p-4">
+            <form onSubmit={handleSearch} className="space-y-4">
+              <Flex gap="2" wrap="wrap">
+                <Flex className="flex-1" style={{ minWidth: '280px' }} gap="2">
+                  <Input
+                    type="search"
+                    placeholder="Sök recept (t.ex. tacos, lax, vegetariskt)..."
+                    value={searchParams.query ?? ''}
+                    onChange={(e) => handleParamChange('query', e.target.value)}
+                    className="flex-1"
+                    size="lg"
+                    startAdornment={<Icons.Search width={20} height={20} />}
                   />
-                  <CardContent className="p-4 flex-1 flex flex-col">
-                    <CardTitle className="recipe-card-title">{recipe.name}</CardTitle>
-                    <Flex gap="3" className="flex-wrap recipe-card-meta">
-                      {recipe.rating && (
-                        <Flex gap="1" className="recipe-card-meta-item">
-                          <Icon name="star" size={14} fill="currentColor" />
-                          <Text size="xs" color="muted">{recipe.rating.toFixed(1)}</Text>
-                        </Flex>
-                      )}
-                      {recipe.cooking_time && (
-                        <Flex gap="1" className="recipe-card-meta-item">
-                          <Icon name="clock" size={14} />
-                          <Text size="xs" color="muted">{recipe.cooking_time} min</Text>
-                        </Flex>
-                      )}
-                      {recipe.servings && (
-                        <Flex gap="1" className="recipe-card-meta-item">
-                          <Icon name="users" size={14} />
-                          <Text size="xs" color="muted">{recipe.servings} pers</Text>
-                        </Flex>
-                      )}
-                      {recipe.categories && recipe.categories.length > 0 && (
-                        <Badge variant="neutral" className="recipe-card-meta-item">
-                          {recipe.categories[0]}
+                  <Button type="submit" size="lg" color="primary" disabled={!searchParams.query?.trim()}>
+                    Sök
+                  </Button>
+                </Flex>
+              </Flex>
+
+              {/* Filters */}
+              <div>
+                <Flex align="center" gap="3" wrap="wrap" className="mb-3">
+                  <Button
+                    type="button"
+                    variant={filterExpanded ? 'solid' : 'outline'}
+                    size="sm"
+                    color={filterExpanded ? 'primary' : 'secondary'}
+                    onClick={() => setFilterExpanded(!filterExpanded)}
+                  >
+                    {filterExpanded ? 'Dölj filter' : 'Visa filter'}
+                  </Button>
+                  {hasActiveFilters && (
+                    <Button type="button" variant="ghost" size="sm" color="secondary" onClick={handleClearFilters}>
+                      Rensa filter
+                    </Button>
+                  )}
+                </Flex>
+
+                {filterExpanded && (
+                  <Flex gap="3" wrap="wrap" className="space-y-3">
+                    <Flex className="flex-1" style={{ minWidth: '200px' }} gap="2">
+                      <Text size="sm" weight="medium" color="secondary" className="self-center w-24">
+                        Kategori
+                      </Text>
+                      <Select
+                        value={searchParams.category ?? ''}
+                        onChange={(value) => handleParamChange('category', value || undefined)}
+                        placeholder="Alla kategorier"
+                        options={[
+                          { value: '', label: 'Alla kategorier' },
+                          ...categories.map((cat) => ({ value: cat, label: cat })),
+                        ]}
+                      />
+                    </Flex>
+
+                    <Flex className="flex-1" style={{ minWidth: '200px' }} gap="2">
+                      <Text size="sm" weight="medium" color="secondary" className="self-center w-24">
+                        Måltid
+                      </Text>
+                      <Select
+                        value={searchParams.meal_type ?? ''}
+                        onChange={(value) => handleParamChange('meal_type', value || undefined)}
+                        placeholder="Alla måltider"
+                        options={[
+                          { value: '', label: 'Alla måltider' },
+                          { value: 'Middag', label: 'Middag' },
+                          { value: 'Frukost', label: 'Frukost' },
+                          { value: 'Brunch', label: 'Brunch' },
+                          { value: 'Lunch', label: 'Lunch' },
+                          { value: 'Efterrätt', label: 'Efterrätt' },
+                          { value: 'Mellanmål', label: 'Mellanmål' },
+                        ]}
+                      />
+                    </Flex>
+
+                    <Flex className="flex-1" style={{ minWidth: '200px' }} gap="2">
+                      <Text size="sm" weight="medium" color="secondary" className="self-center w-24">
+                        Svårighet
+                      </Text>
+                      <Select
+                        value={searchParams.difficulty ?? ''}
+                        onChange={(value) => handleParamChange('difficulty', value || undefined)}
+                        placeholder="Alla"
+                        options={[
+                          { value: '', label: 'Alla' },
+                          { value: 'Enkel', label: 'Enkel' },
+                          { value: 'Snabb', label: 'Snabb' },
+                          { value: 'Medel', label: 'Medel' },
+                          { value: 'Avancerad', label: 'Avancerad' },
+                        ]}
+                      />
+                    </Flex>
+
+                    <Flex className="flex-1" style={{ minWidth: '200px' }} gap="2">
+                      <Text size="sm" weight="medium" color="secondary" className="self-center w-24">
+                        Max tid (min)
+                      </Text>
+                      <Input
+                        type="number"
+                        placeholder="t.ex. 30"
+                        value={searchParams.max_time_minutes ?? ''}
+                        onChange={(e) =>
+                          handleParamChange('max_time_minutes', e.target.value ? parseInt(e.target.value) : undefined)
+                        }
+                        size="sm"
+                      />
+                    </Flex>
+
+                    <Flex className="flex-1" style={{ minWidth: '200px' }} gap="2">
+                      <Text size="sm" weight="medium" color="secondary" className="self-center w-24">
+                        Min betyg
+                      </Text>
+                      <Select
+                        value={searchParams.min_rating !== undefined ? String(searchParams.min_rating) : ''}
+                        onChange={(value) => handleParamChange('min_rating', value || undefined)}
+                        placeholder="Alla"
+                        options={[
+                          { value: '', label: 'Alla' },
+                          { value: '4.5', label: '4.5+' },
+                          { value: '4', label: '4+' },
+                          { value: '3.5', label: '3.5+' },
+                          { value: '3', label: '3+' },
+                        ]}
+                      />
+                    </Flex>
+
+                    <Flex className="flex-1" style={{ minWidth: '200px' }} gap="2">
+                      <Text size="sm" weight="medium" color="secondary" className="self-center w-24">
+                        Resultat
+                      </Text>
+                      <Select
+                        value={searchParams.limit !== undefined ? String(searchParams.limit) : ''}
+                        onChange={(value) => handleParamChange('limit', value || undefined)}
+                        placeholder="10"
+                        options={[
+                          { value: '', label: '10' },
+                          { value: '5', label: '5' },
+                          { value: '10', label: '10' },
+                          { value: '20', label: '20' },
+                          { value: '50', label: '50' },
+                        ]}
+                      />
+                    </Flex>
+                  </Flex>
+                )}
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+
+        {/* Error Display */}
+        {(error || lastError) && (
+          <Alert color="danger" className="mb-4" title={error || lastError || ''} />
+        )}
+
+        {/* Results */}
+        <div className="mb-4">
+          <Flex align="center" justify="space-between" wrap="wrap" gap="2">
+            <Text weight="medium" size="lg">
+              {total > 0 ? `Visar {recipes.length} av {total} recept` : 'Inga recept hittades'}
+            </Text>
+            {pendingSearch && pendingSearch.query && (
+              <Button variant="ghost" size="sm" color="secondary" onClick={() => performSearch(pendingSearch)}>
+                Uppdatera
+              </Button>
+            )}
+          </Flex>
+        </div>
+
+        {recipes.length > 0 ? (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {recipes.map((recipe) => (
+              <Card key={recipe.id} className="recipe-card h-full">
+                {recipe.image && (
+                  <div className="relative h-40 w-full overflow-hidden rounded-t-lg">
+                    <img
+                      src={recipe.image}
+                      alt={recipe.name}
+                      className="w-full h-full object-cover transition-transform duration-300 hover:scale-105"
+                      loading="lazy"
+                    />
+                    {recipe.rating && (
+                      <div className="absolute bottom-2 right-2 bg-white/90 backdrop-blur-sm rounded-full px-2 py-1 text-xs font-medium flex items-center gap-1">
+                        <Icon name="star" size={12} className="text-warning" />
+                        {recipe.rating.toFixed(1)}
+                      </div>
+                    )}
+                  </div>
+                )}
+                <CardContent className="p-4 flex flex-col flex-1">
+                  <Flex align="flex-start" justify="space-between" gap="2" className="mb-2">
+                    <CardTitle className="text-base line-clamp-2 flex-1">{recipe.name}</CardTitle>
+                  </Flex>
+                  {recipe.description && (
+                    <CardDescription className="text-sm line-clamp-3 mb-3 flex-1">{recipe.description}</CardDescription>
+                  )}
+                  <Flex gap="2" wrap="wrap" className="mb-3">
+                    {recipe.cooking_time && (
+                      <Badge variant="soft" color="secondary" size="sm">
+                        <Icon name="clock" size={12} className="mr-1" />
+                        {recipe.cooking_time} min
+                      </Badge>
+                    )}
+                    {recipe.servings && (
+                      <Badge variant="soft" color="secondary" size="sm">
+                        <Icon name="users" size={12} className="mr-1" />
+                        {recipe.servings} portioner
+                      </Badge>
+                    )}
+                  </Flex>
+                  {recipe.categories && recipe.categories.length > 0 && (
+                    <Flex gap="1" wrap="wrap" className="mb-3">
+                      {recipe.categories.slice(0, 3).map((cat: string, idx: number) => (
+                        <Badge key={idx} variant="soft" color="secondary" size="sm">
+                          {cat}
+                        </Badge>
+                      ))}
+                      {recipe.categories.length > 3 && (
+                        <Badge variant="soft" color="secondary" size="sm">
+                          +{recipe.categories.length - 3} fler
                         </Badge>
                       )}
                     </Flex>
-                    {recipe.description && (
-                      <CardDescription className="recipe-card-description flex-1">
-                        {recipe.description}
-                      </CardDescription>
-                    )}
-                    <Flex justify="between" items="center" className="recipe-card-footer mt-auto">
-                      <Text size="sm" color="muted">Visa recept</Text>
-                      <Icon name="chevron-right" size={20} color="muted" />
-                    </Flex>
-                  </CardContent>
-                </Card>
-              ))}
-            </Flex>
-          </Flex>
-        </div>
-        <Toaster />
-      </ToastProvider>
+                  )}
+                  <Button
+                    color="primary"
+                    variant="solid"
+                    size="sm"
+                    className="w-full mt-auto"
+                    onClick={() => {
+                      // Navigate to recipe detail - would trigger tool input for get_recipe
+                      window.parent.postMessage(
+                        {
+                          type: 'tool-input',
+                          tool: 'get_recipe',
+                          arguments: { recipe_id: recipe.id },
+                        },
+                        '*'
+                      );
+                    }}
+                  >
+                    Visa recept
+                  </Button>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        ) : (
+          <div className="text-center py-12">
+            <Icon name="bookOpen" size={48} className="mx-auto mb-4 text-muted" />
+            <Text size="lg" color="secondary" weight="medium">
+              {searchParams.query ? 'Inga recept matchade din sökning' : 'Sök efter recept för att se resultat'}
+            </Text>
+            {searchParams.query && (
+              <Text size="sm" color="muted" className="mt-2">
+                Prova att förändra sökorden eller filter
+              </Text>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
