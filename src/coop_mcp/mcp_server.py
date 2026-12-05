@@ -11,6 +11,7 @@ from starlette.routing import Route
 from mcp.server.mcpserver import MCPServer
 
 from . import service
+from .coop_api import CoopAPIError
 from .config import MAX_LIMIT, MIN_LIMIT
 
 logger = logging.getLogger("coop_mcp")
@@ -47,7 +48,13 @@ def _search_recipes(
     query: str | None = None,
     ingredients: list[str] | None = None,
     category: str | None = None,
+    meal_type: str | None = None,
+    difficulty: str | None = None,
+    max_time_minutes: int | None = None,
+    min_rating: float | None = None,
+    special_diet: list[str] | None = None,
     limit: int = 10,
+    sort_by: str | None = None,
 ) -> dict[str, Any]:
     """Search Coop recipes by query, ingredients, and/or category.
 
@@ -58,18 +65,49 @@ def _search_recipes(
         query: Free text search term (e.g., "pannkakor").
         ingredients: List of ingredient names to filter by (e.g., ["ägg", "mjöl"]).
         category: Recipe category name (e.g., "Pannkakor", "Middag").
+        meal_type: Meal type (e.g., "Middag", "Frukost", "Brunch", "Efterrätt").
+        difficulty: Difficulty level ("Enkel", "Snabb").
+        max_time_minutes: Maximum cooking time in minutes.
+        min_rating: Minimum average rating (0-5).
+        special_diet: Special diets (e.g., "Vegetariskt", "Veganskt", "Glutenfritt").
         limit: Maximum number of results to return (default: 10, max: 50).
+        sort_by: Sort order (not supported by API, noted in metadata).
 
     Returns:
         dict with 'total', 'returned', 'items' (list of recipe summaries),
         and 'categories' (available categories).
     """
+    # Validate inputs
+    if query is not None and len(query) > 200:
+        return {"error": "Query too long (max 200 characters)"}
     if limit < MIN_LIMIT:
         limit = MIN_LIMIT
     elif limit > MAX_LIMIT:
         limit = MAX_LIMIT
+    if min_rating is not None and (min_rating < 0 or min_rating > 5):
+        return {"error": "min_rating must be between 0 and 5"}
+    if max_time_minutes is not None and max_time_minutes < 0:
+        return {"error": "max_time_minutes must be positive"}
 
-    return service.search_recipes(query=query, ingredients=ingredients, category=category, limit=limit)
+    try:
+        return service.search_recipes(
+            query=query,
+            ingredients=ingredients,
+            category=category,
+            meal_type=meal_type,
+            difficulty=difficulty,
+            max_time_minutes=max_time_minutes,
+            min_rating=min_rating,
+            special_diet=special_diet,
+            limit=limit,
+            sort_by=sort_by,
+        )
+    except CoopAPIError as e:
+        logger.error(f"Coop API error in search_recipes: {e}")
+        return {"error": f"Coop API error: {str(e)}"}
+    except Exception as e:
+        logger.exception("Unexpected error in search_recipes")
+        return {"error": "An unexpected error occurred while searching recipes"}
 
 
 mcp.add_tool(
@@ -99,7 +137,21 @@ def _get_recipe(recipe_id: int | str | None = None, url: str | None = None) -> d
         dict with recipe details including ingredients, instructions,
         cooking time, servings, and nutritional information.
     """
-    return service.get_recipe(url=url, recipe_id=recipe_id)
+    # Validate at least one parameter provided
+    if recipe_id is None and url is None:
+        return {"error": "Either recipe_id or url must be provided"}
+
+    try:
+        return service.get_recipe(url=url, recipe_id=recipe_id)
+    except CoopAPIError as e:
+        logger.error(f"Coop API error in get_recipe: {e}")
+        return {"error": f"Coop API error: {str(e)}"}
+    except ValueError as e:
+        logger.warning(f"Invalid input to get_recipe: {e}")
+        return {"error": str(e)}
+    except Exception as e:
+        logger.exception("Unexpected error in get_recipe")
+        return {"error": "An unexpected error occurred while fetching the recipe"}
 
 
 # Tool 3: Get recipe ingredients
@@ -114,17 +166,33 @@ def _get_recipe_ingredients(
     Args:
         recipe_id: Recipe ID from search_recipes results.
         url: URL of the Coop recipe page. Optional if recipe_id is provided.
-        target_servings: Scale ingredients to this number of servings.
+        target_servings: Scale ingredients to this number of servings (positive integer).
 
     Returns:
         dict with recipe name, original servings, ingredient groups,
         and structured ingredients with original/scaled quantities.
     """
-    return service.get_recipe_ingredients(
-        recipe_id=recipe_id,
-        url=url,
-        target_servings=target_servings,
-    )
+    # Validate at least one parameter provided
+    if recipe_id is None and url is None:
+        return {"error": "Either recipe_id or url must be provided"}
+    if target_servings is not None and target_servings <= 0:
+        return {"error": "target_servings must be a positive integer"}
+
+    try:
+        return service.get_recipe_ingredients(
+            recipe_id=recipe_id,
+            url=url,
+            target_servings=target_servings,
+        )
+    except CoopAPIError as e:
+        logger.error(f"Coop API error in get_recipe_ingredients: {e}")
+        return {"error": f"Coop API error: {str(e)}"}
+    except ValueError as e:
+        logger.warning(f"Invalid input to get_recipe_ingredients: {e}")
+        return {"error": str(e)}
+    except Exception as e:
+        logger.exception("Unexpected error in get_recipe_ingredients")
+        return {"error": "An unexpected error occurred while fetching recipe ingredients"}
 
 
 # Tool 4: Scale recipe ingredients
@@ -142,21 +210,51 @@ def _scale_recipe(servings: int, url: str | None = None, recipe_id: int | str | 
     Returns:
         dict with scaled ingredients and measurements.
     """
-    return service.scale_recipe(url=url, servings=servings, recipe_id=recipe_id)
+    # Validate inputs
+    if servings is None or servings <= 0:
+        return {"error": "servings must be a positive integer"}
+    if recipe_id is None and url is None:
+        return {"error": "Either recipe_id or url must be provided"}
+
+    try:
+        return service.scale_recipe(url=url, servings=servings, recipe_id=recipe_id)
+    except CoopAPIError as e:
+        logger.error(f"Coop API error in scale_recipe: {e}")
+        return {"error": f"Coop API error: {str(e)}"}
+    except ValueError as e:
+        logger.warning(f"Invalid input to scale_recipe: {e}")
+        return {"error": str(e)}
+    except Exception as e:
+        logger.exception("Unexpected error in scale_recipe")
+        return {"error": "An unexpected error occurred while scaling the recipe"}
 
 
 # Tool 4: Get recipe categories
 @mcp.tool("get_recipe_categories", title="Hämta receptkategorier", description="Get all available recipe categories from Coop Sverige.")
 def _get_recipe_categories() -> dict[str, Any]:
     """Get all available recipe categories from Coop API facets."""
-    return service.get_recipe_categories()
+    try:
+        return service.get_recipe_categories()
+    except CoopAPIError as e:
+        logger.error(f"Coop API error in get_recipe_categories: {e}")
+        return {"error": f"Coop API error: {str(e)}"}
+    except Exception as e:
+        logger.exception("Unexpected error in get_recipe_categories")
+        return {"error": "An unexpected error occurred while fetching categories"}
 
 
 # Tool 5: Get recipe filters
 @mcp.tool("get_recipe_filters", title="Hämta receptfilter", description="Get available filter values and metadata from Coop API facets (categories, meal types, difficulties, special diets, ingredients, etc.).")
 def _get_recipe_filters() -> dict[str, Any]:
     """Get available filter values and metadata from Coop API facets."""
-    return service.get_recipe_filters()
+    try:
+        return service.get_recipe_filters()
+    except CoopAPIError as e:
+        logger.error(f"Coop API error in get_recipe_filters: {e}")
+        return {"error": f"Coop API error: {str(e)}"}
+    except Exception as e:
+        logger.exception("Unexpected error in get_recipe_filters")
+        return {"error": "An unexpected error occurred while fetching filters"}
 
 
 # Tool 6: Compare recipes
@@ -173,9 +271,26 @@ def _compare_recipes(recipe_ids: list[int | str] | None = None, urls: list[str] 
         dict with comparison results including ingredient differences
         and similarity scores.
     """
-    if recipe_ids:
-        if len(recipe_ids) > 5:
-            raise ValueError("Maximum 5 recipes to compare")
+    # Validate inputs
+    if recipe_ids is None and urls is None:
+        return {"error": "Either recipe_ids or urls must be provided"}
+    if recipe_ids and len(recipe_ids) > 5:
+        return {"error": "Maximum 5 recipes to compare"}
     if urls and len(urls) > 5:
-        raise ValueError("Maximum 5 recipes to compare")
-    return service.compare_recipes(urls=urls or [], external_ids=recipe_ids)
+        return {"error": "Maximum 5 recipes to compare"}
+    if recipe_ids and len(recipe_ids) < 2:
+        return {"error": "At least 2 recipes required for comparison"}
+    if urls and len(urls) < 2:
+        return {"error": "At least 2 recipes required for comparison"}
+
+    try:
+        return service.compare_recipes(urls=urls or [], external_ids=recipe_ids)
+    except CoopAPIError as e:
+        logger.error(f"Coop API error in compare_recipes: {e}")
+        return {"error": f"Coop API error: {str(e)}"}
+    except ValueError as e:
+        logger.warning(f"Invalid input to compare_recipes: {e}")
+        return {"error": str(e)}
+    except Exception as e:
+        logger.exception("Unexpected error in compare_recipes")
+        return {"error": "An unexpected error occurred while comparing recipes"}

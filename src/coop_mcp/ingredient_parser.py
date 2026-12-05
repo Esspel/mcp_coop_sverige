@@ -428,11 +428,16 @@ def _parse_structured_ingredient(obj: dict[str, Any]) -> ParsedIngredient:
                     qty_min = _parse_single_quantity(qty_str)
             else:
                 qty_min = _parse_single_quantity(qty_str)
+
+            # Treat zero quantity as non-scalable (e.g., "smör 0.0" with postPreparation "eller olja till stekning")
+            if qty_min is not None and qty_min == 0:
+                qty_min = None
+                qty_max = None
         except (ValueError, TypeError):
             qty_min = None
 
-    # Determine if scalable
-    scalable = qty_min is not None
+    # Determine if scalable - only if we have a positive quantity
+    scalable = qty_min is not None and qty_min > 0
 
     # Build original_text for display
     parts = []

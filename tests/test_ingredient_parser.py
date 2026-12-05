@@ -313,6 +313,34 @@ def test_parse_structured_ingredient_null_fields():
     assert result.scalable is False
 
 
+def test_parse_structured_ingredient_zero_quantity():
+    """Test parsing a Coop API structured ingredient with zero quantity (treated as non-scalable).
+
+    E.g., "smör 0.0" with postPreparation "eller olja till stekning" should not scale.
+    """
+    obj = {
+        "name": "smör",
+        "quantity": "0.0",
+        "unit": "",
+        "prefix": "",
+    }
+    result = parse_ingredient(obj)
+    assert result.quantity_min is None
+    assert result.quantity_max is None
+    assert result.scalable is False
+    assert result.name == "smör"
+
+    # Also test with integer 0
+    obj2 = {
+        "name": "smör",
+        "quantity": 0,
+        "unit": "",
+    }
+    result2 = parse_ingredient(obj2)
+    assert result2.quantity_min is None
+    assert result2.scalable is False
+
+
 def test_parse_structured_ingredient_with_prefix():
     """Test parsing a Coop API structured ingredient with prefix."""
     obj = {

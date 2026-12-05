@@ -195,3 +195,130 @@ def test_scale_recipe_invalid_recipe_id():
         service.scale_recipe(recipe_id=99999999, servings=6)
 
     assert "404" in str(exc_info.value) or "Not Found" in str(exc_info.value)
+
+
+def test_compare_recipes_returns_servings_and_cooking_time():
+    """Test compare_recipes returns correct servings and cooking time from normalized data."""
+    service.set_client(CoopAPIClient("key"))
+    client = service.get_client()
+
+    def mock_get_recipe_by_id(recipe_id):
+        return {
+            "id": recipe_id,
+            "name": f"Recipe {recipe_id}",
+            "numberOfServings": 4,
+            "cookingTime": 45,
+            "preparationTime": 15,
+            "totalTime": 60,
+            "avgRating": 4.5,
+            "recipePart": [{
+                "ingredients": [
+                    {"name": "smör", "quantity": 100, "unit": "g"},
+                    {"name": "mjöl", "quantity": 2, "unit": "dl"},
+                ]
+            }],
+            "cookingInstructions": "<p>Steg 1</p>",
+            "proteinGram": 20.0,
+            "carbGram": 30.0,
+            "fatGram": 15.0,
+        }
+
+    client.get_recipe_by_id = mock_get_recipe_by_id
+
+    result = service.compare_recipes(urls=[], external_ids=[1001, 1002])
+
+    assert result["total"] == 2
+    assert len(result["recipes"]) == 2
+    assert result["recipes"][0]["servings"] == 4
+    assert result["recipes"][0]["cook_time"] == 45
+    assert result["recipes"][0]["prep_time"] == 15
+    assert result["recipes"][1]["servings"] == 4
+    assert result["recipes"][1]["cook_time"] == 45
+
+    # Check comparison summary
+    assert "comparison" in result
+    assert "common" in result["comparison"]
+    assert "differences" in result["comparison"]
+    # All recipes have same servings and cook_time -> should be in common
+    assert result["comparison"]["common"].get("portions") == 4
+    assert result["comparison"]["common"].get("tillagningstid") == 45
+
+
+def test_compare_recipes_highlights_differences():
+    """Test compare_recipes highlights differences between recipes."""
+    service.set_client(CoopAPIClient("key"))
+    client = service.get_client()
+
+    def mock_get_recipe_by_id(recipe_id):
+        if recipe_id == 1001:
+            return {
+                "id": 1001,
+                "name": "Recipe A",
+                "numberOfServings": 4,
+                "cookingTime": 30,
+                "avgRating": 4.0,
+                "recipePart": [{"ingredients": [{"name": "smör", "quantity": 100, "unit": "g"}]}],
+            }
+        else:
+            return {
+                "id": 1002,
+                "name": "Recipe B",
+                "numberOfServings": 6,
+                "cookingTime": 60,
+                "avgRating": 5.0,
+                "recipePart": [{"ingredients": [{"name": "smör", "quantity": 100, "unit": "g"}]}],
+            }
+
+    client.get_recipe_by_id = mock_get_recipe_by_id
+
+    result = service.compare_recipes(urls=[], external_ids=[1001, 1002])
+
+    assert result["total"] == 2
+    # Differences should show servings and cook_time differ
+    assert "portions" in result["comparison"]["differences"]
+    assert "tillagningstid" in result["comparison"]["differences"]
+    assert result["comparison"]["differences"]["portions"]["Recipe A"] == 4
+    assert result["comparison"]["differences"]["portions"]["Recipe B"] == 6
+
+
+def test_search_recipes_with_all_filters():
+    """Test search_recipes accepts all filter parameters."""
+    service.set_client(CoopAPIClient("key"))
+    client = service.get_client()
+
+    # Mock search to return empty results
+    client.search = lambda *a, **k: {"results": {"count": 0, "items": []}, "_meta": {}}
+    client.categories = lambda: ["Cat"]
+
+    result = service.search_recipes(
+        query="kyckling",
+        ingredients=["kyckling", "grädde"],
+        category="Middag",
+        meal_type="Middag",
+        difficulty="Enkel",
+        max_time_minutes=30,
+        min_rating=4.0,
+        special_diet=["Vegetariskt"],
+        limit=5,
+        sort_by="rating",
+    )
+
+    assert result["total"] == 0
+    assert result["returned"] == 0
+
+
+def test_zero_quantity_treated_as_non_scalable():
+    """Test that zero quantity ingredients are treated as non-scalable."""
+    from coop_mcp.ingredient_parser import parse_ingredient
+
+    # Test structured ingredient with zero quantity
+    obj = {"name": "smör", "quantity": "0.0", "unit": "", "prefix": ""}
+    result = parse_ingredient(obj)
+    assert result.quantity_min is None
+    assert result.scalable is False
+
+    # Test integer zero
+    obj2 = {"name": "smör", "quantity": 0, "unit": ""}
+    result2 = parse_ingredient(obj2)
+    assert result2.quantity_min is None
+    assert result2.scalable is False

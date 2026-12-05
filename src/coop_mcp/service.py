@@ -26,15 +26,36 @@ def get_client() -> CoopAPIClient:
 
 
 def search_recipes(
-    query: str | None,
-    ingredients: list[str] | None,
-    category: str | None,
+    query: str | None = None,
+    ingredients: list[str] | None = None,
+    category: str | None = None,
+    meal_type: str | None = None,
+    difficulty: str | None = None,
+    max_time_minutes: int | None = None,
+    min_rating: float | None = None,
+    special_diet: list[str] | None = None,
     limit: int | None = None,
+    sort_by: str | None = None,
 ) -> dict[str, Any]:
-    """Search recipes and return a bounded, structured result."""
-    from .config import MAX_CATEGORIES, MAX_LIMIT, MIN_LIMIT
+    """Search recipes and return a bounded, structured result.
+
+    Supports all Coop API search filters:
+    - query: Free text search (max 200 chars)
+    - ingredients: List of ingredient names to include (OR logic, applied locally)
+    - category: Recipe category to filter by (e.g., "Pannkakor", "Middag")
+    - meal_type: Meal type (e.g., "Middag", "Frukost", "Brunch", "Efterrätt")
+    - difficulty: Difficulty level ("Enkel", "Snabb")
+    - max_time_minutes: Maximum cooking time in minutes (applied locally)
+    - min_rating: Minimum average rating (applied locally)
+    - special_diet: Special diets (e.g., "Vegetariskt", "Veganskt", "Glutenfritt")
+    - limit: Maximum results to return (1-50, default 10)
+    - sort_by: Sort order (not supported by API, noted in metadata)
+    """
+    from .config import MAX_LIMIT, MIN_LIMIT
 
     # Validate inputs
+    if query is not None and len(query) > 200:
+        query = query[:200]
     if limit is not None:
         if limit < MIN_LIMIT:
             limit = MIN_LIMIT
@@ -44,7 +65,18 @@ def search_recipes(
         limit = 10  # Default
 
     client = get_client()
-    data = client.search(query=query, ingredients=ingredients, category=category, limit=limit)
+    data = client.search(
+        query=query,
+        ingredients=ingredients,
+        category=category,
+        meal_type=meal_type,
+        difficulty=difficulty,
+        max_time_minutes=max_time_minutes,
+        min_rating=min_rating,
+        special_diet=special_diet,
+        limit=limit,
+        sort_by=sort_by,
+    )
     results = data.get("results") or {}
     items = results.get("items") or []
     total = results.get("count")
@@ -195,60 +227,7 @@ def _recipe_from_detail_api(recipe_id: int) -> dict[str, Any]:
     """Fetch recipe via Coop's dedicated detail endpoint."""
     client = get_client()
     detail = client.get_recipe_by_id(recipe_id)
-
-    # Extract the first part's ingredients (all parts combined have same structure)
-    parts = detail.get("recipePart") or []
-    all_ingredients = []
-    for part in parts:
-        for ing in part.get("ingredients") or []:
-            # Preserve structured object with all fields for the parser
-            all_ingredients.append({
-                "name": ing.get("name"),
-                "quantity": ing.get("quantity", ""),
-                "unit": ing.get("unit", ""),
-                "prefix": ing.get("prefix", ""),
-            })
-
-    # Extract cooking instructions (may be HTML from coop.se)
-    raw_instructions = detail.get("cookingInstructions") or ""
-    if isinstance(raw_instructions, str):
-        import re
-        # First, replace <p> tags with newlines to preserve step separation
-        raw_instructions = re.sub(r"</?p>", "\n", raw_instructions)
-        # Remove other HTML tags
-        raw_instructions = re.sub(r"<[^>]+>", "", raw_instructions)
-
-    # Split into steps (rough heuristic: split on newlines or numbered lists)
-    steps = [s.strip() for s in re.split(r"[\n]+", raw_instructions) if s.strip() and s.strip() != "<p>"]
-    if not steps:
-        steps = [raw_instructions] if raw_instructions else []
-
-    # Use yield_value as fallback for servings
-    servings = detail.get("numberOfServings") or detail.get("yieldValue") or 4
-
-    return {
-        "id": detail.get("id") or int(detail.get("externalId")),
-        "name": detail.get("name"),
-        "description": detail.get("preamble") or detail.get("alternativeTitle"),
-        "url": detail.get("url"),
-        "image": detail.get("imageUrl"),
-        "rating": detail.get("avgRating"),
-        "servings": servings,
-        "categories": detail.get("categories", []),
-        "ingredients": all_ingredients,
-        "instructions": steps,
-        "prep_time": detail.get("preparationTime"),
-        "cook_time": detail.get("cookingTime"),
-        "total_time": detail.get("totalTime"),
-        "oven_temp": detail.get("ovenTemperature"),
-        "yield_value": detail.get("yieldValue"),
-        "yield_unit": detail.get("yieldUnit"),
-        "protein_gram": detail.get("proteinGram"),
-        "carb_gram": detail.get("carbGram"),
-        "fat_gram": detail.get("fatGram"),
-        # Preserve ingredient groups from the detail API
-        "ingredient_groups": [{"name": part.get("name", ""), "ingredients": part.get("ingredients", [])} for part in parts],
-    }
+    return _normalize_detail_response(detail)
 
 
 def scale_recipe(url: str | None = None, servings: int | None = None, recipe_id: int | str | None = None) -> dict[str, Any]:
@@ -310,7 +289,8 @@ def compare_recipes(urls: list[str], external_ids: list[int | str] | None = None
                      via Coop's detail API. This is more efficient.
 
     Returns:
-        Dict with 'recipes' list containing name, ingredients, and differences.
+        Dict with 'recipes' list containing name, ingredients, and differences,
+        plus comparison summary of common properties and differences.
     """
     recipes_data: list[dict[str, Any]] = []
 
@@ -322,7 +302,7 @@ def compare_recipes(urls: list[str], external_ids: list[int | str] | None = None
             try:
                 detail = client.get_recipe_by_id(int(ext_id))
                 if isinstance(detail, dict):
-                    recipes_data.append(_parse_detail_recipe(detail))
+                    recipes_data.append(_normalize_detail_response(detail))
             except Exception as e:
                 recipes_data.append({
                     "id": ext_id,
@@ -331,7 +311,6 @@ def compare_recipes(urls: list[str], external_ids: list[int | str] | None = None
                 })
 
     # If we only have URLs, we'd need to fetch each one (less efficient)
-    # For now, require external_ids for efficiency
     if not external_ids and urls:
         for url in urls:
             # Note: this will use HTML parsing fallback, which is slow
@@ -341,34 +320,151 @@ def compare_recipes(urls: list[str], external_ids: list[int | str] | None = None
     # Build comparison view
     result_recipes = []
     for rec in recipes_data:
+        if rec.get("error"):
+            result_recipes.append(rec)
+            continue
+
         # Get ingredient names for comparison
         ingredient_names = sorted({i.get("name") for i in rec.get("ingredients") or []})
+
         result_recipes.append({
             "id": rec.get("id"),
             "name": rec.get("name"),
+            "description": rec.get("description"),
+            "url": rec.get("url"),
+            "image": rec.get("image"),
+            "rating": rec.get("rating"),
             "ingredients_count": len(ingredient_names),
             "servings": rec.get("servings"),
-            "cooking_time": rec.get("cook_time"),
+            "prep_time": rec.get("prep_time"),
+            "cook_time": rec.get("cook_time"),
+            "total_time": rec.get("total_time"),
+            "categories": rec.get("categories"),
+            "difficulty": rec.get("difficulty"),
+            "nutrition": {
+                "protein_gram": rec.get("protein_gram"),
+                "carb_gram": rec.get("carb_gram"),
+                "fat_gram": rec.get("fat_gram"),
+            } if any(v is not None for v in [rec.get("protein_gram"), rec.get("carb_gram"), rec.get("fat_gram")]) else None,
             "error": None,
         })
+
+    # Build comparison summary
+    successful_recipes = [r for r in result_recipes if not r.get("error")]
+    comparison_summary = {}
+    if len(successful_recipes) >= 2:
+        comparison_summary = _build_comparison_summary(successful_recipes)
 
     return {
         "recipes": result_recipes,
         "total": len(result_recipes),
+        "comparison": comparison_summary,
     }
 
 
-def _parse_detail_recipe(detail: dict[str, Any]) -> dict[str, Any]:
-    """Parse a Coop recipe detail response into normalized form."""
+def _build_comparison_summary(recipes: list[dict[str, Any]]) -> dict[str, Any]:
+    """Build a comparison summary highlighting common properties and differences."""
+    summary: dict[str, Any] = {
+        "common": {},
+        "differences": {},
+    }
+
+    # Fields to compare
+    fields_to_compare = [
+        ("servings", "portions"),
+        ("cook_time", "tillagningstid"),
+        ("prep_time", "förberedelsetid"),
+        ("total_time", "total tid"),
+        ("rating", "betyg"),
+        ("ingredients_count", "antal ingredienser"),
+        ("categories", "kategorier"),
+        ("difficulty", "svårighetsgrad"),
+    ]
+
+    for field_key, field_label in fields_to_compare:
+        values = []
+        for rec in recipes:
+            val = rec.get(field_key)
+            if val is not None:
+                values.append(val)
+
+        if len(values) == len(recipes):
+            # All recipes have this field - check if they're all the same
+            if all(v == values[0] for v in values):
+                summary["common"][field_label] = values[0]
+            else:
+                summary["differences"][field_label] = {
+                    rec.get("name", f"Recept {i+1}"): v for i, (rec, v) in enumerate(zip(recipes, values))
+                }
+        elif values:
+            # Some recipes have this field, some don't
+            summary["differences"][field_label] = {
+                rec.get("name", f"Recept {i+1}"): rec.get(field_key) for i, rec in enumerate(recipes)
+            }
+
+    # Compare nutrition if available
+    nutrition_fields = ["protein_gram", "carb_gram", "fat_gram"]
+    nutrition_labels = ["protein (g)", "kolhydrater (g)", "fett (g)"]
+    for field_key, field_label in zip(nutrition_fields, nutrition_labels):
+        values = []
+        for rec in recipes:
+            nut = rec.get("nutrition")
+            val = nut.get(field_key) if nut else None
+            if val is not None:
+                values.append(val)
+
+        if len(values) == len(recipes):
+            if all(v == values[0] for v in values):
+                summary["common"][field_label] = values[0]
+            else:
+                summary["differences"][field_label] = {
+                    rec.get("name", f"Recept {i+1}"): (rec.get("nutrition") or {}).get(field_key)
+                    for i, rec in enumerate(recipes)
+                }
+        elif values:
+            summary["differences"][field_label] = {
+                rec.get("name", f"Recept {i+1}"): (rec.get("nutrition") or {}).get(field_key)
+                for i, rec in enumerate(recipes)
+            }
+
+    return summary
+
+
+def _normalize_detail_response(detail: dict[str, Any]) -> dict[str, Any]:
+    """Normalize a Coop recipe detail response into the standard recipe model.
+
+    This is the SINGLE source of truth for recipe normalization.
+    Used by get_recipe, get_recipe_ingredients, scale_recipe, and compare_recipes.
+    """
+    # Extract parts and ingredients
     parts = detail.get("recipePart") or []
     all_ingredients = []
     for part in parts:
         for ing in part.get("ingredients") or []:
+            # Preserve structured object with all fields for the parser
             all_ingredients.append({
                 "name": ing.get("name"),
                 "quantity": ing.get("quantity", ""),
                 "unit": ing.get("unit", ""),
+                "prefix": ing.get("prefix", ""),
             })
+
+    # Extract cooking instructions (may be HTML from coop.se)
+    raw_instructions = detail.get("cookingInstructions") or ""
+    if isinstance(raw_instructions, str):
+        import re
+        # First, replace <p> tags with newlines to preserve step separation
+        raw_instructions = re.sub(r"</?p>", "\n", raw_instructions)
+        # Remove other HTML tags
+        raw_instructions = re.sub(r"<[^>]+>", "", raw_instructions)
+
+    # Split into steps (rough heuristic: split on newlines or numbered lists)
+    steps = [s.strip() for s in re.split(r"[\n]+", raw_instructions) if s.strip() and s.strip() != "<p>"]
+    if not steps:
+        steps = [raw_instructions] if raw_instructions else []
+
+    # Use yield_value as fallback for servings when numberOfServings is null
+    servings = detail.get("numberOfServings") or detail.get("yieldValue") or 4
 
     return {
         "id": detail.get("id") or int(detail.get("externalId")),
@@ -377,7 +473,27 @@ def _parse_detail_recipe(detail: dict[str, Any]) -> dict[str, Any]:
         "url": detail.get("url"),
         "image": detail.get("imageUrl"),
         "rating": detail.get("avgRating"),
-        "servings": detail.get("numberOfServings"),
+        "servings": servings,
         "categories": detail.get("categories", []),
         "ingredients": all_ingredients,
+        "instructions": steps,
+        "prep_time": detail.get("preparationTime"),
+        "cook_time": detail.get("cookingTime"),
+        "total_time": detail.get("totalTime"),
+        "oven_temp": detail.get("ovenTemperature"),
+        "yield_value": detail.get("yieldValue"),
+        "yield_unit": detail.get("yieldUnit"),
+        "protein_gram": detail.get("proteinGram"),
+        "carb_gram": detail.get("carbGram"),
+        "fat_gram": detail.get("fatGram"),
+        # Preserve ingredient groups from the detail API
+        "ingredient_groups": [{"name": part.get("name", ""), "ingredients": part.get("ingredients", [])} for part in parts],
     }
+
+
+def _parse_detail_recipe(detail: dict[str, Any]) -> dict[str, Any]:
+    """Parse a Coop recipe detail response into normalized form.
+
+    DEPRECATED: Use _normalize_detail_response instead. Kept for backward compatibility.
+    """
+    return _normalize_detail_response(detail)
