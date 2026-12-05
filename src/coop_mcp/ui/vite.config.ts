@@ -1,9 +1,10 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
+import { singleFile } from 'vite-plugin-singlefile';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), singleFile()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
@@ -13,7 +14,9 @@ export default defineConfig({
     outDir: 'dist',
     rollupOptions: {
       input: {
-        main: path.resolve(__dirname, 'index.html'),
+        index: path.resolve(__dirname, 'index.html'),
+        detail: path.resolve(__dirname, 'detail.html'),
+        compare: path.resolve(__dirname, 'compare.html'),
       },
       output: {
         assetFileNames: 'assets/[name][extname]',

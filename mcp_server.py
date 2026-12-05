@@ -137,6 +137,11 @@ except Exception as e:
 
 
 # Tool 1: Search recipes
+@mcp.tool(
+    "search_recipes",
+    title="Sök recept",
+    description="Search Coop recipes by query, ingredients, category, meal type, difficulty, max time, rating, special diet.",
+)
 @apps.tool(
     "search_recipes",
     resource_uri=SEARCH_RESULTS_URI,
@@ -213,6 +218,11 @@ def _search_recipes(
 
 
 # Tool 2: Get recipe
+@mcp.tool(
+    "get_recipe",
+    title="Hämta recept",
+    description="Get detailed recipe information from a Coop recipe page. Pass the recipe's 'id' from search_recipes results (preferred) or 'url' as a fallback.",
+)
 @apps.tool(
     "get_recipe",
     resource_uri=RECIPE_DETAIL_URI,
@@ -250,6 +260,11 @@ def _get_recipe(recipe_id: int | str | None = None, url: str | None = None) -> d
 
 
 # Tool 3: Scale recipe
+@mcp.tool(
+    "scale_recipe",
+    title="Skalera recept",
+    description="Scale a recipe's ingredients to a different number of servings. Pass the recipe's 'id' from search_recipes results (preferred) or 'url' as a fallback.",
+)
 @apps.tool(
     "scale_recipe",
     title="Skalera recept",
@@ -320,6 +335,11 @@ def _get_recipe_filters() -> dict[str, Any]:
 
 
 # Tool 6: Compare recipes
+@mcp.tool(
+    "compare_recipes",
+    title="Jämför recept",
+    description="Compare multiple recipes to find similarities and differences. Pass the recipes' 'id' fields from search_recipes results (max 5).",
+)
 @apps.tool(
     "compare_recipes",
     resource_uri=RECIPE_COMPARISON_URI,
@@ -351,7 +371,7 @@ def _compare_recipes(recipe_ids: list[int | str] | None = None, urls: list[str] 
         return {"error": "At least 2 recipes required for comparison"}
 
     try:
-        return service.compare_recipes(urls=urls or [], external_ids=recipe_ids)
+        return service.compare_recipes(urls=urls or [], external_ids=recipe_ids or [])
     except CoopAPIError as e:
         logger.error(f"Coop API error in compare_recipes: {e}")
         return {"error": f"Coop API error: {str(e)}"}

@@ -94,7 +94,7 @@ def test_scale_recipe_tool():
 def test_search_recipes_error_handling():
     """Test search_recipes returns error dict on API errors."""
     from coop_mcp import service
-    from coop_mcp.mcp_server import _search_recipes
+    from coop_mcp.mcp_server import _search_recipes as search_recipes
     from coop_mcp.coop_api import CoopAPIClient, CoopAPIError
 
     client = CoopAPIClient("test-key")
@@ -107,66 +107,66 @@ def test_search_recipes_error_handling():
     client.search = mock_search_error
     client.get_all_categories = lambda: ["Test"]
 
-    result = _search_recipes(query="test")
+    result = search_recipes(query="test")
     assert "error" in result
     assert "Coop API error" in result["error"]
 
 
 def test_get_recipe_error_handling():
     """Test get_recipe returns error dict on missing params."""
-    from coop_mcp.mcp_server import _get_recipe
+    from coop_mcp.mcp_server import _get_recipe as get_recipe
 
     # Test missing both params
-    result = _get_recipe()
+    result = get_recipe()
     assert "error" in result
     assert "Either recipe_id or url must be provided" in result["error"]
 
 
 def test_scale_recipe_error_handling():
     """Test scale_recipe returns error dict on invalid inputs."""
-    from coop_mcp.mcp_server import _scale_recipe
+    from coop_mcp.mcp_server import _scale_recipe as scale_recipe
 
     # Test invalid servings
-    result = _scale_recipe(servings=0)
+    result = scale_recipe(servings=0)
     assert "error" in result
     assert "positive integer" in result["error"]
 
     # Test missing recipe_id and url
-    result = _scale_recipe(servings=4)
+    result = scale_recipe(servings=4)
     assert "error" in result
     assert "Either recipe_id or url must be provided" in result["error"]
 
 
 def test_get_recipe_ingredients_error_handling():
     """Test get_recipe_ingredients returns error dict on invalid inputs."""
-    from coop_mcp.mcp_server import _get_recipe_ingredients
+    from coop_mcp.mcp_server import _get_recipe_ingredients as get_recipe_ingredients
 
     # Test missing both params
-    result = _get_recipe_ingredients()
+    result = get_recipe_ingredients()
     assert "error" in result
     assert "Either recipe_id or url must be provided" in result["error"]
 
     # Test invalid target_servings
-    result = _get_recipe_ingredients(recipe_id=123, target_servings=0)
+    result = get_recipe_ingredients(recipe_id=123, target_servings=0)
     assert "error" in result
     assert "positive integer" in result["error"]
 
 
 def test_compare_recipes_error_handling():
     """Test compare_recipes returns error dict on invalid inputs."""
-    from coop_mcp.mcp_server import _compare_recipes
+    from coop_mcp.mcp_server import _compare_recipes as compare_recipes
 
     # Test missing both params
-    result = _compare_recipes()
+    result = compare_recipes()
     assert "error" in result
     assert "Either recipe_ids or urls must be provided" in result["error"]
 
     # Test too many recipes
-    result = _compare_recipes(recipe_ids=[1, 2, 3, 4, 5, 6])
+    result = compare_recipes(recipe_ids=[1, 2, 3, 4, 5, 6])
     assert "error" in result
     assert "Maximum 5 recipes" in result["error"]
 
     # Test too few recipes
-    result = _compare_recipes(recipe_ids=[1])
+    result = compare_recipes(recipe_ids=[1])
     assert "error" in result
     assert "At least 2 recipes" in result["error"]
