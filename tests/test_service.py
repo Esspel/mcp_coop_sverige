@@ -2,6 +2,7 @@ import pytest
 
 from coop_mcp import service
 from coop_mcp.coop_api import CoopAPIClient
+from coop_mcp.coop_api import CoopAPIError
 
 
 def test_set_client_and_search():
@@ -9,6 +10,7 @@ def test_set_client_and_search():
     service.set_client(client)
     data = {"results": {"count": 1, "items": [{"id": "1", "name": "A", "url": "https://external.api.coop.se/x"}], "facets": [{"values": [{"name": "Cat"}]}]}}
     client.search = lambda *a, **k: data
+    client.categories = lambda: ["Cat"]
     result = service.search_recipes(None, None, None)
     assert result["total"] == 1
     assert result["returned"] == 1

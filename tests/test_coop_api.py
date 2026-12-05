@@ -1,4 +1,5 @@
 import pytest
+import httpx
 
 from coop_mcp.coop_api import CoopAPIClient, CoopAPIError
 
@@ -17,8 +18,12 @@ def test_search_401(monkeypatch):
 
     class FakeResponse:
         status_code = 401
+        def raise_for_status(self):
+            raise httpx.HTTPStatusError("Unauthorized", request=None, response=None)
+        def json(self):
+            return {}
 
-    monkeypatch.setattr(client._client, "post", lambda *a, **k: FakeResponse())
+    monkeypatch.setattr(client._client._client, "post", lambda *a, **k: FakeResponse())
     with pytest.raises(CoopAPIError):
         client.search()
 

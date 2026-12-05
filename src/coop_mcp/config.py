@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 
+
 # Coop search API configuration
 COOP_API_BASE_URL = "https://external.api.coop.se"
 COOP_SEARCH_PATH = "/personalization/search/recipes"
@@ -45,7 +46,7 @@ HEALTH_PATH = "/healthz"
 class Config:
     """Runtime configuration loaded from environment variables."""
 
-    coop_subscription_key: str | None
+    coop_subscription_key: str
     mcp_api_key: str | None
     http_host: str
     http_port: int
@@ -54,16 +55,12 @@ class Config:
     @classmethod
     def from_env(cls) -> "Config":
         return cls(
-            coop_subscription_key="3becf0ce306f41a1ae94077c16798187",
+            coop_subscription_key=os.environ.get("COOP_SUBSCRIPTION_KEY", "3becf0ce306f41a1ae94077c16798187"),
             mcp_api_key=os.environ.get("MCP_API_KEY") or None,
             http_host=os.environ.get("MCP_HOST", "0.0.0.0"),
             http_port=int(os.environ.get("MCP_PORT", "8000")),
             api_path=os.environ.get("MCP_API_PATH", "/mcp"),
         )
-
-    @property
-    def coop_api_url(self) -> str:
-        return f"{COOP_API_BASE_URL}{COOP_SEARCH_PATH}?api-version={COOP_API_VERSION}&direct=false"
 
     def validate_coop_key(self) -> None:
         if not self.coop_subscription_key:
