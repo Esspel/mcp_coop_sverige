@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Coop Recept - MCP App</title>
+  <link rel="preload" href="/assets/CoopSansVariableVF.woff2" as="font" type="font/woff2" crossorigin>
+  <script>
+    // Skybridge protocol handler for MCP Apps
+    // This must be available before the app loads
+    (function() {
+      'use strict';
+
+      // Check if skybridge is already provided by the host (ChatGPT)
+      if (window.skybridge) {
+        return;
+      }
+
+      // Minimal skybridge polyfill for standalone development
+      // In production, ChatGPT provides this automatically
+      window.skybridge = {
+        initialized: false,
+        handlers: new Set(),
+        messageQueue: [],
+
+        async initialize() {
+          this.initialized = true;
+          // Process queued messages
+          while (this.messageQueue.length > 0) {
+            this.send(this.messageQueue.shift());
+          }
+        },
+
+        send(message) {
+          if (!this.initialized) {
+            this.messageQueue.push(message);
+            return;
+          }
+
+          // In standalone mode, log to console
+          console.log('[Skybridge] Sending:', message);
+
+          // If parent exists and is different origin (iframe in ChatGPT)
+          if (window.parent !== window) {
+            window.parent.postMessage(message, '*');
+          }
+        },
+
+        onMessage(handler) {
+          this.handlers.add(handler);
+
+          // Return unsubscribe function
+          return () => {
+            this.handlers.delete(handler);
+          };
+        },
+
+        // Internal: receive message from parent
+        _receive(message) {
+          this.handlers.forEach(handler => {
+            try {
+              handler(message);
+            } catch (err) {
+              console.error('[Skybridge] Handler error:', err);
+            }
+          });
+        },
+      };
+
+      // Listen for messages from parent (ChatGPT)
+      window.addEventListener('message', (event) => {
+        // Verify origin in production
+        // if (event.origin !== 'https://chatgpt.com') return;
+
+        const data = event.data;
+        if (data && data.jsonrpc === '2.0') {
+          window.skybridge._receive(data);
+        }
+      });
+
+      // Notify parent that we're ready
+      if (window.parent !== window) {
+        window.parent.postMessage({
+          jsonrpc: '2.0',
+          method: 'ui/notifications/initialized',
+          params: {}
+        }, '*');
+      }
+    })();
+  </script>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

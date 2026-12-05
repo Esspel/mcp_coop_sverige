@@ -16,13 +16,12 @@ from mcp.server.mcpserver import MCPServer
 from . import service
 from .coop_api import CoopAPIError
 from .config import MAX_LIMIT, MIN_LIMIT
-from .ui.styles.coop_design_system_css import (
-    MIME_TYPE as RESOURCE_MIME_TYPE,
-    SEARCH_RESULTS_URI,
-    RECIPE_DETAIL_URI,
-    RECIPE_COMPARISON_URI,
-    UI_RESOURCES,
-)
+
+# MCP Apps UI constants
+RESOURCE_MIME_TYPE = "text/html+skybridge"
+SEARCH_RESULTS_URI = "ui://widget/search-results"
+RECIPE_DETAIL_URI = "ui://widget/recipe-detail"
+RECIPE_COMPARISON_URI = "ui://widget/recipe-comparison"
 
 logger = logging.getLogger("coop_mcp")
 
@@ -53,48 +52,76 @@ async def health_check(request: Request) -> Any:
     return JSONResponse({"status": "ok"})
 
 
-# UI Resource routes for MCP Apps
+# UI Resource routes for MCP Apps (serves the React app built with @openai/apps-sdk-ui)
+# These endpoints serve the pre-built widget HTML files
+import os
+from pathlib import Path
+
+_UI_DIST_DIR = Path(__file__).parent / "ui" / "dist"
+
+def _serve_widget(widget_name: str) -> HTMLResponse:
+    """Serve a widget HTML file from the built UI dist directory."""
+    widget_path = _UI_DIST_DIR / f"{widget_name}.html"
+    if widget_path.exists():
+        with open(widget_path, "r", encoding="utf-8") as f:
+            content = f.read()
+        return HTMLResponse(content, media_type=RESOURCE_MIME_TYPE)
+    # Fallback for development - serve index.html with widget param
+    index_path = _UI_DIST_DIR / "index.html"
+    if index_path.exists():
+        with open(index_path, "r", encoding="utf-8") as f:
+            content = f.read()
+        # Inject widget parameter
+        content = content.replace(
+            '<div id="root"></div>',
+            f'<div id="root" data-widget="{widget_name}"></div>'
+        )
+        return HTMLResponse(content, media_type=RESOURCE_MIME_TYPE)
+    return HTMLResponse("<html><body>Widget not built. Run 'npm run build' in src/coop_mcp/ui</body></html>", media_type="text/html")
+
+
 @mcp.custom_route("/ui/search-results", methods=["GET"])
 async def ui_search_results(request: Request) -> Any:
-    """Serve the search results widget HTML."""
-    from .ui.styles.coop_design_system_css import SEARCH_RESULTS_HTML
-    return HTMLResponse(SEARCH_RESULTS_HTML, media_type=RESOURCE_MIME_TYPE)
+    """Serve the search results widget."""
+    return _serve_widget("search-results")
 
 
 @mcp.custom_route("/ui/recipe-detail", methods=["GET"])
 async def ui_recipe_detail(request: Request) -> Any:
-    """Serve the recipe detail widget HTML."""
-    from .ui.styles.coop_design_system_css import RECIPE_DETAIL_HTML
-    return HTMLResponse(RECIPE_DETAIL_HTML, media_type=RESOURCE_MIME_TYPE)
+    """Serve the recipe detail widget."""
+    return _serve_widget("recipe-detail")
 
 
 @mcp.custom_route("/ui/recipe-comparison", methods=["GET"])
 async def ui_recipe_comparison(request: Request) -> Any:
-    """Serve the recipe comparison widget HTML."""
-    from .ui.styles.coop_design_system_css import RECIPE_COMPARISON_HTML
-    return HTMLResponse(RECIPE_COMPARISON_HTML, media_type=RESOURCE_MIME_TYPE)
+    """Serve the recipe comparison widget."""
+    return _serve_widget("recipe-comparison")
+
+
+@mcp.custom_route("/ui/assets/{file_path:path}", methods=["GET"])
+async def ui_assets(request: Request) -> Any:
+    """Serve static assets (fonts, images, etc.)."""
+    from starlette.responses import FileResponse
+    file_path = request.path_params["file_path"]
+    asset_path = Path(__file__).parent / "ui" / "assets" / file_path
+    if asset_path.exists():
+        return FileResponse(asset_path)
+    return JSONResponse({"error": "Asset not found"}, status_code=404)
 
 
 # MCP Apps resource registration endpoints
 @mcp.custom_route("/ui/resources", methods=["GET"])
 async def ui_resources(request: Request) -> Any:
     """List all available UI resources for MCP Apps."""
-    from .ui.styles.coop_design_system_css import UI_RESOURCES, SEARCH_RESULTS_URI, RECIPE_DETAIL_URI, RECIPE_COMPARISON_URI
+    base_url = str(request.base_url).rstrip('/')
     return JSONResponse({
         "resources": [
-            {"uri": SEARCH_RESULTS_URI, "mimeType": RESOURCE_MIME_TYPE, "name": "Sökresultat"},
-            {"uri": RECIPE_DETAIL_URI, "mimeType": RESOURCE_MIME_TYPE, "name": "Receptdetaljer"},
-            {"uri": RECIPE_COMPARISON_URI, "mimeType": RESOURCE_MIME_TYPE, "name": "Receptjämförelse"},
+            {"uri": "ui://widget/search-results", "mimeType": RESOURCE_MIME_TYPE, "name": "Sökresultat", "url": f"{base_url}/ui/search-results"},
+            {"uri": "ui://widget/recipe-detail", "mimeType": RESOURCE_MIME_TYPE, "name": "Receptdetaljer", "url": f"{base_url}/ui/recipe-detail"},
+            {"uri": "ui://widget/recipe-comparison", "mimeType": RESOURCE_MIME_TYPE, "name": "Receptjämförelse", "url": f"{base_url}/ui/recipe-comparison"},
         ]
     })
 
-
-# UI Resource URIs
-from .ui.styles.coop_design_system_css import (
-    SEARCH_RESULTS_URI,
-    RECIPE_DETAIL_URI,
-    RECIPE_COMPARISON_URI,
-)
 
 # Tool 1: Search recipes
 @mcp.tool(
