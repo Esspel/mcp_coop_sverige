@@ -8,6 +8,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/*
 
+# Configure uv/pip with longer timeouts and retries for unreliable networks
+ENV UV_HTTP_TIMEOUT=300 \
+    UV_RETRY=5 \
+    PIP_TIMEOUT=300 \
+    PIP_RETRIES=5
+
 RUN pip install --no-cache-dir uv
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
