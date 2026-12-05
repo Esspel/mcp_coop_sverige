@@ -5,19 +5,11 @@ export default defineConfig({
   plugins: [react()],
   build: {
     outDir: 'dist',
-    lib: {
-      entry: 'src/main.tsx',
-      name: 'CoopMCPUI',
-      formats: ['es'],
-      fileName: 'index',
-    },
     rollupOptions: {
-      external: ['react', 'react-dom'],
       output: {
-        globals: {
-          react: 'React',
-          'react-dom': 'ReactDOM',
-        },
+        assetFileNames: 'assets/[name][ext]',
+        chunkFileNames: 'assets/[name].[hash].js',
+        entryFileNames: '[name].html',
       },
     },
   },

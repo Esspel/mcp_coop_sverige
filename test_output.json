@@ -1,0 +1,2105 @@
+{
+  "queryUsed": "pannkakor",
+  "results": {
+    "count": 150,
+    "facets": [
+      {
+        "name": "categories",
+        "items": [
+          {
+            "item": "Typ av rätt",
+            "count": 0,
+            "selected": false,
+            "categories": [
+              {
+                "item": "Pannkakor",
+                "count": 146,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Plättar",
+                    "count": 39,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Våfflor",
+                    "count": 24,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Ugns- och tjockpannkaka",
+                    "count": 17,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Crêpes",
+                    "count": 13,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Amerikanska pannkakor",
+                    "count": 11,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Barnfamilj",
+                "count": 87,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Smårätter",
+                "count": 12,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Tilltugg",
+                    "count": 6,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Snittar",
+                    "count": 3,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Bakverk",
+                "count": 7,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Muffins",
+                    "count": 2,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Tårtor",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Kakor",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Grundrecept",
+                "count": 7,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Äggrätter",
+                "count": 7,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Mer Smak",
+                "count": 6,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Prisvärt",
+                "count": 4,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Soppa",
+                "count": 3,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Broccolisoppa",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Billigt",
+                "count": 2,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Röror",
+                "count": 2,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Pudding",
+                "count": 2,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Potatisrätter",
+                "count": 2,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Potatisbullar",
+                    "count": 2,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Texmex",
+                "count": 2,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Tacos",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Gryta",
+                "count": 1,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Pulled pork",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Smörgås",
+                "count": 1,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Varma mackor",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Sallad",
+                "count": 1,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Wraps",
+                "count": 1,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Sås",
+                "count": 1,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Salsa",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Picklade grönsaker",
+                "count": 1,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Picklad rödlök",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Biffar",
+                "count": 1,
+                "selected": false,
+                "categories": null
+              }
+            ]
+          },
+          {
+            "item": "Specialkost",
+            "count": 0,
+            "selected": false,
+            "categories": [
+              {
+                "item": "Nötfritt",
+                "count": 72,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Laktosfritt",
+                "count": 19,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Glutenfritt",
+                "count": 18,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Mjölkproteinfritt",
+                "count": 9,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Äggfritt",
+                "count": 6,
+                "selected": false,
+                "categories": null
+              }
+            ]
+          },
+          {
+            "item": "Tillfälle",
+            "count": 0,
+            "selected": false,
+            "categories": [
+              {
+                "item": "Vardagsmat",
+                "count": 57,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Barnkalas",
+                "count": 35,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Fest",
+                "count": 33,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Våffeldagen",
+                "count": 21,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Sommarmat",
+                "count": 16,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Jul",
+                "count": 13,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Picknick",
+                "count": 12,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Nyår",
+                "count": 12,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Lördagsmat",
+                "count": 12,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Midsommar",
+                "count": 7,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Söndagsmat",
+                "count": 7,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Påsk",
+                "count": 7,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Student",
+                "count": 6,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Fredagsmat",
+                "count": 4,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Kräftskiva",
+                "count": 4,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Höst",
+                "count": 2,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Eid al-fitr",
+                "count": 1,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Alla hjärtans dag",
+                "count": 1,
+                "selected": false,
+                "categories": null
+              }
+            ]
+          },
+          {
+            "item": "Tillagningssätt",
+            "count": 0,
+            "selected": false,
+            "categories": [
+              {
+                "item": "Steka",
+                "count": 54,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Ugn",
+                "count": 20,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Koka",
+                "count": 14,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Grilla",
+                "count": 1,
+                "selected": false,
+                "categories": null
+              }
+            ]
+          },
+          {
+            "item": "Måltid",
+            "count": 0,
+            "selected": false,
+            "categories": [
+              {
+                "item": "Brunch",
+                "count": 50,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Mellanmål",
+                "count": 47,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Efterrätt",
+                "count": 47,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Huvudrätt",
+                "count": 46,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Buffé",
+                "count": 43,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Middag",
+                "count": 41,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Lunch",
+                "count": 40,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Frukost",
+                "count": 31,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Förrätt",
+                "count": 24,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Fika",
+                "count": 23,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Plockmat",
+                "count": 18,
+                "selected": false,
+                "categories": null
+              }
+            ]
+          },
+          {
+            "item": "Svårighetsgrad",
+            "count": 0,
+            "selected": false,
+            "categories": [
+              {
+                "item": "Enkel",
+                "count": 48,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Snabb",
+                "count": 1,
+                "selected": false,
+                "categories": null
+              }
+            ]
+          },
+          {
+            "item": "Vegetariskt/veganskt",
+            "count": 0,
+            "selected": false,
+            "categories": [
+              {
+                "item": "vegetariskt (lakto-ovo)",
+                "count": 36,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Laktovegetariskt",
+                "count": 6,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Veganskt",
+                "count": 4,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Lakto-ovo-vegetariskt",
+                "count": 1,
+                "selected": false,
+                "categories": null
+              }
+            ]
+          },
+          {
+            "item": "Ingrediens",
+            "count": 0,
+            "selected": false,
+            "categories": [
+              {
+                "item": "Ägg",
+                "count": 30,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Frukt",
+                "count": 27,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Banan",
+                    "count": 9,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Apelsin",
+                    "count": 6,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Äpple",
+                    "count": 6,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Rabarber",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Plommon",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Mejeri",
+                "count": 27,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Grädde",
+                    "count": 6,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Mjölk",
+                    "count": 5,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Crème fraiche",
+                    "count": 4,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Smetana",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Yoghurt",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Bär",
+                "count": 20,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Hallon",
+                    "count": 9,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Blåbär",
+                    "count": 4,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Jordgubbar",
+                    "count": 2,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Lingon",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Björnbär",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Kryddor",
+                "count": 20,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Saffran",
+                    "count": 9,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Kokos",
+                    "count": 4,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Kardemumma",
+                    "count": 2,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Kanel",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Ingefära",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Curry",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Chili",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Koriander",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Örter",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Grönsaker",
+                "count": 17,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Majs",
+                    "count": 4,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Zucchini",
+                    "count": 3,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Spenat",
+                    "count": 3,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Avokado",
+                    "count": 3,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Blomkål",
+                    "count": 2,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Grönkål",
+                    "count": 2,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Vitkål",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Ruccola",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Broccoli",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Ost",
+                "count": 15,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Fetaost",
+                    "count": 3,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Chèvreost",
+                    "count": 3,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Halloumi",
+                    "count": 2,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Västerbottensost",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Färskost",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Mjöl",
+                "count": 12,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Vetemjöl",
+                    "count": 7,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Bovetemjöl",
+                    "count": 2,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Mandelmjöl",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Kött",
+                "count": 9,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Skinka",
+                    "count": 4,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Bacon",
+                    "count": 3,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Fläsk",
+                    "count": 3,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Rotfrukter",
+                "count": 9,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Morot",
+                    "count": 6,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Rödbetor",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Palsternacka",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Fisk",
+                "count": 8,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Lax",
+                    "count": 5,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Sill",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Svamp",
+                "count": 7,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Kantareller",
+                    "count": 4,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Nötter",
+                "count": 5,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Valnöt",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Jordnöt",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Sylt",
+                "count": 5,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Hallonsylt",
+                    "count": 3,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Blåbärssylt",
+                    "count": 2,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Potatis",
+                "count": 5,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Sötpotatis",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Skaldjur",
+                "count": 4,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Räkor",
+                    "count": 4,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Musslor",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Kräftstjärtar",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Choklad",
+                "count": 4,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Mörk choklad",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Frön",
+                "count": 3,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Chiafrön",
+                    "count": 2,
+                    "selected": false,
+                    "categories": null
+                  },
+                  {
+                    "item": "Pumpakärnor",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Ris",
+                "count": 3,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Lök",
+                "count": 2,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Rödlök",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Ärtor",
+                "count": 2,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Linser",
+                "count": 2,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Korv",
+                "count": 1,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Fågel",
+                "count": 1,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Kyckling",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              },
+              {
+                "item": "Bönor",
+                "count": 1,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Vegetariska proteiner",
+                "count": 1,
+                "selected": false,
+                "categories": [
+                  {
+                    "item": "Tofu",
+                    "count": 1,
+                    "selected": false,
+                    "categories": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "item": "Världens mat",
+            "count": 0,
+            "selected": false,
+            "categories": [
+              {
+                "item": "Asien",
+                "count": 8,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Sverige",
+                "count": 8,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "USA",
+                "count": 5,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Frankrike",
+                "count": 3,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Japan",
+                "count": 3,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Ryssland",
+                "count": 2,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Mexiko",
+                "count": 2,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Korea",
+                "count": 2,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Afrika",
+                "count": 1,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Mellanöstern",
+                "count": 1,
+                "selected": false,
+                "categories": null
+              },
+              {
+                "item": "Vietnam",
+                "count": 1,
+                "selected": false,
+                "categories": null
+              }
+            ]
+          },
+          {
+            "item": "familjefavoriter",
+            "count": 1,
+            "selected": false,
+            "categories": null
+          }
+        ]
+      }
+    ],
+    "items": [
+      {
+        "id": "8899769",
+        "type": "RecipesEntity",
+        "name": "Havrepannkakor",
+        "cooking_instructions": "<p>Blanda ingredienserna och mixa slätt med  mixerstav. Stek pannkakor i smör eller olja. </p><h3></h3><p>Servera gärna med kvarg och bär.</p>",
+        "oven_temperature": "",
+        "cooking_time": "30 min",
+        "image_url": "http://res.cloudinary.com/coopsverige/image/upload/v1790257502/cloud/753899.jpg",
+        "yield_value": 4,
+        "yield_unit": "portioner",
+        "yield_alternative": "",
+        "alternative_title": "",
+        "total_time": "",
+        "preparation_time": "",
+        "preamble": "Matiga pannkakor med havregryn, ägg och havredryck som ger en god smak av havre. Toppa havrepannkakorna med vaniljkvarg och färska bär för ett gott mellanmål eller lite lyxigare helgfrukost.",
+        "tips": "",
+        "publication_date": "2026-09-24T00:00:00+02:00",
+        "keywords": "",
+        "serving_tips": "",
+        "protein_percent": 0,
+        "protein_gram": 0,
+        "carb_percent": 0,
+        "carb_gram": 0,
+        "fat_percent": 0,
+        "fat_gram": 0,
+        "saturated_fat_gram": 0,
+        "salt_gram": 0,
+        "url": "/recept/havrepannkakor/",
+        "average_rating": 4.166666666666667,
+        "number_of_votes": 6,
+        "categories": [
+          "Pannkakor"
+        ],
+        "ingredients": [
+          "havredryck",
+          "havredrycker",
+          "havregryn",
+          "vetemjöl",
+          "ägg",
+          "salt",
+          "smör"
+        ],
+        "is_food_box": false
+      },
+      {
+        "id": "4628360",
+        "type": "RecipesEntity",
+        "name": "Fläskpannkaka",
+        "cooking_instructions": "<p>Sätt ugnen på 225°. </p><h3></h3><p>Skär baconet i bitar och sprid ut i en långpanna ca 30x40 cm. </p><h3></h3><p>Ställ långpannan mitt i ugnen och låt baconet få lite färg, ca 10 min.</p><h3></h3><p>Blanda mjöl och salt och vispa ner hälften av mjölken till en jämn smet. </p><h3></h3><p>Häll i resten av mjölken och vispa i äggen.</p><h3></h3><p>Häll smeten över baconet. </p><h3></h3><p>Grädda mitt i ugnen tills pannkakan fått fin färg, ca 30 min. </p>",
+        "oven_temperature": "225º",
+        "cooking_time": "45 min",
+        "image_url": "http://res.cloudinary.com/coopsverige/image/upload/v1601545721/409319.jpg",
+        "yield_value": 4,
+        "yield_unit": "portioner",
+        "yield_alternative": "",
+        "alternative_title": "",
+        "total_time": "",
+        "preparation_time": "",
+        "preamble": "Ugnspannkaka med fläsk eller bacon är en klassisk husmansrätt med många namn, en riktig familjefavorit! Smeten av mjöl, mjölk och ägg blandas med stekt fläsk eller bacon i långpanna. En enkel vardagsmiddag, god att servera med lingonsylt och rårivna morötter.",
+        "tips": "Servera med lingonsylt och en råkostsallad.",
+        "publication_date": "2021-03-24T00:00:00+01:00",
+        "keywords": "",
+        "serving_tips": "",
+        "protein_percent": 0,
+        "protein_gram": 0,
+        "carb_percent": 0,
+        "carb_gram": 0,
+        "fat_percent": 0,
+        "fat_gram": 0,
+        "saturated_fat_gram": 0,
+        "salt_gram": 0,
+        "url": "/recept/flaskpannkaka/",
+        "average_rating": 3.8216216216216217,
+        "number_of_votes": 185,
+        "categories": [
+          "Middag",
+          "Ägg",
+          "Vardagsmat",
+          "Kött",
+          "Barnfamilj",
+          "Fläsk",
+          "Pannkakor",
+          "Bacon",
+          "Ugns- och tjockpannkaka",
+          "Grundrecept",
+          "Prisvärt",
+          "Billigt"
+        ],
+        "ingredients": [
+          "vetemjöl",
+          "salt",
+          "mjölk",
+          "ägg",
+          "bacon"
+        ],
+        "is_food_box": false
+      },
+      {
+        "id": "5595842",
+        "type": "RecipesEntity",
+        "name": "Okonomiyaki - japansk kålpannkaka",
+        "cooking_instructions": "<p>Strimla vitkålen tunt. Blanda ägg, vetemjöl, vatten och salt och vänd ner vitkålen.</p><h3></h3><p>Stek tunna \"pannkakor\" i olja, 2 stora eller 4 mindre. 4-5 min per sida.</p><h3></h3><p>Toppa med salladslök, chilimajonnäs och sesamfrön.</p>",
+        "oven_temperature": "",
+        "cooking_time": "25 min",
+        "image_url": "http://res.cloudinary.com/coopsverige/image/upload/v1695998988/cloud/292092.jpg",
+        "yield_value": 2,
+        "yield_unit": "portioner",
+        "yield_alternative": "",
+        "alternative_title": "",
+        "total_time": "",
+        "preparation_time": "",
+        "preamble": "Denna \"vitkålspannkaka\" är en av Japans mest populära streetfoodrätter. Här har vi toppat den med salladslök, chilimajo och sesamfrön. ",
+        "tips": "",
+        "publication_date": "2023-09-21T00:00:00+02:00",
+        "keywords": "",
+        "serving_tips": "",
+        "protein_percent": 0,
+        "protein_gram": 0,
+        "carb_percent": 0,
+        "carb_gram": 0,
+        "fat_percent": 0,
+        "fat_gram": 0,
+        "saturated_fat_gram": 0,
+        "salt_gram": 0,
+        "url": "/recept/okonomiyaki-japansk-kalpannkaka/",
+        "average_rating": 3.4829821717990277,
+        "number_of_votes": 1234,
+        "categories": [
+          "Middag",
+          "Grönsaker",
+          "Vardagsmat",
+          "Lunch",
+          "Barnfamilj",
+          "Vitkål",
+          "Pannkakor",
+          "Japan",
+          "Snabb",
+          "Prisvärt",
+          "Billigt"
+        ],
+        "ingredients": [
+          "vitkål",
+          "ägg",
+          "vetemjöl",
+          "vatten",
+          "salt",
+          "salladslök",
+          "salladslökar"
+        ],
+        "is_food_box": false
+      },
+      {
+        "id": "160237",
+        "type": "RecipesEntity",
+        "name": "Ugnspannkaka",
+        "cooking_instructions": "<p>Sätt ugnen på 225°. </p><h3></h3><p>Blanda mjöl och salt i en bunke. Tillsätt hälften av mjölken och vispa till en jämn smet. </p><h3></h3><p>Rör i resten av mjölken och vispa ner äggen ett i taget. </p><h3></h3><p>Häll smeten i en smord ugnsform, ca 30x40 cm. </p><h3></h3><p>Tillaga mitt i ugnen ca 30-40 min eller tills den är fast i konsistensen.</p><h3></h3><p>Servera med lingonsylt och en råkostsallad.</p>",
+        "oven_temperature": "225º",
+        "cooking_time": "",
+        "image_url": "http://res.cloudinary.com/coopsverige/image/upload/v1632489842/cloud/234228.jpg",
+        "yield_value": 4,
+        "yield_unit": "portioner",
+        "yield_alternative": "",
+        "alternative_title": "",
+        "total_time": "45 minuter",
+        "preparation_time": "",
+        "preamble": "Ett recept på ugnspannkaka, även kallad tjockpannkaka, som är saftig, luftig och så god. Ugnspannkakan serveras tillsammans med rårörda lingon och en god sallad. En perfekt vardagsmiddag!",
+        "tips": "För en lite nyttigare variant byt ut hälften av mjölet mot grahamsmjöl.",
+        "publication_date": "2021-03-23T00:00:00+01:00",
+        "keywords": "",
+        "serving_tips": "",
+        "protein_percent": 0,
+        "protein_gram": 0,
+        "carb_percent": 0,
+        "carb_gram": 0,
+        "fat_percent": 0,
+        "fat_gram": 0,
+        "saturated_fat_gram": 0,
+        "salt_gram": 0,
+        "url": "/recept/ugnspannkaka/",
+        "average_rating": 3.556701030927835,
+        "number_of_votes": 97,
+        "categories": [
+          "Nötfritt",
+          "Mejeri",
+          "Middag",
+          "Steka",
+          "Student",
+          "Sverige",
+          "Enkel",
+          "Ägg",
+          "Ugn",
+          "Vardagsmat",
+          "Barnfamilj",
+          "Mjöl",
+          "Vetemjöl",
+          "Pannkakor",
+          "Mjölk",
+          "Ugns- och tjockpannkaka",
+          "Prisvärt",
+          "familjefavoriter"
+        ],
+        "ingredients": [
+          "vetemjöl",
+          "mjölk",
+          "ägg",
+          "salt"
+        ],
+        "is_food_box": false
+      },
+      {
+        "id": "259296",
+        "type": "RecipesEntity",
+        "name": "Pannkakor - grundrecept",
+        "cooking_instructions": "<p>Blanda mjöl och salt i en skål. </p><h3></h3><p>Tillsätt hälften av mjölken och vispa till en jämn smet.</p><h3></h3><p>Häll i resten av mjölken. </p><h3></h3><p>Vispa sist i äggen.</p><h3></h3><p>Smält smöret och rör ner det i smeten, då behövs inget extra smör vid gräddningen.</p><h3></h3><p>Grädda pannkakorna på medelstark värme.</p><h3></h3><p>Servera gärna pannkakorna med sylt och grädde.</p>",
+        "oven_temperature": "",
+        "cooking_time": "30 minuter",
+        "image_url": "http://res.cloudinary.com/coopsverige/image/upload/v1647853838/cloud/249637.jpg",
+        "yield_value": 10,
+        "yield_unit": "stycken",
+        "yield_alternative": "",
+        "alternative_title": "",
+        "total_time": "",
+        "preparation_time": "",
+        "preamble": "Pannkakor är som allra godast när de är tunna och frasiga. Här har du ett recept på pannkakor där du får precis det. Sätt guldkant på dagen med nygräddade pannkakor. Servera tillsammans med något sött eller salt. ",
+        "tips": "Pannkakor håller ungefär 5 dagar i kylskåp och 3-6 månader i frysen.",
+        "publication_date": "2021-03-23T00:00:00+01:00",
+        "keywords": "",
+        "serving_tips": "",
+        "protein_percent": 0,
+        "protein_gram": 0,
+        "carb_percent": 0,
+        "carb_gram": 0,
+        "fat_percent": 0,
+        "fat_gram": 0,
+        "saturated_fat_gram": 0,
+        "salt_gram": 0,
+        "url": "/recept/pannkakor-grundrecept/",
+        "average_rating": 3.865546218487395,
+        "number_of_votes": 119,
+        "categories": [
+          "Nötfritt",
+          "Huvudrätt",
+          "Steka",
+          "Enkel",
+          "Vardagsmat",
+          "Lunch",
+          "Barnkalas",
+          "Barnfamilj",
+          "Picknick",
+          "Mellanmål",
+          "Brunch",
+          "Frukost",
+          "Pannkakor",
+          "Grundrecept",
+          "vegetariskt (lakto-ovo)"
+        ],
+        "ingredients": [
+          "vetemjöl",
+          "mjölk",
+          "ägg",
+          "smör",
+          "salt"
+        ],
+        "is_food_box": false
+      },
+      {
+        "id": "5115078",
+        "type": "RecipesEntity",
+        "name": "Fluffiga bananpannkakor",
+        "cooking_instructions": "<p>Mosa bananer och ägg ordentligt med en gaffel. Blanda mjöl, bakpulver och salt och rör ner i smeten. </p><h3></h3><p>Hetta upp olja i en stekpanna och häll i ca ½ dl smet per pannkaka. Stek tills de är gyllene på båda sidor. Servera med banan, bär och sirap.</p>",
+        "oven_temperature": "",
+        "cooking_time": "30 min",
+        "image_url": "http://res.cloudinary.com/coopsverige/image/upload/v1674023388/cloud/271732.jpg",
+        "yield_value": 4,
+        "yield_unit": "portioner",
+        "yield_alternative": "",
+        "alternative_title": "",
+        "total_time": "",
+        "preparation_time": "",
+        "preamble": "Supergoda bananpannkakor som toppas med bananskivor och färska bär. Det gör inget om bananerna börjat bli lite bruna - i pannkakssmeten blir de supergoda. Passar perfekt som brunch eller mellanmål.",
+        "tips": "",
+        "publication_date": "2023-01-16T00:00:00+01:00",
+        "keywords": "",
+        "serving_tips": "",
+        "protein_percent": 0,
+        "protein_gram": 0,
+        "carb_percent": 0,
+        "carb_gram": 0,
+        "fat_percent": 0,
+        "fat_gram": 0,
+        "saturated_fat_gram": 0,
+        "salt_gram": 0,
+        "url": "/recept/fluffiga-bananpannkakor/",
+        "average_rating": 4.638211382113822,
+        "number_of_votes": 246,
+        "categories": [
+          "Frukt",
+          "Barnfamilj",
+          "Mellanmål",
+          "Efterrätt",
+          "Brunch",
+          "Frukost",
+          "Pannkakor",
+          "Banan"
+        ],
+        "ingredients": [
+          "banan",
+          "bananer",
+          "ägg",
+          "vetemjöl",
+          "bakpulver",
+          "salt",
+          "neutral olja",
+          "bär",
+          "ljus sirap"
+        ],
+        "is_food_box": false
+      },
+      {
+        "id": "2467735",
+        "type": "RecipesEntity",
+        "name": "Proteinpannkaka med bär",
+        "cooking_instructions": "<p>Mosa bananen till en slät puré. </p><h3></h3><p>Blanda purén med ägg, sojamjöl, bakpulver, mandelmjölk och smaksätt med vaniljpulver. </p><h3></h3><p>Stek små pannkakor i kokosolja. </p><h3></h3><p>Servera med färska bär och honung.</p>",
+        "oven_temperature": "",
+        "cooking_time": "20 minuter",
+        "image_url": "http://res.cloudinary.com/coopsverige/image/upload/v1456832474/135382.jpg",
+        "yield_value": 4,
+        "yield_unit": "portioner",
+        "yield_alternative": "",
+        "alternative_title": "",
+        "total_time": "",
+        "preparation_time": "",
+        "preamble": "Starta dagen med nyttiga proteinpannkakor som toppas med färska bär. Spara några pannkakor till senare, perfekt mellanmål när energin behöver laddas på!",
+        "tips": "",
+        "publication_date": "2021-03-23T00:00:00+01:00",
+        "keywords": "",
+        "serving_tips": "",
+        "protein_percent": 0,
+        "protein_gram": 0,
+        "carb_percent": 0,
+        "carb_gram": 0,
+        "fat_percent": 0,
+        "fat_gram": 0,
+        "saturated_fat_gram": 0,
+        "salt_gram": 0,
+        "url": "/recept/proteinpannkaka-med-bar/",
+        "average_rating": 4.090909090909091,
+        "number_of_votes": 11,
+        "categories": [
+          "Glutenfritt",
+          "Nötfritt",
+          "Steka",
+          "Enkel",
+          "Ägg",
+          "Vardagsmat",
+          "Frukt",
+          "Barnfamilj",
+          "Mellanmål",
+          "Bär",
+          "Efterrätt",
+          "Brunch",
+          "Frukost",
+          "Pannkakor",
+          "Banan"
+        ],
+        "ingredients": [
+          "banan",
+          "bananer",
+          "ägg",
+          "sojamjöl",
+          "bakpulver",
+          "mandeldryck",
+          "vaniljpulver",
+          "kokosolja",
+          "bär",
+          "flytande honung"
+        ],
+        "is_food_box": false
+      },
+      {
+        "id": "3547449",
+        "type": "RecipesEntity",
+        "name": "Saffransugnspannkaka",
+        "cooking_instructions": "<p>Sätt ugnen på 225°. Vispa lätt upp äggen i en bunke och tillsätt resten av ingredienserna. Rör om till en jämn smet.</p><h3></h3><p>Häll smeten i en smord ugnsform, ca 3 cm upp på kanten. Grädda mitt i ugnen ca 30 min. Servera ljummen med lättvispad grädde och sylt.</p>",
+        "oven_temperature": "225º",
+        "cooking_time": "40 min",
+        "image_url": "http://res.cloudinary.com/coopsverige/image/upload/v1541664413/353516.jpg",
+        "yield_value": 6,
+        "yield_unit": "portioner",
+        "yield_alternative": "",
+        "alternative_title": "Niklas Saffranspannkaka",
+        "total_time": "",
+        "preparation_time": "",
+        "preamble": "Nygräddad saffranspannkaka i ugn med risgrynsgröt, grädde, saffran och mandel. Servera med vispad grädde och sylt. En favoriträtt för alla som har barnasinnet kvar! Recept av Niklas Ekstedt",
+        "tips": "Gröten kan vara olika söt. Smaka av smeten så ni får den sötma ni önskar.",
+        "publication_date": "2021-03-24T00:00:00+01:00",
+        "keywords": "MerSmak",
+        "serving_tips": "",
+        "protein_percent": 0,
+        "protein_gram": 0,
+        "carb_percent": 0,
+        "carb_gram": 0,
+        "fat_percent": 0,
+        "fat_gram": 0,
+        "saturated_fat_gram": 0,
+        "salt_gram": 0,
+        "url": "/recept/saffransugnspannkaka/",
+        "average_rating": 4.590909090909091,
+        "number_of_votes": 22,
+        "categories": [
+          "Glutenfritt",
+          "Fest",
+          "Buffé",
+          "Sverige",
+          "Enkel",
+          "Kryddor",
+          "Ugn",
+          "Barnfamilj",
+          "Efterrätt",
+          "Fika",
+          "Jul",
+          "Pannkakor",
+          "Saffran",
+          "Ugns- och tjockpannkaka"
+        ],
+        "ingredients": [
+          "ägg",
+          "risgrynsgröt",
+          "vispgrädde",
+          "strösocker",
+          "mandelspån",
+          "saffran",
+          "vaniljpulver",
+          "salt",
+          "smör",
+          "sylt"
+        ],
+        "is_food_box": false
+      },
+      {
+        "id": "7840463",
+        "type": "RecipesEntity",
+        "name": "Vietnamesiska pannkakor med kryddig färs",
+        "cooking_instructions": "<p>Pannkakor: Vispa ihop ingredienserna till en slät smet. Låt stå i minst 20 minuter.  </p><h3></h3><p>Såser: Blanda ingredienserna till sås 1 respektive 2.</p><h3></h3><p>Fyllning: Stek färsen krispig på hög värme i olja och sesamolja. Sänk värmen, tillsätt vitlök, rödlök och chili. Stek någon minut, tillsätt soja och fisksås.</p><h3></h3><p>Stek pannkakor på båda sidor i rikligt med olja. Servera med färs som toppas med örter och groddar. Ät med salladsblad och såserna.</p>",
+        "oven_temperature": "",
+        "cooking_time": "50 min",
+        "image_url": "http://res.cloudinary.com/coopsverige/image/upload/v1774007262/cloud/635025.jpg",
+        "yield_value": 4,
+        "yield_unit": "portioner",
+        "yield_alternative": "",
+        "alternative_title": "",
+        "total_time": "",
+        "preparation_time": "",
+        "preamble": "Upptäck banh xeo – vietnamesiska frasiga pannkakor fyllda med kryddig färs, fräscha örter och krispiga grönsaker. En smakrik rätt som är enkel att laga och perfekt när du vill ha lite streetfood‑känsla på middagen. Fläskfärsen kan bytas ut mot vegofärs.",
+        "tips": "",
+        "publication_date": "2026-03-16T00:00:00+01:00",
+        "keywords": "MerSmak",
+        "serving_tips": "",
+        "protein_percent": 0,
+        "protein_gram": 0,
+        "carb_percent": 0,
+        "carb_gram": 0,
+        "fat_percent": 0,
+        "fat_gram": 0,
+        "saturated_fat_gram": 0,
+        "salt_gram": 0,
+        "url": "/recept/vietnamesiska-pannkakor-med-kryddig-fars/",
+        "average_rating": 4.461538461538462,
+        "number_of_votes": 13,
+        "categories": [
+          "Glutenfritt",
+          "Laktosfritt",
+          "Huvudrätt",
+          "Middag",
+          "Pannkakor",
+          "Vietnam",
+          "Crêpes",
+          "Mer Smak"
+        ],
+        "ingredients": [
+          "rismjöl",
+          "kokosgrädde",
+          "vatten",
+          "ägg",
+          "gurkmeja",
+          "salt",
+          "socker",
+          "rapsolja",
+          "fläskfärs",
+          "sesamolja",
+          "vitlöksklyfta",
+          "vitlöksklyftor",
+          "rödlök",
+          "rödlökar",
+          "röd chili",
+          "röda chili",
+          "japansk soja",
+          "fisksås",
+          "risvinäger",
+          "limejuice",
+          "chilisås",
+          "färsk ingefära",
+          "salladsblad",
+          "mynta",
+          "koriander",
+          "böngroddar"
+        ],
+        "is_food_box": false
+      },
+      {
+        "id": "5120397",
+        "type": "RecipesEntity",
+        "name": "Fluffiga amerikanska pannkakor",
+        "cooking_instructions": "<p>Blanda vetemjöl, bakpulver, strösocker och salt i en bunke.</p><h3></h3><p>Häll i mjölk och äggulor, rör om. </p><h3></h3><p>Vispa äggvitorna till ett skum med elvisp.</p><h3></h3><p>Vänd ner i smeten. </p><h3></h3><p>Grädda små pannkakor i smör så de får fin färg på båda sidorna. </p><h3></h3><p>Servera med lönnsirap och bär. Pudra eventuellt över florsocker.</p>",
+        "oven_temperature": "",
+        "cooking_time": "20 min",
+        "image_url": "http://res.cloudinary.com/coopsverige/image/upload/v1623843932/228893.jpg",
+        "yield_value": 4,
+        "yield_unit": "portioner",
+        "yield_alternative": "",
+        "alternative_title": "",
+        "total_time": "",
+        "preparation_time": "",
+        "preamble": "Fluffiga amerikanska pannkakor som är så goda att servera med lönnsirap och färska bär. Hemligheten för att få de fluffiga är att vispa äggvitorna till ett skum. ",
+        "tips": "",
+        "publication_date": "2021-06-05T00:00:00+02:00",
+        "keywords": "MerSmak",
+        "serving_tips": "",
+        "protein_percent": 0,
+        "protein_gram": 0,
+        "carb_percent": 0,
+        "carb_gram": 0,
+        "fat_percent": 0,
+        "fat_gram": 0,
+        "saturated_fat_gram": 0,
+        "salt_gram": 0,
+        "url": "/recept/fluffiga-amerikanska-pannkakor/",
+        "average_rating": 4.212121212121212,
+        "number_of_votes": 33,
+        "categories": [
+          "Barnkalas",
+          "Barnfamilj",
+          "Brunch",
+          "Frukost",
+          "Pannkakor",
+          "Amerikanska pannkakor"
+        ],
+        "ingredients": [
+          "vetemjöl",
+          "bakpulver",
+          "strösocker",
+          "salt",
+          "mjölk",
+          "ägg",
+          "smör",
+          "lönnsirap",
+          "bär",
+          "florsocker"
+        ],
+        "is_food_box": false
+      },
+      {
+        "id": "3213696",
+        "type": "RecipesEntity",
+        "name": "Sötpotatisplättar med dippsås",
+        "cooking_instructions": "<p>Skala och riv sötpotatisen grovt. Blanda ihop kokosmjölk med ägg, mjöl och salt till en jämn smet. Rör ner sötpotatis, salladslök och chili i smeten. Hetta upp olja i en nonstick-stekpanna och klicka ut smeten i små högar. Platta till och grädda frasiga, gyllene plättar. Vänd först då det är en krispig yta. </p><h3></h3><p>Provstek gärna en sötpotatisplätt först för att smaka av sälta och hetta. Är de svåra att hålla ihop, pudra ner lite mer mjöl i smeten. </p><h3></h3><p>Blanda ihop alla ingredienser till dippsåsen och servera till plättarna.</p>",
+        "oven_temperature": "",
+        "cooking_time": "",
+        "image_url": "http://res.cloudinary.com/coopsverige/image/upload/v1521728305/281894.jpg",
+        "yield_value": 20,
+        "yield_unit": "stycken",
+        "yield_alternative": "",
+        "alternative_title": "",
+        "total_time": "30 min",
+        "preparation_time": "",
+        "preamble": "Dessa söta plättar, både bildligt och bokstavligt, är något helt annat än de som serveras efter ärtsoppan. Dessa doppas i en saltsyrlig sås med chili och jordnötter. Måste testas!",
+        "tips": "Går fint att förbereda i förväg, t ex till en buffé.",
+        "publication_date": "2021-03-24T00:00:00+01:00",
+        "keywords": "",
+        "serving_tips": "",
+        "protein_percent": 0,
+        "protein_gram": 0,
+        "carb_percent": 0,
+        "carb_gram": 0,
+        "fat_percent": 0,
+        "fat_gram": 0,
+        "saturated_fat_gram": 0,
+        "salt_gram": 0,
+        "url": "/recept/sotpotatisplattar-med-dippsas/",
+        "average_rating": 2.111111111111111,
+        "number_of_votes": 9,
+        "categories": [
+          "Laktosfritt",
+          "Mjölkproteinfritt",
+          "Potatis",
+          "Barnfamilj",
+          "Asien",
+          "Sötpotatis",
+          "Pannkakor",
+          "Plättar"
+        ],
+        "ingredients": [
+          "sötpotatis",
+          "sötpotatisar",
+          "kokosmjölk",
+          "ägg",
+          "vetemjöl",
+          "salladslök",
+          "salladslökar",
+          "röd chili",
+          "röda chili",
+          "neutral olja",
+          "salt",
+          "japansk soja",
+          "vatten",
+          "ljus sirap",
+          "ättiksprit (12 %)",
+          "jordnötter"
+        ],
+        "is_food_box": false
+      },
+      {
+        "id": "5171685",
+        "type": "RecipesEntity",
+        "name": "Frasvåfflor",
+        "cooking_instructions": "<p>Vispa ihop alla ingredienser och tillsätt smöret sist.  </p><h3></h3><p>Grädda våfflorna i ett hett våffeljärn, pensla våffeljärnet med smör till första gräddningen.</p>",
+        "oven_temperature": "",
+        "cooking_time": "30 min",
+        "image_url": "http://res.cloudinary.com/coopsverige/image/upload/v1676541703/cloud/273957.jpg",
+        "yield_value": 4,
+        "yield_unit": "portioner",
+        "yield_alternative": "",
+        "alternative_title": "",
+        "total_time": "",
+        "preparation_time": "",
+        "preamble": "Hemligheten för att få till frasiga våfflor är att ha i vatten, gärna kolsyrat, i smeten. Våfflor är perfekta att servera på våffeldagen eller till lyxig frukost, efterrätt eller brunch vilken dag som helst. Servera gärna med fluffig grädde och färska bär eller sylt. ",
+        "tips": "Ska våfflorna inte serveras på direkten? Sprid ut dem på ett ugnsgaller och håll dem varma på 100 grader i ugnen. ",
+        "publication_date": "2023-02-16T00:00:00+01:00",
+        "keywords": "",
+        "serving_tips": "Servera med vispad grädde och färska bär!",
+        "protein_percent": 0,
+        "protein_gram": 29,
+        "carb_percent": 0,
+        "carb_gram": 189,
+        "fat_percent": 0,
+        "fat_gram": 135,
+        "saturated_fat_gram": 0,
+        "salt_gram": 10,
+        "climate_impact_kg": 1.41,
+        "url": "/recept/frasvafflor/",
+        "average_rating": 4.035087719298246,
+        "number_of_votes": 57,
+        "categories": [
+          "Lunch",
+          "Barnfamilj",
+          "Mellanmål",
+          "Efterrätt",
+          "Fika",
+          "Brunch",
+          "Frukost",
+          "Pannkakor",
+          "Våffeldagen",
+          "Våfflor"
+        ],
+        "ingredients": [
+          "vatten",
+          "mjölk",
+          "vetemjöl",
+          "bakpulver",
+          "salt",
+          "smör"
+        ],
+        "is_food_box": false
+      },
+      {
+        "id": "732803",
+        "type": "RecipesEntity",
+        "name": "Bananplättar med kokos",
+        "cooking_instructions": "<p>Blanda alla torra ingredienser i en bunke.</p><h3></h3><p>Mosa bananen noga. Vispa äggen lätt och blanda med cottage cheese och banan.</p><h3></h3><p>Vänd ner de torr ingredienserna och låt smeten stå ca 10 min.</p><h3></h3><p>Hetta upp en stekpanna med smör. Stek små plättar tills de är gyllene på båda sidor.</p><h3>Till servering</h3><p>Servera med bär och lönnsirap.</p>",
+        "oven_temperature": "",
+        "cooking_time": "",
+        "image_url": "http://res.cloudinary.com/coopsverige/image/upload/v1432637240/33752.jpg",
+        "yield_value": 4,
+        "yield_unit": "portioner",
+        "yield_alternative": "",
+        "alternative_title": "",
+        "total_time": "30 minuter",
+        "preparation_time": "",
+        "preamble": "Enkla plättar med banan, kokos och Keso. Perfekt på brunchen eller som mellanmål när hungern knackar på!",
+        "tips": "",
+        "publication_date": "2021-03-23T00:00:00+01:00",
+        "keywords": "",
+        "serving_tips": "",
+        "protein_percent": 0,
+        "protein_gram": 0,
+        "carb_percent": 0,
+        "carb_gram": 0,
+        "fat_percent": 0,
+        "fat_gram": 0,
+        "saturated_fat_gram": 0,
+        "salt_gram": 0,
+        "url": "/recept/bananplattar-med-kokos/",
+        "average_rating": 3.8,
+        "number_of_votes": 25,
+        "categories": [
+          "Nötfritt",
+          "Mejeri",
+          "Steka",
+          "Kryddor",
+          "Barnkalas",
+          "Frukt",
+          "Barnfamilj",
+          "Mellanmål",
+          "Efterrätt",
+          "Brunch",
+          "Frukost",
+          "Pannkakor",
+          "Plättar",
+          "Banan"
+        ],
+        "ingredients": [
+          "kokosflingor",
+          "vetemjöl",
+          "bakpulver",
+          "banan",
+          "bananer",
+          "ägg",
+          "cottage cheese",
+          "smör",
+          "salt",
+          "bär",
+          "lönnsirap"
+        ],
+        "is_food_box": false
+      },
+      {
+        "id": "4850931",
+        "type": "RecipesEntity",
+        "name": "Matiga våfflor",
+        "cooking_instructions": "<p>Hetta upp våffeljärnet och blanda ihop våffelsmeten.</p><h3></h3><p>Grädda våfflorna och fyll med det som önskas. Vik dubbel och håll våfflan i ett papper.</p>",
+        "oven_temperature": "",
+        "cooking_time": "30 min",
+        "image_url": "http://res.cloudinary.com/coopsverige/image/upload/v1612519007/420300.jpg",
+        "yield_value": 4,
+        "yield_unit": "portioner",
+        "yield_alternative": "",
+        "alternative_title": "",
+        "total_time": "",
+        "preparation_time": "",
+        "preamble": "Matiga våfflor är perfekt till lunch och mellanmål. Här har vi två förslag på matiga fyllningar till våfflor. Den ena är lite enklare med ost, skinka, rödlök och senap. Den andra lite lyxigare med räkor, avokado, picklad rödlök och majonnäs. ",
+        "tips": "",
+        "publication_date": "2021-03-24T00:00:00+01:00",
+        "keywords": "MerSmak",
+        "serving_tips": "",
+        "protein_percent": 0,
+        "protein_gram": 0,
+        "carb_percent": 0,
+        "carb_gram": 0,
+        "fat_percent": 0,
+        "fat_gram": 0,
+        "saturated_fat_gram": 0,
+        "salt_gram": 0,
+        "url": "/recept/matiga-vafflor/",
+        "average_rating": 4.166666666666667,
+        "number_of_votes": 18,
+        "categories": [
+          "Middag",
+          "Vardagsmat",
+          "Lunch",
+          "Barnfamilj",
+          "Smörgås",
+          "Brunch",
+          "Pannkakor",
+          "Wraps",
+          "Varma mackor",
+          "Våffeldagen",
+          "Våfflor",
+          "Mer Smak"
+        ],
+        "ingredients": [
+          "våffelmix",
+          "ost",
+          "skinka",
+          "picklad rödlök",
+          "senap",
+          "avokado",
+          "avokador",
+          "räkor",
+          "majonnäs"
+        ],
+        "is_food_box": false
+      },
+      {
+        "id": "4962930",
+        "type": "RecipesEntity",
+        "name": "Våfflor - grundrecept",
+        "cooking_instructions": "<p>Vispa ihop mjölk, mjöl och bakpulver till en slät smet.  Tillsätt det avsvalnade smöret. Hetta upp våffeljärnet. </p><h3></h3><p>Pensla laggen första gången med lite smält smör, sedan behöver den knappast smörjas. Lägg 0,75-1 dl smet i varje lagg och grädda våfflorna gyllenbruna. Lägg upp våfflorna en och en på galler och servera genast.</p>",
+        "oven_temperature": "",
+        "cooking_time": "30 min",
+        "image_url": "http://res.cloudinary.com/coopsverige/image/upload/v1616491287/425463.jpg",
+        "yield_value": 6,
+        "yield_unit": "stycken",
+        "yield_alternative": "",
+        "alternative_title": "",
+        "total_time": "",
+        "preparation_time": "",
+        "preamble": "Våfflor som du gör själv med egen våffelsmet av mjölk, vetemjöl, bakpulver och smält smör. Det är så enkelt att grädda sina egna våfflor och blir otroligt gott. Toppa våfflorna med sylt och grädde. ",
+        "tips": "Mjölkfria våfflor? Använd mjölkfritt margarin och byt ut mjölken mot havredryck.",
+        "publication_date": "2021-04-24T00:00:00+02:00",
+        "keywords": "",
+        "serving_tips": "",
+        "protein_percent": 0,
+        "protein_gram": 30,
+        "carb_percent": 0,
+        "carb_gram": 152,
+        "fat_percent": 0,
+        "fat_gram": 97,
+        "saturated_fat_gram": 0,
+        "salt_gram": 2,
+        "url": "/recept/vafflor-grundrecept/",
+        "average_rating": 4.348837209302325,
+        "number_of_votes": 43,
+        "categories": [
+          "Sverige",
+          "Barnkalas",
+          "Barnfamilj",
+          "Fika",
+          "Brunch",
+          "Frukost",
+          "Pannkakor",
+          "Våffeldagen",
+          "Våfflor",
+          "Grundrecept"
+        ],
+        "ingredients": [
+          "mjölk",
+          "vetemjöl",
+          "bakpulver",
+          "smör",
+          "salt"
+        ],
+        "is_food_box": false
+      },
+      {
+        "id": "758543",
+        "type": "RecipesEntity",
+        "name": "Amerikanska pannkakor grundrecept",
+        "cooking_instructions": "<p>Vispa ihop ägg och filmjölk. Tillsätt de torra ingredienserna. Smält smöret och rör ner det.</p><h3></h3><p>Hetta upp en plättlagg eller stekpanna. Klicka ut smet och grädda plättpannkakor. Servera gärna med blåbär och lönnsirap.</p>",
+        "oven_temperature": "",
+        "cooking_time": "25 minuter",
+        "image_url": "http://res.cloudinary.com/coopsverige/image/upload/v1680686018/cloud/278803.jpg",
+        "yield_value": 4,
+        "yield_unit": "portioner",
+        "yield_alternative": "",
+        "alternative_title": "",
+        "total_time": "",
+        "preparation_time": "",
+        "preamble": "Amerikanska pannkakor är lite tjockare pannkakor som du gör på ägg, filmjölk, bakpulver, vetemjöl, socker och smör. Grädda gyllene i en stekpanna och servera med sirap och bär. Även goda att servera med bacon och lönnsirap. ",
+        "tips": "",
+        "publication_date": "2021-03-23T00:00:00+01:00",
+        "keywords": "",
+        "serving_tips": "",
+        "protein_percent": 0,
+        "protein_gram": 0,
+        "carb_percent": 0,
+        "carb_gram": 0,
+        "fat_percent": 0,
+        "fat_gram": 0,
+        "saturated_fat_gram": 0,
+        "salt_gram": 0,
+        "url": "/recept/amerikanska-pannkakor-grundrecept/",
+        "average_rating": 4.2444444444444445,
+        "number_of_votes": 45,
+        "categories": [
+          "Nötfritt",
+          "Steka",
+          "Brunch",
+          "Frukost",
+          "Pannkakor",
+          "Amerikanska pannkakor",
+          "Grundrecept",
+          "vegetariskt (lakto-ovo)"
+        ],
+        "ingredients": [
+          "ägg",
+          "filmjölk",
+          "bakpulver",
+          "vetemjöl",
+          "socker",
+          "smör"
+        ],
+        "is_food_box": false
+      }
+    ]
+  }
+}

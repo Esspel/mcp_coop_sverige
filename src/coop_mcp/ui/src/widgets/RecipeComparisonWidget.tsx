@@ -2,17 +2,10 @@ import { useState, useEffect } from 'react';
 import {
   Card,
   CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
   Button,
-  Badge,
   Flex,
   Text,
   Icon,
-  Toast,
-  ToastProvider,
-  Toaster,
   Table,
   TableHeader,
   TableBody,
@@ -128,8 +121,8 @@ export function RecipeComparisonWidget() {
             else resolve(msg.result);
           }
         };
-        window.skybridge.onMessage(handler);
-        window.skybridge.send(message);
+        window.skybridge?.onMessage(handler);
+        window.skybridge?.send(message);
       });
     }
     throw new Error('No skybridge connection');
@@ -217,7 +210,7 @@ export function RecipeComparisonWidget() {
     { key: 'categories', label: 'Kategorier' },
   ].map(row => {
     const values = recipes.map(r => {
-      const val = r[row.key];
+      const val = (r as any)[row.key];
       if (val === null || val === undefined) return <Text className="not-available">Ej tillgängligt</Text>;
       if (Array.isArray(val)) return <Text>{val.join(', ')}</Text>;
       return <Text>{String(val)}</Text>;
@@ -277,15 +270,17 @@ export function RecipeComparisonWidget() {
           <TableCell className="recipe-name-col">{label}</TableCell>
           {recipes.map(recipe => (
             <TableCell key={recipe.name} className="value-col">
-              const rating = values[recipe.name];
-              {rating !== null && rating !== undefined ? (
-                <Flex gap="1" className="rating-badge">
-                  <Icon name="star" size={14} fill="currentColor" />
-                  <Text size="sm">{rating.toFixed(1)}</Text>
-                </Flex>
-              ) : (
-                <Text className="not-available">Ej tillgängligt</Text>
-              )}
+              {(() => {
+                const rating = values[recipe.name];
+                return rating !== null && rating !== undefined ? (
+                  <Flex gap="1" className="rating-badge">
+                    <Icon name="star" size={14} fill="currentColor" />
+                    <Text size="sm">{rating.toFixed(1)}</Text>
+                  </Flex>
+                ) : (
+                  <Text className="not-available">Ej tillgängligt</Text>
+                );
+              })()}
             </TableCell>
           ))}
         </TableRow>
@@ -327,34 +322,31 @@ export function RecipeComparisonWidget() {
 
   return (
     <div className="widget-container">
-      <ToastProvider>
-        <div className="p-4">
-          <Flex direction="column" gap="2" className="mb-6 comparison-header">
-            <Text as="h1" weight="bold" size="2xl" color="primary">
-              Receptjämförelse
-            </Text>
-            <Text size="sm" color="secondary" id="comparisonSubtitle">
-              Jämförelse mellan {total} recept
-            </Text>
-          </Flex>
+      <div className="p-4">
+        <Flex direction="column" gap="2" className="mb-6 comparison-header">
+          <Text as="h1" weight="bold" size="2xl" color="primary">
+            Receptjämförelse
+          </Text>
+          <Text size="sm" color="secondary" id="comparisonSubtitle">
+            Jämförelse mellan {total} recept
+          </Text>
+        </Flex>
 
-          <Card>
-            <CardContent className="p-0">
-              <Table className="comparison-table">
-                <TableHeader>
-                  {headerRow}
-                </TableHeader>
-                <TableBody>
-                  {recipeRows}
-                  {commonRows}
-                  {differenceRows}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-        </div>
-        <Toaster />
-      </ToastProvider>
+        <Card>
+          <CardContent className="p-0">
+            <Table className="comparison-table">
+              <TableHeader>
+                {headerRow}
+              </TableHeader>
+              <TableBody>
+                {recipeRows}
+                {commonRows}
+                {differenceRows}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

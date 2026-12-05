@@ -4,8 +4,10 @@ and optional API-key middleware."""
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 from starlette.middleware import Middleware
+from starlette.staticfiles import StaticFiles
 
 from mcp.server.transport_security import TransportSecuritySettings
 
@@ -53,6 +55,14 @@ def build_app():
         from .security import require_api_key
 
         app.add_middleware(Middleware(require_api_key(cfg.mcp_api_key)))
+
+    # Mount UI static files if built
+    ui_dist_dir = Path(__file__).parent / "ui" / "dist"
+    if ui_dist_dir.exists():
+        app.mount("/ui", StaticFiles(directory=ui_dist_dir, html=True), name="ui")
+        logger.info(f"Mounted UI static files from {ui_dist_dir}")
+    else:
+        logger.warning(f"UI dist directory not found at {ui_dist_dir}. Run 'npm run build' in src/coop_mcp/ui")
 
     return app
 

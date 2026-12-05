@@ -1,6 +1,13 @@
 FROM python:3.12-slim
 
-# Install uv for reproducible installs
+# Install uv for reproducible installs and Node.js for UI build
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    ca-certificates \
+    && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN pip install --no-cache-dir uv
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -13,10 +20,13 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 COPY src ./src
 
-# Install the exact locked dependency set (matches local uv-managed env:
-# mcp 2.3.0, starlette 1.10.0, uvicorn 0.55.0). --frozen refuses to drift
-# from uv.lock; --no-dev skips pytest/ruff/etc.
+# Install Python dependencies
 RUN uv sync --frozen --no-dev
+
+# Build UI assets
+WORKDIR /app/src/coop_mcp/ui
+RUN npm ci && npm run build
+WORKDIR /app
 
 RUN useradd -m -u 1000 appuser
 USER appuser

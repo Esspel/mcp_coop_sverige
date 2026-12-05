@@ -5,7 +5,7 @@ import { RecipeDetailWidget } from './widgets/RecipeDetailWidget';
 import { RecipeComparisonWidget } from './widgets/RecipeComparisonWidget';
 
 // Import the design system CSS
-import '@openai/apps-sdk-ui/css';
+import '@openai/apps-sdk-ui/styles/index.css';
 import './coop-theme.css';
 
 /**
