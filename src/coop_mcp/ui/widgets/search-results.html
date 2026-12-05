@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Receptsökning - Coop</title>
+  <link rel="stylesheet" href="../styles/coop-design-system.css">
+  <style>
+    /* Widget-specific styles */
+    .widget-container {
+      font-family: var(--font-family-base);
+      background: var(--color-bg-primary);
+      min-height: 100vh;
+      padding: var(--space-4);
+    }
+
+    .search-header {
+      margin-bottom: var(--space-6);
+    }
+
+    .search-title {
+      font-size: var(--font-size-2xl);
+      font-weight: var(--font-weight-bold);
+      color: var(--color-text-primary);
+      margin-bottom: var(--space-1);
+    }
+
+    .search-count {
+      font-size: var(--font-size-sm);
+      color: var(--color-text-secondary);
+    }
+
+    .search-count strong {
+      color: var(--color-primary);
+      font-weight: var(--font-weight-semibold);
+    }
+
+    .recipe-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: var(--space-4);
+    }
+
+    @media (max-width: 640px) {
+      .recipe-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .recipe-card-link {
+      text-decoration: none;
+      color: inherit;
+    }
+
+    .recipe-card-link:hover .recipe-card {
+      border-color: var(--color-primary);
+    }
+
+    .loading-state .recipe-grid {
+      display: none;
+    }
+
+    .loading-state .skeleton-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: var(--space-4);
+    }
+
+    .error-state {
+      text-align: center;
+      padding: var(--space-12) var(--space-6);
+    }
+
+    .error-icon {
+      width: 48px;
+      height: 48px;
+      margin-bottom: var(--space-4);
+      opacity: 0.6;
+    }
+
+    .error-title {
+      font-size: var(--font-size-lg);
+      font-weight: var(--font-weight-medium);
+      color: var(--color-text-primary);
+      margin-bottom: var(--space-2);
+    }
+
+    .error-text {
+      font-size: var(--font-size-sm);
+      color: var(--color-text-secondary);
+      margin-bottom: var(--space-4);
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: var(--space-12) var(--space-6);
+    }
+  </style>
+</head>
+<body>
+  <div class="widget-container" id="widget">
+    <!-- Loading state -->
+    <div class="loading-state" id="loadingState">
+      <div class="search-header">
+        <h1 class="search-title">Söker recept...</h1>
+        <p class="search-count">Laddar resultat</p>
+      </div>
+      <div class="skeleton-grid">
+        <div class="card skeleton skeleton-card"></div>
+        <div class="card skeleton skeleton-card"></div>
+        <div class="card skeleton skeleton-card"></div>
+        <div class="card skeleton skeleton-card"></div>
+      </div>
+    </div>
+
+    <!-- Results state -->
+    <div class="results-state" id="resultsState" style="display: none;">
+      <div class="search-header">
+        <h1 class="search-title" id="searchTitle">Sökresultat</h1>
+        <p class="search-count" id="searchCount"><strong>0</strong> recept hittades</p>
+      </div>
+      <div class="recipe-grid" id="recipeGrid"></div>
+    </div>
+
+    <!-- Error state -->
+    <div class="error-state" id="errorState" style="display: none;">
+      <svg class="error-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+        <circle cx="12" cy="12" r="10"/>
+        <line x1="12" y1="8" x2="12" y2="12"/>
+        <line x1="12" y1="16" x2="12.01" y2="16"/>
+      </svg>
+      <h2 class="error-title" id="errorTitle">Kunde inte ladda recept</h2>
+      <p class="error-text" id="errorText">Ett fel uppstod vid hämtning av recept.</p>
+      <button class="btn btn-primary" id="retryBtn">Försök igen</button>
+    </div>
+
+    <!-- Empty state -->
+    <div class="empty-state" id="emptyState" style="display: none;">
+      <svg class="empty-state-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+        <circle cx="11" cy="11" r="8"/>
+        <path d="M21 21l-4.35-4.35"/>
+      </svg>
+      <h2 class="empty-state-title">Inga recept hittades</h2>
+      <p class="empty-state-text">Din sökning gav inga träffar. Prova att ändra sökord eller filter.</p>
+    </div>
+  </div>
+
+  <script type="module">
+    import { bridge } from '../bridge.js';
+
+    // Widget state
+    let currentQuery = '';
+    let currentFilters = {};
+    let recipes = [];
+
+    // DOM elements
+    const loadingState = document.getElementById('loadingState');
+    const resultsState = document.getElementById('resultsState');
+    const errorState = document.getElementById('errorState');
+    const emptyState = document.getElementById('emptyState');
+    const searchTitle = document.getElementById('searchTitle');
+    const searchCount = document.getElementById('searchCount');
+    const recipeGrid = document.getElementById('recipeGrid');
+    const errorTitle = document.getElementById('errorTitle');
+    const errorText = document.getElementById('errorText');
+    const retryBtn = document.getElementById('retryBtn');
+
+    // Initialize bridge
+    async function init() {
+      try {
+        await bridge.initialize();
+        setupHostListeners();
+        loadInitialData();
+      } catch (error) {
+        console.error('Failed to initialize bridge:', error);
+        // Standalone mode - try to load from URL params
+        loadFromUrlParams();
+      }
+    }
+
+    function setupHostListeners() {
+      // Listen for tool results from host
+      bridge.on('tools/call', async (params) => {
+        const { name, arguments: args } = params;
+        if (name === 'search_recipes') {
+          await performSearch(args.query || '', args);
+        }
+      });
+
+      // Listen for model context updates
+      bridge.on('ui/notifications/tool-result', (params) => {
+        if (params.toolCallId?.startsWith('search_')) {
+          handleSearchResult(params.result);
+        }
+      });
+    }
+
+    function loadInitialData() {
+      // Check for initial tool input from host
+      if (typeof window.openai !== 'undefined' && window.openai.toolInput) {
+        const input = window.openai.toolInput;
+        if (input.query) {
+          performSearch(input.query, input);
+        }
+      } else {
+        // Fallback: load from URL params
+        loadFromUrlParams();
+      }
+    }
+
+    function loadFromUrlParams() {
+      const params = new URLSearchParams(window.location.search);
+      const query = params.get('query') || '';
+      const category = params.get('category') || '';
+      const limit = parseInt(params.get('limit') || '10', 10);
+
+      currentQuery = query;
+      currentFilters = { category, limit };
+
+      if (query) {
+        performSearch(query, currentFilters);
+      } else {
+        showEmptyState('Ingen sökfråga angiven');
+      }
+    }
+
+    async function performSearch(query, filters = {}) {
+      showLoading();
+
+      try {
+        // Call the search_recipes tool via bridge
+        const result = await bridge.callTool('search_recipes', {
+          query,
+          category: filters.category,
+          meal_type: filters.meal_type,
+          difficulty: filters.difficulty,
+          max_time_minutes: filters.max_time_minutes,
+          min_rating: filters.min_rating,
+          special_diet: filters.special_diet,
+          limit: filters.limit || 10,
+          sort_by: filters.sort_by,
+        });
+
+        handleSearchResult(result);
+      } catch (error) {
+        console.error('Search failed:', error);
+        showError('Sökning misslyckades', error.message || 'Kunde inte utföra sökningen. Försök igen.');
+      }
+    }
+
+    function handleSearchResult(result) {
+      recipes = result?.items || [];
+      const total = result?.total || recipes.length;
+      const returned = result?.returned || recipes.length;
+
+      if (recipes.length === 0) {
+        showEmptyState('Inga recept matchade din sökning');
+        return;
+      }
+
+      searchTitle.textContent = currentQuery ? `Resultat för "${currentQuery}"` : 'Sökresultat';
+      searchCount.innerHTML = `<strong>${total}</strong> recept hittades, visar <strong>${returned}</strong>`;
+
+      renderRecipes();
+      showResults();
+    }
+
+    function renderRecipes() {
+      recipeGrid.innerHTML = recipes.map(recipe => createRecipeCard(recipe)).join('');
+
+      // Add click handlers
+      recipeGrid.querySelectorAll('.recipe-card-link').forEach(link => {
+        link.addEventListener('click', (e) => {
+          e.preventDefault();
+          const recipeId = link.dataset.recipeId;
+          openRecipeDetail(recipeId);
+        });
+      });
+    }
+
+    function createRecipeCard(recipe) {
+      const imageUrl = recipe.image || 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyODAiIGhlaWdodD0iMjEwIiB2aWV3Qm94PSIwIDAgMjgwIDIxMCI+PHJlY3Qgd2lkdGg9IjI4MCIgaGVpZ2h0PSIyMTAiIGZpbGw9IiNGMUQ1QUQiLz48dGV4dCB4PSIxNDAiIHk9IjEwNSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMTQiIGZpbGw9IiM4QTg0N0UiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGRvbWluYW50LWJhc2VsaW5lPSJtaWRkbGUiPkJpbGRlcmJpZGVuPC90ZXh0Pjwvc3ZnPg==';
+
+      const rating = recipe.rating ? `
+        <span class="recipe-card-meta-item">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+          ${recipe.rating.toFixed(1)}
+        </span>
+      ` : '';
+
+      const cookingTime = recipe.cooking_time ? `
+        <span class="recipe-card-meta-item">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          ${recipe.cooking_time} min
+        </span>
+      ` : '';
+
+      const servings = recipe.servings ? `
+        <span class="recipe-card-meta-item">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          ${recipe.servings} pers
+        </span>
+      ` : '';
+
+      const category = recipe.categories && recipe.categories.length > 0 ? `
+        <span class="badge badge-neutral">${recipe.categories[0]}</span>
+      ` : '';
+
+      return `
+        <a href="#" class="recipe-card-link" data-recipe-id="${recipe.id}">
+          <article class="card recipe-card">
+            <img class="recipe-card-image" src="${imageUrl}" alt="${recipe.name}" loading="lazy">
+            <div class="recipe-card-content">
+              <h2 class="recipe-card-title">${escapeHtml(recipe.name)}</h2>
+              <div class="recipe-card-meta">
+                ${rating}
+                ${cookingTime}
+                ${servings}
+                ${category}
+              </div>
+              ${recipe.description ? `<p class="recipe-card-description">${escapeHtml(recipe.description)}</p>` : ''}
+              <div class="recipe-card-footer">
+                <span class="text-sm text-muted">Visa recept</span>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+              </div>
+            </div>
+          </article>
+        </a>
+      `;
+    }
+
+    function openRecipeDetail(recipeId) {
+      // Navigate to detail widget
+      bridge.openExternal(`${window.location.origin}/widgets/recipe-detail.html?recipe_id=${recipeId}`);
+
+      // Also update model context so the model knows which recipe was selected
+      const recipe = recipes.find(r => r.id == recipeId);
+      if (recipe) {
+        bridge.updateModelContext({
+          selectedRecipe: {
+            id: recipe.id,
+            name: recipe.name,
+            url: recipe.url,
+            image: recipe.image,
+          },
+        });
+      }
+    }
+
+    function showLoading() {
+      loadingState.style.display = 'block';
+      resultsState.style.display = 'none';
+      errorState.style.display = 'none';
+      emptyState.style.display = 'none';
+    }
+
+    function showResults() {
+      loadingState.style.display = 'none';
+      resultsState.style.display = 'block';
+      errorState.style.display = 'none';
+      emptyState.style.display = 'none';
+    }
+
+    function showError(title, message) {
+      loadingState.style.display = 'none';
+      resultsState.style.display = 'none';
+      errorState.style.display = 'block';
+      emptyState.style.display = 'none';
+      errorTitle.textContent = title;
+      errorText.textContent = message;
+    }
+
+    function showEmptyState(message) {
+      loadingState.style.display = 'none';
+      resultsState.style.display = 'none';
+      errorState.style.display = 'none';
+      emptyState.style.display = 'block';
+      emptyState.querySelector('.empty-state-text').textContent = message;
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    // Retry button
+    retryBtn.addEventListener('click', () => {
+      if (currentQuery) {
+        performSearch(currentQuery, currentFilters);
+      }
+    });
+
+    // Initialize
+    init();
+  </script>
+</body>
+</html>

@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Receptjämförelse - Coop</title>
+  <link rel="stylesheet" href="../styles/coop-design-system.css">
+  <style>
+    .widget-container {
+      font-family: var(--font-family-base);
+      background: var(--color-bg-primary);
+      min-height: 100vh;
+      padding: var(--space-4);
+    }
+
+    .comparison-header {
+      margin-bottom: var(--space-6);
+    }
+
+    .comparison-title {
+      font-size: var(--font-size-2xl);
+      font-weight: var(--font-weight-bold);
+      color: var(--color-text-primary);
+      margin-bottom: var(--space-2);
+    }
+
+    .comparison-subtitle {
+      font-size: var(--font-size-sm);
+      color: var(--color-text-secondary);
+    }
+
+    .comparison-table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--color-bg-card);
+      border: 1px solid var(--color-border-light);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+
+    .comparison-table th,
+    .comparison-table td {
+      padding: var(--space-3) var(--space-4);
+      text-align: left;
+      border-bottom: 1px solid var(--color-border-light);
+    }
+
+    .comparison-table th {
+      font-weight: var(--font-weight-semibold);
+      color: var(--color-text-secondary);
+      background: var(--color-bg-tertiary);
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+
+    .comparison-table td {
+      color: var(--color-text-primary);
+      font-size: var(--font-size-sm);
+    }
+
+    .comparison-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .comparison-table tr:hover td {
+      background: var(--color-bg-hover);
+    }
+
+    .recipe-name-col {
+      min-width: 180px;
+      font-weight: var(--font-weight-medium);
+      font-size: var(--font-size-base);
+    }
+
+    .value-col {
+      text-align: center;
+      min-width: 100px;
+    }
+
+    .value-col img {
+      width: 80px;
+      height: 60px;
+      object-fit: cover;
+      border-radius: var(--radius-sm);
+      background: var(--color-bg-tertiary);
+    }
+
+    .not-available {
+      color: var(--color-text-muted);
+      font-style: italic;
+      font-size: var(--font-size-xs);
+    }
+
+    .rating-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
+      color: var(--color-text-primary);
+    }
+
+    .common-row {
+      background: color-mix(in srgb, var(--color-success) 5%, transparent);
+    }
+
+    .difference-row {
+      background: color-mix(in srgb, var(--color-warning) 5%, transparent);
+    }
+
+    .loading-skeleton {
+      padding: var(--space-6);
+    }
+
+    .skeleton-text {
+      height: 1rem;
+      margin-bottom: var(--space-2);
+      background: linear-gradient(
+        90deg,
+        var(--color-bg-tertiary) 25%,
+        var(--color-bg-hover) 50%,
+        var(--color-bg-tertiary) 75%
+      );
+      background-size: 200% 100%;
+      animation: skeleton-loading 1.5s infinite;
+      border-radius: var(--radius-md);
+    }
+
+    .skeleton-title {
+      height: 1.5rem;
+      width: 50%;
+      margin-bottom: var(--space-4);
+      background: linear-gradient(
+        90deg,
+        var(--color-bg-tertiary) 25%,
+        var(--color-bg-hover) 50%,
+        var(--color-bg-tertiary) 75%
+      );
+      background-size: 200% 100%;
+      animation: skeleton-loading 1.5s infinite;
+      border-radius: var(--radius-md);
+    }
+
+    @keyframes skeleton-loading {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    .error-state {
+      text-align: center;
+      padding: var(--space-12) var(--space-6);
+    }
+
+    .error-icon {
+      width: 48px;
+      height: 48px;
+      margin-bottom: var(--space-4);
+      opacity: 0.6;
+    }
+
+    .error-title {
+      font-size: var(--font-size-lg);
+      font-weight: var(--font-weight-medium);
+      color: var(--color-text-primary);
+      margin-bottom: var(--space-2);
+    }
+
+    .error-text {
+      font-size: var(--font-size-sm);
+      color: var(--color-text-secondary);
+      margin-bottom: var(--space-4);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: var(--space-6);
+      right: var(--space-6);
+      padding: var(--space-3) var(--space-4);
+      background-color: var(--color-bg-card);
+      border: 1px solid var(--color-border-light);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-lg);
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      z-index: var(--z-toast);
+      animation: slide-in 0.3s ease;
+      max-width: 400px;
+    }
+
+    .toast.hidden {
+      display: none;
+    }
+
+    .toast-success {
+      border-left: 4px solid var(--color-success);
+    }
+
+    .toast-error {
+      border-left: 4px solid var(--color-danger);
+    }
+
+    @keyframes slide-in {
+      from {
+        opacity: 0;
+        transform: translateY(100%);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @media (max-width: 640px) {
+      .comparison-table {
+        font-size: var(--font-size-xs);
+      }
+
+      .comparison-table th,
+      .comparison-table td {
+        padding: var(--space-2) var(--space-3);
+      }
+
+      .value-col img {
+        width: 60px;
+        height: 45px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="widget-container">
+    <!-- Loading state -->
+    <div id="loadingState">
+      <div class="loading-skeleton">
+        <div class="skeleton-title"></div>
+        <div class="skeleton-text" style="width: 40%;"></div>
+        <div class="skeleton-text" style="width: 100%;"></div>
+        <div class="skeleton-text" style="width: 80%;"></div>
+        <div class="skeleton-text" style="width: 60%;"></div>
+        <div class="skeleton-text" style="width: 100%;"></div>
+        <div class="skeleton-text" style="width: 70%;"></div>
+      </div>
+    </div>
+
+    <!-- Comparison state -->
+    <div id="comparisonState" style="display: none;">
+      <div class="comparison-header">
+        <h1 class="comparison-title">Receptjämförelse</h1>
+        <p class="comparison-subtitle" id="comparisonSubtitle"></p>
+      </div>
+
+      <div id="comparisonContainer"></div>
+    </div>
+
+    <!-- Error state -->
+    <div id="errorState" style="display: none;">
+      <div class="error-state">
+        <svg class="error-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"/>
+          <line x1="12" y1="8" x2="12" y2="12"/>
+          <line x1="12" y1="16" x2="12.01" y2="16"/>
+        </svg>
+        <h2 class="error-title" id="errorTitle">Kunde inte ladda jämförelse</h2>
+        <p class="error-text" id="errorText">Ett fel uppstod vid hämtning av recepten.</p>
+        <button class="btn btn-primary" id="retryBtn">Försök igen</button>
+      </div>
+    </div>
+
+    <!-- Toast -->
+    <div class="toast hidden" id="toast" role="alert" aria-live="polite">
+      <span id="toastMessage"></span>
+    </div>
+  </div>
+
+  <script type="module">
+    import { bridge } from '../bridge.js';
+
+    let recipeIds = [];
+    let comparisonData = null;
+
+    const loadingState = document.getElementById('loadingState');
+    const comparisonState = document.getElementById('comparisonState');
+    const errorState = document.getElementById('errorState');
+    const comparisonSubtitle = document.getElementById('comparisonSubtitle');
+    const comparisonContainer = document.getElementById('comparisonContainer');
+    const errorTitle = document.getElementById('errorTitle');
+    const errorText = document.getElementById('errorText');
+    const retryBtn = document.getElementById('retryBtn');
+    const toast = document.getElementById('toast');
+    const toastMessage = document.getElementById('toastMessage');
+
+    async function init() {
+      try {
+        await bridge.initialize();
+        setupHostListeners();
+        loadFromUrl();
+      } catch (error) {
+        console.error('Failed to initialize bridge:', error);
+        loadFromUrl();
+      }
+    }
+
+    function setupHostListeners() {
+      bridge.on('tools/call', async (params) => {
+        const { name, arguments: args } = params;
+        if (name === 'compare_recipes') {
+          if (args.recipe_ids) {
+            await compareRecipes(args.recipe_ids);
+          } else if (args.urls) {
+            await compareRecipesByUrl(args.urls);
+          }
+        }
+      });
+
+      bridge.on('ui/notifications/tool-result', (params) => {
+        if (params.toolCallId?.startsWith('compare_')) {
+          handleComparisonResult(params.result);
+        }
+      });
+    }
+
+    function loadFromUrl() {
+      const params = new URLSearchParams(window.location.search);
+      const idsParam = params.get('ids');
+      if (idsParam) {
+        recipeIds = idsParam.split(',').map(id => parseInt(id.trim(), 10)).filter(id => !isNaN(id));
+        compareRecipes(recipeIds);
+      }
+    }
+
+    async function compareRecipes(ids) {
+      recipeIds = ids;
+      showLoading();
+
+      try {
+        const result = await bridge.callTool('compare_recipes', { recipe_ids: ids });
+        handleComparisonResult(result);
+      } catch (error) {
+        console.error('Comparison failed:', error);
+        showError('Jämförelse misslyckades', error.message || 'Kunde inte jämföra recepten.');
+      }
+    }
+
+    async function compareRecipesByUrl(urls) {
+      showLoading();
+
+      try {
+        const result = await bridge.callTool('compare_recipes', { urls });
+        handleComparisonResult(result);
+      } catch (error) {
+        console.error('Comparison failed:', error);
+        showError('Jämförelse misslyckades', error.message || 'Kunde inte jämföra recepten.');
+      }
+    }
+
+    function handleComparisonResult(result) {
+      if (!result || result.error) {
+        showError('Fel vid hämtning', result?.error || 'Recepten kunde inte hämtas.');
+        return;
+      }
+
+      comparisonData = result;
+
+      // Render comparison
+      renderComparison();
+
+      // Update model context
+      bridge.updateModelContext({
+        comparison: {
+          recipe_ids: recipeIds,
+          recipes: result.recipes?.map(r => ({
+            id: r.id,
+            name: r.name,
+          })) || [],
+        }
+      });
+
+      showComparison();
+    }
+
+    function renderComparison() {
+      const recipes = comparisonData.recipes || [];
+      const total = comparisonData.total || recipes.length;
+
+      comparisonSubtitle.textContent = `Jämförelse mellan ${total} recept`;
+
+      if (recipes.length === 0) {
+        comparisonContainer.innerHTML = `
+          <div class="error-state">
+            <h2 class="error-title">Inga recept att jämföra</h2>
+            <p class="error-text">Välj minst två recept att jämföra.</p>
+          </div>
+        `;
+        return;
+      }
+
+      // Build table
+      const comparison = comparisonData.comparison || { common: {}, differences: {} };
+
+      const headerHtml = `
+        <tr>
+          <th></th>
+          ${recipes.map(recipe => `
+            <th class="value-col">
+              ${recipe.image ? `<img src="${recipe.image}" alt="${escapeHtml(recipe.name)}" loading="lazy">` : ''}
+              <div style="margin-top: var(--space-2); font-weight: var(--font-weight-semibold); color: var(--color-text-primary);">
+                ${escapeHtml(recipe.name || 'Okänt recept')}
+              </div>
+            </th>
+          `).join('')}
+        </tr>
+      `;
+
+      const commonRows = Object.entries(comparison.common || {}).map(([label, value]) => {
+        if (label === 'betyg' && typeof value === 'number') {
+          return `
+            <tr class="common-row">
+              <td class="recipe-name-col">${label}</td>
+              ${recipes.map(() => `<td class="value-col"><span class="rating-badge">★ ${value.toFixed(1)}</span></td>`).join('')}
+            </tr>
+          `;
+        }
+        return `
+          <tr class="common-row">
+            <td class="recipe-name-col">${label}</td>
+            ${recipes.map(() => `<td class="value-col">${escapeHtml(String(value))}</td>`).join('')}
+          </tr>
+        `;
+      }).join('');
+
+      const differenceRows = Object.entries(comparison.differences || {}).map(([label, values]) => {
+        if (label === 'betyg') {
+          return `
+            <tr class="difference-row">
+              <td class="recipe-name-col">${label}</td>
+              ${recipes.map(recipe => {
+                const rating = values[recipe.name];
+                return `<td class="value-col">${rating !== null && rating !== undefined ? `<span class="rating-badge">★ ${rating.toFixed(1)}</span>` : '<span class="not-available">Ej tillgängligt</span>'}</td>`;
+              }).join('')}
+            </tr>
+          `;
+        }
+
+        if (label === 'protein (g)' || label === 'kolhydrater (g)' || label === 'fett (g)') {
+          return `
+            <tr class="difference-row">
+              <td class="recipe-name-col">${label}</td>
+              ${recipes.map(recipe => {
+                const val = values[recipe.name];
+                return `<td class="value-col">${val !== null && val !== undefined ? val : '<span class="not-available">Ej tillgängligt</span>'}</td>`;
+              }).join('')}
+            </tr>
+          `;
+        }
+
+        return `
+          <tr class="difference-row">
+            <td class="recipe-name-col">${label}</td>
+            ${recipes.map(recipe => {
+              const val = values[recipe.name];
+              return `<td class="value-col">${val !== null && val !== undefined ? escapeHtml(String(val)) : '<span class="not-available">Ej tillgängligt</span>'}</td>`;
+            }).join('')}
+          </tr>
+        `;
+      }).join('');
+
+      // Additional rows from recipe data
+      const recipeRows = [
+        { key: 'servings', label: 'Portioner' },
+        { key: 'cook_time', label: 'Tillagningstid' },
+        { key: 'prep_time', label: 'Förberedelsetid' },
+        { key: 'total_time', label: 'Total tid' },
+        { key: 'ingredients_count', label: 'Antal ingredienser' },
+        { key: 'categories', label: 'Kategorier' },
+      ].map(row => {
+        const values = recipes.map(r => {
+          const val = r[row.key];
+          if (val === null || val === undefined) return '<span class="not-available">Ej tillgängligt</span>';
+          if (Array.isArray(val)) return escapeHtml(val.join(', '));
+          if (typeof val === 'string' && val.includes(' min')) return val;
+          return escapeHtml(String(val));
+        });
+
+        const allSame = values.every(v => v === values[0]);
+        const hasMissing = values.some(v => v.includes('Ej tillgängligt'));
+        const rowClass = allSame && !hasMissing ? 'common-row' : 'difference-row';
+
+        return `
+          <tr class="${rowClass}">
+            <td class="recipe-name-col">${row.label}</td>
+            ${values.map(v => `<td class="value-col">${v}</td>`).join('')}
+          </tr>
+        `;
+      }).join('');
+
+      comparisonContainer.innerHTML = `
+        <table class="comparison-table">
+          <thead>
+            ${headerHtml}
+          </thead>
+          <tbody>
+            ${recipeRows}
+            ${commonRows}
+            ${differenceRows}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function showLoading() {
+      loadingState.style.display = 'block';
+      comparisonState.style.display = 'none';
+      errorState.style.display = 'none';
+    }
+
+    function showComparison() {
+      loadingState.style.display = 'none';
+      comparisonState.style.display = 'block';
+      errorState.style.display = 'none';
+    }
+
+    function showError(title, message) {
+      loadingState.style.display = 'none';
+      comparisonState.style.display = 'none';
+      errorState.style.display = 'block';
+      errorTitle.textContent = title;
+      errorText.textContent = message;
+    }
+
+    function escapeHtml(text) {
+      if (!text) return '';
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    // Retry button
+    retryBtn.addEventListener('click', () => {
+      if (recipeIds.length > 0) {
+        compareRecipes(recipeIds);
+      }
+    });
+
+    // Initialize
+    init();
+  </script>
+</body>
+</html>

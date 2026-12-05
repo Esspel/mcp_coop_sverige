@@ -83,13 +83,15 @@ def search_recipes(
     available = client.get_all_categories()
 
     # Return items with URL normalized to absolute URL (search API returns relative paths)
+    # Note: The search API's 'id' field IS the externalId used by the detail API.
+    # The detail API returns both 'id' (internal) and 'externalId' (same as search id).
+    # We use 'id' as the canonical identifier throughout the system.
     return {
         "total": total,
         "returned": len(items),
         "items": [
             {
-                "id": item.get("id"),                            # search result id (int)
-                "external_id": item.get("externalId"),           # Coop recipe id (int)
+                "id": item.get("id"),                            # Canonical ID (externalId) - use this for all API calls
                 "name": item.get("name"),
                 "description": item.get("preamble") or item.get("description") or item.get("alternative_title"),
                 "url": _full_url(item.get("url")),
@@ -264,12 +266,32 @@ def scale_recipe(url: str | None = None, servings: int | None = None, recipe_id:
     # Scale ingredients - only numeric quantities are scaled
     scaled_ingredients = scale_parsed_ingredients(parsed_ingredients, original_servings, servings)
 
+    # Build scaled ingredient groups by mapping scaled ingredients back to their groups
+    # This preserves the group structure while using scaled quantities
+    scaled_ingredient_groups = []
+    scaled_idx = 0
+    for group in ingredient_groups:
+        group_ingredients = group.get("ingredients", [])
+        scaled_group_ingredients = []
+        for _ in group_ingredients:
+            if scaled_idx < len(scaled_ingredients):
+                parsed = parsed_ingredients[scaled_idx]
+                scaled = scaled_ingredients[scaled_idx]
+                scaled_group_ingredients.append(ingredient_to_dict(parsed, scaled))
+                scaled_idx += 1
+        if scaled_group_ingredients:
+            scaled_ingredient_groups.append({
+                "name": group.get("name", ""),
+                "ingredients": scaled_group_ingredients,
+            })
+
     # Build result with structured output - return both original and scaled
     return {
         "original_servings": original_servings,
         "target_servings": servings,
         "recipe_name": recipe.get("name"),
         "ingredient_groups": ingredient_groups,
+        "scaled_ingredient_groups": scaled_ingredient_groups,  # NEW: grouped scaled ingredients
         "instructions": instructions,  # Instructions are NOT modified
         "scaled_ingredients": [
             ingredient_to_dict(parsed, scaled)
@@ -360,6 +382,17 @@ def compare_recipes(urls: list[str], external_ids: list[int | str] | None = None
         "total": len(result_recipes),
         "comparison": comparison_summary,
     }
+
+
+def _normalize_nutrition(val: Any) -> float | None:
+    """Normalize a nutrition value: convert 0.0 to None (API uses 0 for missing data)."""
+    if val is None:
+        return None
+    try:
+        f = float(val)
+        return None if f == 0.0 else f
+    except (ValueError, TypeError):
+        return None
 
 
 def _build_comparison_summary(recipes: list[dict[str, Any]]) -> dict[str, Any]:
@@ -466,8 +499,11 @@ def _normalize_detail_response(detail: dict[str, Any]) -> dict[str, Any]:
     # Use yield_value as fallback for servings when numberOfServings is null
     servings = detail.get("numberOfServings") or detail.get("yieldValue") or 4
 
+    # Use externalId as the canonical ID (this is what search returns and what detail API accepts)
+    canonical_id = detail.get("externalId") or detail.get("id")
+
     return {
-        "id": detail.get("id") or int(detail.get("externalId")),
+        "id": canonical_id,
         "name": detail.get("name"),
         "description": detail.get("preamble") or detail.get("alternativeTitle"),
         "url": detail.get("url"),
@@ -483,9 +519,11 @@ def _normalize_detail_response(detail: dict[str, Any]) -> dict[str, Any]:
         "oven_temp": detail.get("ovenTemperature"),
         "yield_value": detail.get("yieldValue"),
         "yield_unit": detail.get("yieldUnit"),
-        "protein_gram": detail.get("proteinGram"),
-        "carb_gram": detail.get("carbGram"),
-        "fat_gram": detail.get("fatGram"),
+        # Normalize nutrition: API returns 0.0 for missing values, convert to None
+        # (climateImpactKg correctly uses null for missing)
+        "protein_gram": _normalize_nutrition(detail.get("proteinGram")),
+        "carb_gram": _normalize_nutrition(detail.get("carbGram")),
+        "fat_gram": _normalize_nutrition(detail.get("fatGram")),
         # Preserve ingredient groups from the detail API
         "ingredient_groups": [{"name": part.get("name", ""), "ingredients": part.get("ingredients", [])} for part in parts],
     }

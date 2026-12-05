@@ -1,18 +1,28 @@
-"""MCP server exposing Coop recipe tools."""
+"""MCP server exposing Coop recipe tools with MCP Apps UI integration."""
 
 from __future__ import annotations
 
 import logging
 from typing import Any
 
+import json
+from pathlib import Path
+
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, HTMLResponse
 from starlette.routing import Route
 from mcp.server.mcpserver import MCPServer
 
 from . import service
 from .coop_api import CoopAPIError
 from .config import MAX_LIMIT, MIN_LIMIT
+from .ui.styles.coop_design_system_css import (
+    MIME_TYPE as RESOURCE_MIME_TYPE,
+    SEARCH_RESULTS_URI,
+    RECIPE_DETAIL_URI,
+    RECIPE_COMPARISON_URI,
+    UI_RESOURCES,
+)
 
 logger = logging.getLogger("coop_mcp")
 
@@ -43,7 +53,56 @@ async def health_check(request: Request) -> Any:
     return JSONResponse({"status": "ok"})
 
 
+# UI Resource routes for MCP Apps
+@mcp.custom_route("/ui/search-results", methods=["GET"])
+async def ui_search_results(request: Request) -> Any:
+    """Serve the search results widget HTML."""
+    from .ui.styles.coop_design_system_css import SEARCH_RESULTS_HTML
+    return HTMLResponse(SEARCH_RESULTS_HTML, media_type=RESOURCE_MIME_TYPE)
+
+
+@mcp.custom_route("/ui/recipe-detail", methods=["GET"])
+async def ui_recipe_detail(request: Request) -> Any:
+    """Serve the recipe detail widget HTML."""
+    from .ui.styles.coop_design_system_css import RECIPE_DETAIL_HTML
+    return HTMLResponse(RECIPE_DETAIL_HTML, media_type=RESOURCE_MIME_TYPE)
+
+
+@mcp.custom_route("/ui/recipe-comparison", methods=["GET"])
+async def ui_recipe_comparison(request: Request) -> Any:
+    """Serve the recipe comparison widget HTML."""
+    from .ui.styles.coop_design_system_css import RECIPE_COMPARISON_HTML
+    return HTMLResponse(RECIPE_COMPARISON_HTML, media_type=RESOURCE_MIME_TYPE)
+
+
+# MCP Apps resource registration endpoints
+@mcp.custom_route("/ui/resources", methods=["GET"])
+async def ui_resources(request: Request) -> Any:
+    """List all available UI resources for MCP Apps."""
+    from .ui.styles.coop_design_system_css import UI_RESOURCES, SEARCH_RESULTS_URI, RECIPE_DETAIL_URI, RECIPE_COMPARISON_URI
+    return JSONResponse({
+        "resources": [
+            {"uri": SEARCH_RESULTS_URI, "mimeType": RESOURCE_MIME_TYPE, "name": "Sökresultat"},
+            {"uri": RECIPE_DETAIL_URI, "mimeType": RESOURCE_MIME_TYPE, "name": "Receptdetaljer"},
+            {"uri": RECIPE_COMPARISON_URI, "mimeType": RESOURCE_MIME_TYPE, "name": "Receptjämförelse"},
+        ]
+    })
+
+
+# UI Resource URIs
+from .ui.styles.coop_design_system_css import (
+    SEARCH_RESULTS_URI,
+    RECIPE_DETAIL_URI,
+    RECIPE_COMPARISON_URI,
+)
+
 # Tool 1: Search recipes
+@mcp.tool(
+    "search_recipes",
+    title="Sök recept",
+    description="Search Coop recipes by query, ingredients, category, meal type, difficulty, max time, rating, special diet.",
+    meta={"ui": {"resourceUri": SEARCH_RESULTS_URI}},
+)
 def _search_recipes(
     query: str | None = None,
     ingredients: list[str] | None = None,
@@ -123,7 +182,12 @@ mcp.add_tool(
 
 
 # Tool 2: Get recipe
-@mcp.tool("get_recipe", title="Hämta recept", description="Get detailed recipe information from a Coop recipe page. Pass the recipe's 'id' from search_recipes results (preferred) or 'url' as a fallback.")
+@mcp.tool(
+    "get_recipe",
+    title="Hämta recept",
+    description="Get detailed recipe information from a Coop recipe page. Pass the recipe's 'id' from search_recipes results (preferred) or 'url' as a fallback.",
+    meta={"ui": {"resourceUri": RECIPE_DETAIL_URI}},
+)
 def _get_recipe(recipe_id: int | str | None = None, url: str | None = None) -> dict[str, Any]:
     """Get detailed recipe information by recipe ID or URL.
 
@@ -196,7 +260,12 @@ def _get_recipe_ingredients(
 
 
 # Tool 4: Scale recipe ingredients
-@mcp.tool("scale_recipe", title="Skalera recept", description="Scale a recipe's ingredients to a target number of servings. Pass the recipe's 'id' from search_recipes results (preferred) or 'url' as a fallback.")
+@mcp.tool(
+    "scale_recipe",
+    title="Skalera recept",
+    description="Scale a recipe's ingredients to a target number of servings. Pass the recipe's 'id' from search_recipes results (preferred) or 'url' as a fallback.",
+    meta={"ui": {"resourceUri": RECIPE_DETAIL_URI}},
+)
 def _scale_recipe(servings: int, url: str | None = None, recipe_id: int | str | None = None) -> dict[str, Any]:
     """Scale recipe ingredients based on desired servings.
 
@@ -258,7 +327,12 @@ def _get_recipe_filters() -> dict[str, Any]:
 
 
 # Tool 6: Compare recipes
-@mcp.tool("compare_recipes", title="Jämför recept", description="Compare multiple recipes to find similarities and differences. Pass the recipes' 'id' fields from search_recipes results (max 5).")
+@mcp.tool(
+    "compare_recipes",
+    title="Jämför recept",
+    description="Compare multiple recipes to find similarities and differences. Pass the recipes' 'id' fields from search_recipes results (max 5).",
+    meta={"ui": {"resourceUri": RECIPE_COMPARISON_URI}},
+)
 def _compare_recipes(recipe_ids: list[int | str] | None = None, urls: list[str] | None = None) -> dict[str, Any]:
     """Compare multiple recipes.
 
