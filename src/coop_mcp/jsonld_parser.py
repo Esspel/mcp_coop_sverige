@@ -19,7 +19,6 @@ from .config import HTTP_TIMEOUT
 from .security import is_allowed_coop_url
 
 _YIELD_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)")
-_TIME_RE = re.compile(r"^(?:PT)?(\d+)(?:M|H)?$")
 
 
 class RecipePageError(Exception):
@@ -96,39 +95,6 @@ def _clean_text(value: Any) -> str | None:
     return None
 
 
-def _parse_iso8601_duration(value: Any) -> int | None:
-    """Parse ISO 8601 duration (PT15M, PT1H30M) to minutes.
-
-    Returns minutes as integer, or None if parsing fails.
-    """
-    if not isinstance(value, str):
-        return None
-
-    value = value.strip()
-    if not value:
-        return None
-
-    # Handle PT15M format (just minutes)
-    match = _TIME_RE.match(value)
-    if match:
-        return int(match.group(1))
-
-    # Handle PT1H30M format (hours and minutes)
-    hours = 0
-    minutes = 0
-
-    # Look for hours
-    h_match = re.search(r"(\d+)H", value)
-    if h_match:
-        hours = int(h_match.group(1))
-
-    # Look for minutes
-    m_match = re.search(r"(\d+)M", value)
-    if m_match:
-        minutes = int(m_match.group(1))
-
-    total = hours * 60 + minutes
-    return total if total > 0 else None
 
 
 def _step_texts(node: dict[str, Any]) -> list[str]:
@@ -208,12 +174,49 @@ def _extract_nutrition(node: dict[str, Any]) -> dict[str, Any] | None:
         "fiberContent",
         "sugarContent",
         "sodiumContent",
+        "energyKJ",
     ]:
         value = nutrition.get(key)
         if value is not None:
             result[key] = value
 
     return result if result else None
+
+
+def _parse_iso8601_duration_to_minutes(value: Any) -> int | None:
+    """Parse ISO 8601 duration (PT15M, PT1H30M) to minutes.
+
+    Returns minutes as integer, or None if parsing fails.
+    """
+    if not isinstance(value, str):
+        return None
+
+    value = value.strip()
+    if not value:
+        return None
+
+    # Handle PT15M format (just minutes)
+    match = re.match(r"^PT(\d+)M$", value)
+    if match:
+        return int(match.group(1))
+
+    # Handle PT1H30M format (hours and minutes)
+    match = re.match(r"^PT(\d+)H(\d+)M$", value)
+    if match:
+        hours = int(match.group(1))
+        minutes = int(match.group(2))
+        return hours * 60 + minutes
+
+    # Handle PT30M format (just minutes, no PT prefix handling)
+    # Already handled above
+
+    # Handle just minutes without PT prefix (e.g., "30 min")
+    # This is a fallback - normally durations have PT prefix
+    match = re.match(r"^(\d+)\s*min$", value, re.IGNORECASE)
+    if match:
+        return int(match.group(1))
+
+    return None
 
 
 def normalize_recipe(node: dict[str, Any]) -> dict[str, Any]:
@@ -255,11 +258,11 @@ def normalize_recipe(node: dict[str, Any]) -> dict[str, Any]:
 
     # Times (convert ISO 8601 duration to minutes)
     if "totalTime" in node:
-        recipe["total_time_minutes"] = _parse_iso8601_duration(node["totalTime"])
+        recipe["total_time_minutes"] = _parse_iso8601_duration_to_minutes(node["totalTime"])
     if "prepTime" in node:
-        recipe["prep_time_minutes"] = _parse_iso8601_duration(node["prepTime"])
+        recipe["prep_time_minutes"] = _parse_iso8601_duration_to_minutes(node["prepTime"])
     if "cookTime" in node:
-        recipe["cook_time_minutes"] = _parse_iso8601_duration(node["cookTime"])
+        recipe["cook_time_minutes"] = _parse_iso8601_duration_to_minutes(node["cookTime"])
 
     # Preserve original time strings for reference
     for key in ("totalTime", "prepTime", "cookTime"):
@@ -269,6 +272,43 @@ def normalize_recipe(node: dict[str, Any]) -> dict[str, Any]:
     # Difficulty
     if "cookDifficulty" in node:
         recipe["difficulty"] = _clean_text(node["cookDifficulty"])
+
+    # Publish date
+    if "datePublished" in node:
+        recipe["datePublished"] = _clean_text(node["datePublished"])
+
+    # Description
+    if "description" in node:
+        recipe["description"] = _clean_text(node["description"])
+
+    # Keywords
+    if "keywords" in node:
+        recipe["keywords"] = _clean_text(node["keywords"])
+
+    # Category
+    if "recipeCategory" in node:
+        recipe["category"] = _clean_text(node["recipeCategory"])
+
+    # Nutrition
+    nutrition = _extract_nutrition(node)
+    if nutrition:
+        recipe["nutrition"] = nutrition
+
+    # Rating
+    if "aggregateRating" in node:
+        rating = node["aggregateRating"]
+        if isinstance(rating, dict):
+            recipe["rating"] = {
+                "ratingValue": rating.get("ratingValue"),
+                "reviewCount": rating.get("reviewCount"),
+            }
+
+    # Ingredient groups/sections
+    if "recipeIngredient" in node:
+        # Already handled in _ingredient_texts, but we can also preserve structured version
+        pass
+
+    return recipe
 
     # Publish date
     if "datePublished" in node:

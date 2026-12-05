@@ -8,6 +8,7 @@ from typing import Any
 from . import scaling as scaling_mod
 from .config import COOP_WEBSITE_BASE_URL
 from .coop_api import CoopAPIClient
+from .ingredient_parser import ParsedIngredient, parse_ingredients, scale_ingredients as scale_parsed_ingredients, ingredient_to_dict
 from .security import is_allowed_coop_url
 
 _client: CoopAPIClient | None = None
@@ -47,7 +48,7 @@ def search_recipes(
     results = data.get("results") or {}
     items = results.get("items") or []
     total = results.get("count")
-    available = client.categories()
+    available = client.get_all_categories()
 
     # Return items with URL normalized to absolute URL (search API returns relative paths)
     return {
@@ -69,7 +70,70 @@ def search_recipes(
             for item in items
         ],
         "categories": available,
+        "filter_metadata": data.get("_meta", {}),
     }
+
+
+def get_recipe_categories() -> dict[str, Any]:
+    """Get all available recipe categories from Coop API facets."""
+    client = get_client()
+    categories = client.get_all_categories()
+    return {"categories": categories}
+
+
+def get_recipe_filters() -> dict[str, Any]:
+    """Get available filter values and metadata from Coop API facets."""
+    client = get_client()
+    filter_metadata = client.get_filter_metadata()
+    return {"filters": filter_metadata}
+
+
+def get_recipe_ingredients(
+    recipe_id: int | str | None = None,
+    url: str | None = None,
+    target_servings: int | None = None,
+) -> dict[str, Any]:
+    """Get structured ingredients for a recipe, with optional scaling.
+
+    Args:
+        recipe_id: Recipe ID from Coop API (search result id or externalId)
+        url: Full URL to a Coop recipe page (alternative to recipe_id)
+        target_servings: Scale ingredients to this number of servings
+
+    Returns:
+        Recipe name, original servings, ingredient groups, and structured ingredients
+        with original and optionally scaled quantities.
+    """
+    # Get full recipe data first
+    recipe = get_recipe(url=url, recipe_id=recipe_id)
+
+    # Extract ingredients from recipe
+    raw_ingredients = recipe.get("ingredients", [])
+    ingredient_groups = recipe.get("ingredient_groups", [])
+    original_servings = recipe.get("servings")
+
+    # Parse ingredients using the robust Swedish parser
+    parsed_ingredients = parse_ingredients(raw_ingredients)
+
+    # Scale if target servings provided and we have original servings
+    scaled_ingredients = None
+    if target_servings is not None and original_servings is not None and original_servings > 0:
+        scaled_ingredients = scale_parsed_ingredients(parsed_ingredients, original_servings, target_servings)
+
+    # Build result
+    result = {
+        "recipe_name": recipe.get("name"),
+        "original_servings": original_servings,
+        "target_servings": target_servings,
+        "ingredient_groups": ingredient_groups,
+        "ingredients": [
+            ingredient_to_dict(parsed, scaled)
+            for parsed, scaled in zip(parsed_ingredients, scaled_ingredients or [])
+        ],
+        "scaled": scaled_ingredients is not None,
+    }
+
+    return result
 
 
 def _full_url(url: str | None) -> str | None:
@@ -190,47 +254,35 @@ def scale_recipe(url: str | None = None, servings: int | None = None, recipe_id:
     Returns:
         Dict with 'original_servings', 'target_servings', and 'scaled_ingredients'.
     """
-    if servings <= 0:
+    if servings is None or servings <= 0:
         raise ValueError("servings must be a positive integer")
 
     if recipe_id is None:
         raise ValueError("Either url or recipe_id must be provided")
 
-    recipe = _recipe_from_detail_api(int(recipe_id))
+    # Get full recipe with structured ingredients
+    recipe = get_recipe(recipe_id=recipe_id)
 
     original_servings = recipe.get("servings", 4) or 4
+    raw_ingredients = recipe.get("ingredients", [])
+    ingredient_groups = recipe.get("ingredient_groups", [])
 
-    scale_factor = servings / original_servings
+    # Parse ingredients using the robust Swedish parser
+    parsed_ingredients = parse_ingredients(raw_ingredients)
 
-    scaled_ingredients = []
-    for ing in recipe.get("ingredients") or []:
-        qty = ing.get("quantity")
-        if qty:
-            try:
-                # Handle decimal quantities
-                base = float(str(qty).replace(",", "."))
-                new_qty = base * scale_factor
-                if new_qty == int(new_qty):
-                    new_qty = str(int(new_qty))
-                else:
-                    new_qty = str(round(new_qty, 1))
-            except (ValueError, TypeError):
-                new_qty = str(qty)
-        else:
-            new_qty = str(qty) if qty else ""
+    # Scale ingredients
+    scaled_ingredients = scale_parsed_ingredients(parsed_ingredients, original_servings, servings)
 
-        scaled_ingredients.append({
-            "name": ing.get("name"),
-            "quantity": new_qty,
-            "unit": ing.get("unit"),
-        })
-
+    # Build result with structured output
     return {
-        "name": recipe.get("name"),
-        "url": recipe.get("url"),
         "original_servings": original_servings,
         "target_servings": servings,
-        "scaled_ingredients": scaled_ingredients,
+        "recipe_name": recipe.get("name"),
+        "ingredient_groups": ingredient_groups,
+        "scaled_ingredients": [
+            ingredient_to_dict(parsed, scaled)
+            for parsed, scaled in zip(parsed_ingredients, scaled_ingredients)
+        ],
     }
 
 

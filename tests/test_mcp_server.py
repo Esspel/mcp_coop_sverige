@@ -53,7 +53,7 @@ def test_tool_functionality():
     client.search = lambda *a, **k: mock_search_data
 
     # Mock categories
-    client.categories = lambda: ["Test", "Other"]
+    client.get_all_categories = lambda: ["Test", "Other"]
 
     # Test search_recipes
     result = service.search_recipes(query="test", ingredients=None, category=None, limit=5)

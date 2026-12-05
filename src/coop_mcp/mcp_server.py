@@ -102,7 +102,32 @@ def _get_recipe(recipe_id: int | str | None = None, url: str | None = None) -> d
     return service.get_recipe(url=url, recipe_id=recipe_id)
 
 
-# Tool 3: Scale recipe ingredients
+# Tool 3: Get recipe ingredients
+@mcp.tool("get_recipe_ingredients", title="Hämta receptingredienser", description="Get structured ingredients for a recipe with parsed quantities, units, and optional scaling. Pass the recipe's 'id' from search_recipes results (preferred) or 'url' as a fallback.")
+def _get_recipe_ingredients(
+    recipe_id: int | str | None = None,
+    url: str | None = None,
+    target_servings: int | None = None,
+) -> dict[str, Any]:
+    """Get structured ingredients for a recipe with optional scaling.
+
+    Args:
+        recipe_id: Recipe ID from search_recipes results.
+        url: URL of the Coop recipe page. Optional if recipe_id is provided.
+        target_servings: Scale ingredients to this number of servings.
+
+    Returns:
+        dict with recipe name, original servings, ingredient groups,
+        and structured ingredients with original/scaled quantities.
+    """
+    return service.get_recipe_ingredients(
+        recipe_id=recipe_id,
+        url=url,
+        target_servings=target_servings,
+    )
+
+
+# Tool 4: Scale recipe ingredients
 @mcp.tool("scale_recipe", title="Skalera recept", description="Scale a recipe's ingredients to a target number of servings. Pass the recipe's 'id' from search_recipes results (preferred) or 'url' as a fallback.")
 def _scale_recipe(servings: int, url: str | None = None, recipe_id: int | str | None = None) -> dict[str, Any]:
     """Scale recipe ingredients based on desired servings.
@@ -120,7 +145,21 @@ def _scale_recipe(servings: int, url: str | None = None, recipe_id: int | str | 
     return service.scale_recipe(url=url, servings=servings, recipe_id=recipe_id)
 
 
-# Tool 4: Compare recipes
+# Tool 4: Get recipe categories
+@mcp.tool("get_recipe_categories", title="Hämta receptkategorier", description="Get all available recipe categories from Coop Sverige.")
+def _get_recipe_categories() -> dict[str, Any]:
+    """Get all available recipe categories from Coop API facets."""
+    return service.get_recipe_categories()
+
+
+# Tool 5: Get recipe filters
+@mcp.tool("get_recipe_filters", title="Hämta receptfilter", description="Get available filter values and metadata from Coop API facets (categories, meal types, difficulties, special diets, ingredients, etc.).")
+def _get_recipe_filters() -> dict[str, Any]:
+    """Get available filter values and metadata from Coop API facets."""
+    return service.get_recipe_filters()
+
+
+# Tool 6: Compare recipes
 @mcp.tool("compare_recipes", title="Jämför recept", description="Compare multiple recipes to find similarities and differences. Pass the recipes' 'id' fields from search_recipes results (max 5).")
 def _compare_recipes(recipe_ids: list[int | str] | None = None, urls: list[str] | None = None) -> dict[str, Any]:
     """Compare multiple recipes.
