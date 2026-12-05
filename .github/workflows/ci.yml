@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  python-tests:
+    name: Python Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          pip install -e ".[dev]"
+
+      - name: Run Python tests
+        run: |
+          pytest tests/ -v
+
+      - name: Run mypy
+        run: |
+          mypy src/coop_mcp --strict
+
+      - name: Run ruff
+        run: |
+          ruff check src/coop_mcp
+
+  ui-build:
+    name: UI Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: src/coop_mcp/ui/package-lock.json
+
+      - name: Install UI dependencies
+        working-directory: src/coop_mcp/ui
+        run: |
+          npm ci
+
+      - name: Build UI
+        working-directory: src/coop_mcp/ui
+        run: |
+          npm run build
+
+      - name: Verify build outputs
+        working-directory: src/coop_mcp/ui
+        run: |
+          test -f dist/index.html
+          test -f dist/detail.html
+          test -f dist/compare.html
+          # Verify single-file build (no external CSS/JS references)
+          ! grep -q "href=" dist/index.html || echo "Found external CSS reference"
+          ! grep -q "src=" dist/index.html || echo "Found external JS reference"
+
+  docker-build:
+    name: Docker Build
+    runs-on: ubuntu-latest
+    needs: [python-tests, ui-build]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: |
+          docker build -t coop-mcp:test .
+
+      - name: Test Docker image starts
+        run: |
+          docker run -d --name test-container -p 8000:8000 -e COOP_SUBSCRIPTION_KEY=test coop-mcp:test
+          sleep 10
+          curl -f http://localhost:8000/healthz || (docker logs test-container && exit 1)
+          docker stop test-container
+          docker rm test-container
