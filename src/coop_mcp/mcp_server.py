@@ -4,26 +4,30 @@ from __future__ import annotations
 
 import logging
 from typing import Any
-
-import json
 from pathlib import Path
 
 from starlette.requests import Request
-from starlette.responses import JSONResponse, HTMLResponse
-from starlette.routing import Route
+from starlette.responses import JSONResponse, HTMLResponse, FileResponse
 from mcp.server.mcpserver import MCPServer
+from mcp.server.apps import Apps
 
 from . import service
 from .coop_api import CoopAPIError
 from .config import MAX_LIMIT, MIN_LIMIT
 
-# MCP Apps UI constants
-RESOURCE_MIME_TYPE = "text/html+skybridge"
-SEARCH_RESULTS_URI = "ui://widget/search-results"
-RECIPE_DETAIL_URI = "ui://widget/recipe-detail"
-RECIPE_COMPARISON_URI = "ui://widget/recipe-comparison"
+# MCP Apps UI constants - using correct MIME type per MCP Apps spec
+RESOURCE_MIME_TYPE = "text/html;profile=mcp-app"
+SEARCH_RESULTS_URI = "ui://coop/search"
+RECIPE_DETAIL_URI = "ui://coop/detail"
+RECIPE_COMPARISON_URI = "ui://coop/compare"
 
 logger = logging.getLogger("coop_mcp")
+
+# Path to the built UI dist directory
+_UI_DIST_DIR = Path(__file__).parent / "ui" / "dist"
+
+# Create MCP Apps extension
+apps = Apps()
 
 
 def create_server() -> MCPServer:
@@ -34,103 +38,107 @@ def create_server() -> MCPServer:
     return mcp
 
 
-# Create MCP server instance
+# Create MCP server instance with Apps extension EARLY so @mcp.tool works
 mcp = MCPServer(
     name="Coop Recept",
     instructions=(
         "Coop Sverige recipe tools. "
         "Use these tools to search recipes, get full recipe details, "
-        "scale ingredients, and compare multiple recipes."
+        "scale ingredients, and compare recipes. "
+        "All tools return structured data and also provide interactive UIs "
+        "when used with an MCP Apps-compatible host."
     ),
+    extensions=[apps],
 )
 
 
-# Custom health check route for MCP endpoint
-@mcp.custom_route("/healthz", methods=["GET"])
-async def health_check(request: Request) -> Any:
-    """Health check endpoint for the MCP server."""
-    return JSONResponse({"status": "ok"})
-
-
-# UI Resource routes for MCP Apps (serves the React app built with @openai/apps-sdk-ui)
-# These endpoints serve the pre-built widget HTML files
-import os
-from pathlib import Path
-
-_UI_DIST_DIR = Path(__file__).parent / "ui" / "dist"
-
-def _serve_widget(widget_name: str) -> HTMLResponse:
-    """Serve a widget HTML file from the built UI dist directory."""
-    widget_path = _UI_DIST_DIR / f"{widget_name}.html"
+# Register HTML resources with the Apps extension
+def _register_ui_resources() -> None:
+    """Register the built HTML file as MCP Apps resource."""
+    # The single-file build produces index.html with inlined JS and CSS
+    widget_path = _UI_DIST_DIR / "index.html"
     if widget_path.exists():
         with open(widget_path, "r", encoding="utf-8") as f:
-            content = f.read()
-        return HTMLResponse(content, media_type=RESOURCE_MIME_TYPE)
-    # Fallback for development - serve index.html with widget param
-    index_path = _UI_DIST_DIR / "index.html"
-    if index_path.exists():
-        with open(index_path, "r", encoding="utf-8") as f:
-            content = f.read()
-        # Inject widget parameter
-        content = content.replace(
-            '<div id="root"></div>',
-            f'<div id="root" data-widget="{widget_name}"></div>'
-        )
-        return HTMLResponse(content, media_type=RESOURCE_MIME_TYPE)
-    return HTMLResponse("<html><body>Widget not built. Run 'npm run build' in src/coop_mcp/ui</body></html>", media_type="text/html")
+            html_content = f.read()
+        apps.add_html_resource(SEARCH_RESULTS_URI, html_content)
+        apps.add_html_resource(RECIPE_DETAIL_URI, html_content)
+        apps.add_html_resource(RECIPE_COMPARISON_URI, html_content)
+        logger.info("Registered MCP Apps UI resources from %s", widget_path)
+    else:
+        logger.warning("Widget HTML not found at %s. Run 'npm run build' in src/coop_mcp/ui", widget_path)
 
 
-@mcp.custom_route("/ui/search-results", methods=["GET"])
-async def ui_search_results(request: Request) -> Any:
-    """Serve the search results widget."""
-    return _serve_widget("search-results")
+# Call resource registration at import time (will work after build)
+try:
+    _register_ui_resources()
+except Exception as e:
+    logger.warning("Could not register UI resources at import: %s", e)
 
 
-@mcp.custom_route("/ui/recipe-detail", methods=["GET"])
-async def ui_recipe_detail(request: Request) -> Any:
-    """Serve the recipe detail widget."""
-    return _serve_widget("recipe-detail")
-
-
-@mcp.custom_route("/ui/recipe-comparison", methods=["GET"])
-async def ui_recipe_comparison(request: Request) -> Any:
-    """Serve the recipe comparison widget."""
-    return _serve_widget("recipe-comparison")
-
-
-@mcp.custom_route("/ui/assets/{file_path:path}", methods=["GET"])
-async def ui_assets(request: Request) -> Any:
-    """Serve static assets (fonts, images, etc.)."""
-    from starlette.responses import FileResponse
-    file_path = request.path_params["file_path"]
-    asset_path = Path(__file__).parent / "ui" / "assets" / file_path
-    if asset_path.exists():
-        return FileResponse(asset_path)
-    return JSONResponse({"error": "Asset not found"}, status_code=404)
-
-
-# MCP Apps resource registration endpoints
-@mcp.custom_route("/ui/resources", methods=["GET"])
-async def ui_resources(request: Request) -> Any:
-    """List all available UI resources for MCP Apps."""
-    base_url = str(request.base_url).rstrip('/')
-    return JSONResponse({
-        "resources": [
-            {"uri": "ui://widget/search-results", "mimeType": RESOURCE_MIME_TYPE, "name": "Sökresultat", "url": f"{base_url}/ui/search-results"},
-            {"uri": "ui://widget/recipe-detail", "mimeType": RESOURCE_MIME_TYPE, "name": "Receptdetaljer", "url": f"{base_url}/ui/recipe-detail"},
-            {"uri": "ui://widget/recipe-comparison", "mimeType": RESOURCE_MIME_TYPE, "name": "Receptjämförelse", "url": f"{base_url}/ui/recipe-comparison"},
-        ]
-    })
-
-
-# Tool 1: Search recipes
-@mcp.tool(
-    "search_recipes",
-    title="Sök recept",
-    description="Search Coop recipes by query, ingredients, category, meal type, difficulty, max time, rating, special diet.",
-    meta={"ui": {"resourceUri": SEARCH_RESULTS_URI}},
+# NOW define tools using @apps.tool() - resources must already be registered!
+# Tool: Search Recipes
+@apps.tool(
+    resource_uri=SEARCH_RESULTS_URI,
+    name="search_recipes",
+    description=(
+        "Search Coop recipes by query, ingredients, and/or category. "
+        "Returns structured search results with recipe IDs, names, descriptions, "
+        "images, ratings, cooking times, servings, and URLs. "
+        "Also displays an interactive search results UI in MCP Apps-compatible hosts."
+    ),
+    input_schema={
+        "type": "object",
+        "properties": {
+            "query": {
+                "type": "string",
+                "description": "Free text search term (e.g., 'pannkakor').",
+            },
+            "ingredients": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "List of ingredient names to include (OR logic, applied locally).",
+            },
+            "category": {
+                "type": "string",
+                "description": "Recipe category to filter by (e.g., 'Pannkakor', 'Middag').",
+            },
+            "meal_type": {
+                "type": "string",
+                "description": "Meal type (e.g., 'Middag', 'Frukost', 'Brunch', 'Efterrätt').",
+            },
+            "difficulty": {
+                "type": "string",
+                "description": "Difficulty level ('Enkel', 'Snabb', 'Medel', 'Avancerad').",
+            },
+            "max_time_minutes": {
+                "type": "integer",
+                "description": "Maximum cooking time in minutes (applied locally).",
+            },
+            "min_rating": {
+                "type": "number",
+                "description": "Minimum average rating (applied locally).",
+            },
+            "special_diet": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Special diets (e.g., 'Vegetariskt', 'Veganskt', 'Glutenfritt').",
+            },
+            "limit": {
+                "type": "integer",
+                "description": "Maximum results to return (1-50, default 10).",
+                "minimum": 1,
+                "maximum": 50,
+                "default": 10,
+            },
+            "sort_by": {
+                "type": "string",
+                "description": "Sort order (not supported by API, no-op).",
+            },
+        },
+        "required": [],
+    },
 )
-def _search_recipes(
+async def search_recipes(
     query: str | None = None,
     ingredients: list[str] | None = None,
     category: str | None = None,
@@ -142,38 +150,10 @@ def _search_recipes(
     limit: int = 10,
     sort_by: str | None = None,
 ) -> dict[str, Any]:
-    """Search Coop recipes by query, ingredients, and/or category.
-
-    Returns structured search results with recipe IDs, names, descriptions,
-    images, ratings, cooking times, servings, and URLs.
-
-    Args:
-        query: Free text search term (e.g., "pannkakor").
-        ingredients: List of ingredient names to filter by (e.g., ["ägg", "mjöl"]).
-        category: Recipe category name (e.g., "Pannkakor", "Middag").
-        meal_type: Meal type (e.g., "Middag", "Frukost", "Brunch", "Efterrätt").
-        difficulty: Difficulty level ("Enkel", "Snabb").
-        max_time_minutes: Maximum cooking time in minutes.
-        min_rating: Minimum average rating (0-5).
-        special_diet: Special diets (e.g., "Vegetariskt", "Veganskt", "Glutenfritt").
-        limit: Maximum number of results to return (default: 10, max: 50).
-        sort_by: Sort order (not supported by API, noted in metadata).
-
-    Returns:
-        dict with 'total', 'returned', 'items' (list of recipe summaries),
-        and 'categories' (available categories).
-    """
-    # Validate inputs
-    if query is not None and len(query) > 200:
-        return {"error": "Query too long (max 200 characters)"}
-    if limit < MIN_LIMIT:
-        limit = MIN_LIMIT
-    elif limit > MAX_LIMIT:
-        limit = MAX_LIMIT
-    if min_rating is not None and (min_rating < 0 or min_rating > 5):
-        return {"error": "min_rating must be between 0 and 5"}
-    if max_time_minutes is not None and max_time_minutes < 0:
-        return {"error": "max_time_minutes must be positive"}
+    """Search Coop recipes by query, ingredients, and/or category."""
+    # Validate limit
+    if limit < MIN_LIMIT or limit > MAX_LIMIT:
+        return {"error": f"limit must be between {MIN_LIMIT} and {MAX_LIMIT}"}
 
     try:
         return service.search_recipes(
@@ -189,123 +169,97 @@ def _search_recipes(
             sort_by=sort_by,
         )
     except CoopAPIError as e:
-        logger.error(f"Coop API error in search_recipes: {e}")
+        logger.error("Coop API error in search_recipes: %s", e)
         return {"error": f"Coop API error: {str(e)}"}
+    except ValueError as e:
+        logger.warning("Invalid input to search_recipes: %s", e)
+        return {"error": str(e)}
     except Exception as e:
         logger.exception("Unexpected error in search_recipes")
         return {"error": "An unexpected error occurred while searching recipes"}
 
 
-mcp.add_tool(
-    fn=_search_recipes,
-    name="search_recipes",
-    title="Sök recept",
+# Tool: Get Recipe Detail
+@apps.tool(
+    resource_uri=RECIPE_DETAIL_URI,
+    name="get_recipe",
     description=(
-        "Search Coop recipes by query, ingredients, and/or category. "
-        "Returns structured search results with recipe IDs, names, descriptions, "
-        "images, ratings, cooking times, servings, and URLs."
+        "Get full recipe details by URL or recipe ID. Returns structured recipe data "
+        "including ingredients, instructions, nutrition info, and servings. "
+        "Also displays an interactive recipe detail UI in MCP Apps-compatible hosts."
     ),
+    input_schema={
+        "type": "object",
+        "properties": {
+            "url": {
+                "type": "string",
+                "description": "URL of the Coop recipe page, i.e. the 'url' field from search_recipes results.",
+            },
+            "recipe_id": {
+                "type": ["string", "integer"],
+                "description": "Recipe ID from search_recipes results. This is the same value as externalId in the Coop detail API.",
+            },
+        },
+        "required": [],
+    },
 )
-
-
-# Tool 2: Get recipe
-@mcp.tool(
-    "get_recipe",
-    title="Hämta recept",
-    description="Get detailed recipe information from a Coop recipe page. Pass the recipe's 'id' from search_recipes results (preferred) or 'url' as a fallback.",
-    meta={"ui": {"resourceUri": RECIPE_DETAIL_URI}},
-)
-def _get_recipe(recipe_id: int | str | None = None, url: str | None = None) -> dict[str, Any]:
-    """Get detailed recipe information by recipe ID or URL.
-
-    Args:
-        recipe_id: Recipe ID from search_recipes results. This is the same
-                     value as externalId in the Coop detail API.
-        url: URL of the Coop recipe page, i.e. the 'url' field from
-             search_recipes results. Optional if recipe_id is provided.
-
-    Returns:
-        dict with recipe details including ingredients, instructions,
-        cooking time, servings, and nutritional information.
-    """
-    # Validate at least one parameter provided
+async def get_recipe(
+    url: str | None = None,
+    recipe_id: int | str | None = None,
+) -> dict[str, Any]:
+    """Get full recipe details by URL or recipe ID."""
+    # Validate inputs
     if recipe_id is None and url is None:
         return {"error": "Either recipe_id or url must be provided"}
 
     try:
         return service.get_recipe(url=url, recipe_id=recipe_id)
     except CoopAPIError as e:
-        logger.error(f"Coop API error in get_recipe: {e}")
+        logger.error("Coop API error in get_recipe: %s", e)
         return {"error": f"Coop API error: {str(e)}"}
     except ValueError as e:
-        logger.warning(f"Invalid input to get_recipe: {e}")
+        logger.warning("Invalid input to get_recipe: %s", e)
         return {"error": str(e)}
     except Exception as e:
         logger.exception("Unexpected error in get_recipe")
         return {"error": "An unexpected error occurred while fetching the recipe"}
 
 
-# Tool 3: Get recipe ingredients
-@mcp.tool("get_recipe_ingredients", title="Hämta receptingredienser", description="Get structured ingredients for a recipe with parsed quantities, units, and optional scaling. Pass the recipe's 'id' from search_recipes results (preferred) or 'url' as a fallback.")
-def _get_recipe_ingredients(
-    recipe_id: int | str | None = None,
-    url: str | None = None,
-    target_servings: int | None = None,
-) -> dict[str, Any]:
-    """Get structured ingredients for a recipe with optional scaling.
-
-    Args:
-        recipe_id: Recipe ID from search_recipes results.
-        url: URL of the Coop recipe page. Optional if recipe_id is provided.
-        target_servings: Scale ingredients to this number of servings (positive integer).
-
-    Returns:
-        dict with recipe name, original servings, ingredient groups,
-        and structured ingredients with original/scaled quantities.
-    """
-    # Validate at least one parameter provided
-    if recipe_id is None and url is None:
-        return {"error": "Either recipe_id or url must be provided"}
-    if target_servings is not None and target_servings <= 0:
-        return {"error": "target_servings must be a positive integer"}
-
-    try:
-        return service.get_recipe_ingredients(
-            recipe_id=recipe_id,
-            url=url,
-            target_servings=target_servings,
-        )
-    except CoopAPIError as e:
-        logger.error(f"Coop API error in get_recipe_ingredients: {e}")
-        return {"error": f"Coop API error: {str(e)}"}
-    except ValueError as e:
-        logger.warning(f"Invalid input to get_recipe_ingredients: {e}")
-        return {"error": str(e)}
-    except Exception as e:
-        logger.exception("Unexpected error in get_recipe_ingredients")
-        return {"error": "An unexpected error occurred while fetching recipe ingredients"}
-
-
-# Tool 4: Scale recipe ingredients
-@mcp.tool(
-    "scale_recipe",
-    title="Skalera recept",
-    description="Scale a recipe's ingredients to a target number of servings. Pass the recipe's 'id' from search_recipes results (preferred) or 'url' as a fallback.",
-    meta={"ui": {"resourceUri": RECIPE_DETAIL_URI}},
+# Tool: Scale Recipe
+@apps.tool(
+    resource_uri=RECIPE_DETAIL_URI,
+    name="scale_recipe",
+    description=(
+        "Scale recipe ingredients to different serving count. "
+        "Returns scaled ingredient quantities and measurements. "
+        "Also updates the interactive recipe detail UI in MCP Apps-compatible hosts."
+    ),
+    input_schema={
+        "type": "object",
+        "properties": {
+            "servings": {
+                "type": "integer",
+                "description": "New number of servings (positive integer).",
+                "minimum": 1,
+            },
+            "url": {
+                "type": "string",
+                "description": "URL of the Coop recipe page, i.e. the 'url' field from search_recipes results. Optional if recipe_id is provided.",
+            },
+            "recipe_id": {
+                "type": ["string", "integer"],
+                "description": "Recipe ID from search_recipes results. This is the same value as externalId in the Coop detail API.",
+            },
+        },
+        "required": ["servings"],
+    },
 )
-def _scale_recipe(servings: int, url: str | None = None, recipe_id: int | str | None = None) -> dict[str, Any]:
-    """Scale recipe ingredients based on desired servings.
-
-    Args:
-        servings: New number of servings (positive integer).
-        url: URL of the Coop recipe page, i.e. the 'url' field from
-             search_recipes results. Optional if recipe_id is provided.
-        recipe_id: Recipe ID from search_recipes results. This is the same
-                     value as externalId in the Coop detail API.
-
-    Returns:
-        dict with scaled ingredients and measurements.
-    """
+async def scale_recipe(
+    servings: int,
+    url: str | None = None,
+    recipe_id: int | str | None = None,
+) -> dict[str, Any]:
+    """Scale recipe ingredients to different serving count."""
     # Validate inputs
     if servings is None or servings <= 0:
         return {"error": "servings must be a positive integer"}
@@ -315,83 +269,98 @@ def _scale_recipe(servings: int, url: str | None = None, recipe_id: int | str | 
     try:
         return service.scale_recipe(url=url, servings=servings, recipe_id=recipe_id)
     except CoopAPIError as e:
-        logger.error(f"Coop API error in scale_recipe: {e}")
+        logger.error("Coop API error in scale_recipe: %s", e)
         return {"error": f"Coop API error: {str(e)}"}
     except ValueError as e:
-        logger.warning(f"Invalid input to scale_recipe: {e}")
+        logger.warning("Invalid input to scale_recipe: %s", e)
         return {"error": str(e)}
     except Exception as e:
         logger.exception("Unexpected error in scale_recipe")
         return {"error": "An unexpected error occurred while scaling the recipe"}
 
 
-# Tool 4: Get recipe categories
-@mcp.tool("get_recipe_categories", title="Hämta receptkategorier", description="Get all available recipe categories from Coop Sverige.")
-def _get_recipe_categories() -> dict[str, Any]:
-    """Get all available recipe categories from Coop API facets."""
-    try:
-        return service.get_recipe_categories()
-    except CoopAPIError as e:
-        logger.error(f"Coop API error in get_recipe_categories: {e}")
-        return {"error": f"Coop API error: {str(e)}"}
-    except Exception as e:
-        logger.exception("Unexpected error in get_recipe_categories")
-        return {"error": "An unexpected error occurred while fetching categories"}
-
-
-# Tool 5: Get recipe filters
-@mcp.tool("get_recipe_filters", title="Hämta receptfilter", description="Get available filter values and metadata from Coop API facets (categories, meal types, difficulties, special diets, ingredients, etc.).")
-def _get_recipe_filters() -> dict[str, Any]:
-    """Get available filter values and metadata from Coop API facets."""
-    try:
-        return service.get_recipe_filters()
-    except CoopAPIError as e:
-        logger.error(f"Coop API error in get_recipe_filters: {e}")
-        return {"error": f"Coop API error: {str(e)}"}
-    except Exception as e:
-        logger.exception("Unexpected error in get_recipe_filters")
-        return {"error": "An unexpected error occurred while fetching filters"}
-
-
-# Tool 6: Compare recipes
-@mcp.tool(
-    "compare_recipes",
-    title="Jämför recept",
-    description="Compare multiple recipes to find similarities and differences. Pass the recipes' 'id' fields from search_recipes results (max 5).",
-    meta={"ui": {"resourceUri": RECIPE_COMPARISON_URI}},
+# Tool: Compare Recipes
+@apps.tool(
+    resource_uri=RECIPE_COMPARISON_URI,
+    name="compare_recipes",
+    description=(
+        "Compare multiple recipes side by side. "
+        "Returns structured comparison data including ingredient differences and similarity scores. "
+        "Also displays an interactive comparison UI in MCP Apps-compatible hosts."
+    ),
+    input_schema={
+        "type": "object",
+        "properties": {
+            "recipe_ids": {
+                "type": "array",
+                "items": {"type": ["string", "integer"]},
+                "description": "List of recipe IDs from search_recipes results (max 5). This is the preferred method as it uses the detail API.",
+                "maxItems": 5,
+            },
+            "urls": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Alternative list of Coop recipe page URLs from search results (max 5).",
+                "maxItems": 5,
+            },
+        },
+        "required": [],
+    },
 )
-def _compare_recipes(recipe_ids: list[int | str] | None = None, urls: list[str] | None = None) -> dict[str, Any]:
-    """Compare multiple recipes.
-
-    Args:
-        recipe_ids: List of recipe IDs from search_recipes results (max 5).
-                    This is the preferred method as it uses the detail API.
-        urls: Alternative list of Coop recipe page URLs from search results (max 5).
-
-    Returns:
-        dict with comparison results including ingredient differences
-        and similarity scores.
-    """
+async def compare_recipes(
+    recipe_ids: list[int | str] | None = None,
+    urls: list[str] | None = None,
+) -> dict[str, Any]:
+    """Compare multiple recipes."""
     # Validate inputs
     if recipe_ids is None and urls is None:
         return {"error": "Either recipe_ids or urls must be provided"}
     if recipe_ids and len(recipe_ids) > 5:
-        return {"error": "Maximum 5 recipes to compare"}
+        return {"error": "Maximum 5 recipes can be compared at once"}
     if urls and len(urls) > 5:
-        return {"error": "Maximum 5 recipes to compare"}
-    if recipe_ids and len(recipe_ids) < 2:
-        return {"error": "At least 2 recipes required for comparison"}
-    if urls and len(urls) < 2:
-        return {"error": "At least 2 recipes required for comparison"}
+        return {"error": "Maximum 5 recipes can be compared at once"}
 
     try:
-        return service.compare_recipes(urls=urls or [], external_ids=recipe_ids)
+        return service.compare_recipes(recipe_ids=recipe_ids, urls=urls)
     except CoopAPIError as e:
-        logger.error(f"Coop API error in compare_recipes: {e}")
+        logger.error("Coop API error in compare_recipes: %s", e)
         return {"error": f"Coop API error: {str(e)}"}
     except ValueError as e:
-        logger.warning(f"Invalid input to compare_recipes: {e}")
+        logger.warning("Invalid input to compare_recipes: %s", e)
         return {"error": str(e)}
     except Exception as e:
         logger.exception("Unexpected error in compare_recipes")
         return {"error": "An unexpected error occurred while comparing recipes"}
+
+
+# Tool: Get Recipe Ingredients (no UI - just data)
+@mcp.tool(
+    name="get_recipe_ingredients",
+    description=(
+        "Extract just the ingredients list from a recipe. "
+        "Returns structured ingredient data with quantities and units."
+    ),
+)
+async def get_recipe_ingredients(
+    url: str | None = None,
+    recipe_id: int | str | None = None,
+    servings: int | None = None,
+) -> dict[str, Any]:
+    """Get just the ingredients list from a recipe."""
+    # Validate inputs
+    if recipe_id is None and url is None:
+        return {"error": "Either recipe_id or url must be provided"}
+    if servings is not None and servings <= 0:
+        return {"error": "servings must be a positive integer"}
+
+    try:
+        return service.get_recipe_ingredients(url=url, recipe_id=recipe_id, servings=servings)
+    except CoopAPIError as e:
+        logger.error("Coop API error in get_recipe_ingredients: %s", e)
+        return {"error": f"Coop API error: {str(e)}"}
+    except ValueError as e:
+        logger.warning("Invalid input to get_recipe_ingredients: %s", e)
+        return {"error": str(e)}
+    except Exception as e:
+        logger.exception("Unexpected error in get_recipe_ingredients")
+        return {"error": "An unexpected error occurred while fetching ingredients"}

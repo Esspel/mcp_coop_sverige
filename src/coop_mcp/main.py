@@ -1,11 +1,12 @@
-"""Entry point: build the Starlette app with the MCP server,
-and optional API-key middleware."""
+"""Entry point: build the Starlette app with the MCP server."""
 
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 from starlette.middleware import Middleware
+from starlette.staticfiles import StaticFiles
 
 from mcp.server.transport_security import TransportSecuritySettings
 
@@ -28,10 +29,7 @@ def setup_service() -> None:
 
 
 def build_app():
-    """Build the Starlette app: MCP streamable HTTP at /mcp.
-
-    The health endpoint is registered via @mcp.custom_route in mcp_server.py.
-    """
+    """Build the Starlette app: MCP streamable HTTP at /mcp."""
     cfg = load_config()
 
     # streamable_http_app() wires up the session manager's lifespan, which
@@ -39,20 +37,18 @@ def build_app():
     #
     # DNS rebinding protection must be disabled: it is a LAN service reached
     # through Docker port mapping (host:8001 -> 0.0.0.0:8000), so the Host
-    # header is the docker host's LAN IP. The SDK's default allowlist only
-    # permits 127.0.0.1/localhost and would reject every request with 421.
-    # (Request-size limits from the transport layer still apply.)
+    # header is the docker host's LAN IP, not localhost.
     app = mcp.streamable_http_app(
-        streamable_http_path=cfg.api_path,
-        transport_security=TransportSecuritySettings(
-            enable_dns_rebinding_protection=False
-        ),
+        transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
     )
 
-    if cfg.mcp_api_key:
-        from .security import require_api_key
-
-        app.add_middleware(Middleware(require_api_key(cfg.mcp_api_key)))
+    # Mount static files from the UI dist directory (for any assets not inlined)
+    ui_dist_dir = Path(__file__).parent / "ui" / "dist"
+    if ui_dist_dir.exists():
+        app.mount("/ui/assets", StaticFiles(directory=ui_dist_dir / "assets"), name="ui-assets")
+        logger.info("Mounted UI static files from %s", ui_dist_dir)
+    else:
+        logger.warning("UI dist directory not found at %s. Run 'npm run build' in src/coop_mcp/ui", ui_dist_dir)
 
     return app
 

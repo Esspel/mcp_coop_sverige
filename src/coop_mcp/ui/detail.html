@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Coop Recept - Detalj</title>
+  <link rel="preload" href="/assets/CoopSansVariableVF.woff2" as="font" type="font/woff2" crossorigin>
+  <script>
+    // Skybridge protocol handler for MCP Apps
+    // This must be available before the app loads
+    (function() {
+      'use strict';
+
+      // Check if skybridge is already provided by the host (ChatGPT)
+      if (window.skybridge) {
+        return;
+      }
+
+      // Minimal skybridge polyfill for standalone development
+      // In production, ChatGPT provides this automatically
+      window.skybridge = {
+        initialized: false,
+        handlers: new Map(),
+        messageQueue: [],
+
+        async initialize() {
+          this.initialized = true;
+          // Process queued messages
+          while (this.messageQueue.length > 0) {
+            this.send(this.messageQueue.shift());
+          }
+        },
+
+        send(message) {
+          if (!this.initialized) {
+            this.messageQueue.push(message);
+            return;
+          }
+
+          // In standalone mode, log to console
+          console.log('[Skybridge] Sending:', message);
+
+          // In production, post to parent window
+          if (window.parent !== window) {
+            window.parent.postMessage(message, '*');
+          }
+        },
+
+        _receive(data) {
+          // Parse JSON-RPC message and route to appropriate handlers
+          if (data.method) {
+            const handler = this.handlers.get(data.method);
+            if (handler) {
+              handler(data.params || {});
+            }
+          }
+        },
+
+        on(method: string, handler: (params: any) => void) {
+          this.handlers.set(method, handler);
+        },
+
+        // Initialize with proper MCP Apps protocol flow
+        async handleInitialize() {
+          this.initialized = true;
+          // Notify parent that initialization is complete
+          if (window.parent !== window) {
+            window.parent.postMessage({
+              jsonrpc: '2.0',
+              method: 'ui/initialize',
+              params: {}
+            }, '*');
+          }
+        },
+      };
+
+      // Initialize skybridge and handle MCP Apps flow
+      window.skybridge.initialize().then(() => {
+        // Notify parent that we're ready
+        if (window.parent !== window) {
+          window.parent.postMessage({
+            jsonrpc: '2.0',
+            method: 'ui/notifications/initialized',
+            params: {}
+          }, '*');
+        }
+      });
+    })();
+  </script>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main.tsx?widget=recipe-detail"></script>
+</body>
+</html>

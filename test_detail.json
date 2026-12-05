@@ -1,0 +1,204 @@
+{
+  "recipePart": [
+    {
+      "id": 285668,
+      "recipeId": 16860,
+      "name": null,
+      "sequenceNumber": 0,
+      "ingredients": [
+        {
+          "id": 1671187,
+          "recipePartId": 285668,
+          "name": "havredryck",
+          "quantity": "6.0",
+          "unit": "dl",
+          "availableAsEcological": null,
+          "prePreparation": "",
+          "postPreparation": "",
+          "usePlural": false,
+          "useParenthesis": false,
+          "sequenceNumber": 0,
+          "ingredientId": 1865,
+          "ingredient": {
+            "id": 1865,
+            "singularName": "havredryck",
+            "pluralName": "havredrycker",
+            "externalId": 13150,
+            "placement": "Mejeri",
+            "hasOrganicAlternative": true
+          }
+        },
+        {
+          "id": 1671188,
+          "recipePartId": 285668,
+          "name": "havregryn",
+          "quantity": "3.5",
+          "unit": "dl",
+          "availableAsEcological": null,
+          "prePreparation": "",
+          "postPreparation": ", vanliga eller glutenfria",
+          "usePlural": false,
+          "useParenthesis": false,
+          "sequenceNumber": 1,
+          "ingredientId": 202,
+          "ingredient": {
+            "id": 202,
+            "singularName": "havregryn",
+            "pluralName": "havregryn",
+            "externalId": 11791,
+            "placement": "Bakning · Efterrätter · Frukost",
+            "hasOrganicAlternative": true
+          }
+        },
+        {
+          "id": 1671189,
+          "recipePartId": 285668,
+          "name": "vetemjöl",
+          "quantity": "1.0",
+          "unit": "dl",
+          "availableAsEcological": null,
+          "prePreparation": "",
+          "postPreparation": "eller glutenfritt mjöl",
+          "usePlural": false,
+          "useParenthesis": false,
+          "sequenceNumber": 2,
+          "ingredientId": 131,
+          "ingredient": {
+            "id": 131,
+            "singularName": "vetemjöl",
+            "pluralName": "vetemjöl",
+            "externalId": 11720,
+            "placement": "Bakning · Efterrätter · Frukost",
+            "hasOrganicAlternative": true
+          }
+        },
+        {
+          "id": 1671190,
+          "recipePartId": 285668,
+          "name": "ägg",
+          "quantity": "4.0",
+          "unit": "",
+          "availableAsEcological": null,
+          "prePreparation": "",
+          "postPreparation": "",
+          "usePlural": false,
+          "useParenthesis": false,
+          "sequenceNumber": 3,
+          "ingredientId": 160,
+          "ingredient": {
+            "id": 160,
+            "singularName": "ägg",
+            "pluralName": "ägg",
+            "externalId": 11749,
+            "placement": "Mejeri",
+            "hasOrganicAlternative": true
+          }
+        },
+        {
+          "id": 1671191,
+          "recipePartId": 285668,
+          "name": "salt",
+          "quantity": "0.5",
+          "unit": "tsk",
+          "availableAsEcological": null,
+          "prePreparation": "",
+          "postPreparation": "",
+          "usePlural": false,
+          "useParenthesis": false,
+          "sequenceNumber": 4,
+          "ingredientId": 3584,
+          "ingredient": {
+            "id": 3584,
+            "singularName": "salt",
+            "pluralName": "salt",
+            "externalId": 2778975,
+            "placement": "Kryddor · Smaksättare",
+            "hasOrganicAlternative": false
+          }
+        },
+        {
+          "id": 1671192,
+          "recipePartId": 285668,
+          "name": "smör",
+          "quantity": "0.0",
+          "unit": "",
+          "availableAsEcological": null,
+          "prePreparation": "",
+          "postPreparation": "eller olja till stekning",
+          "usePlural": false,
+          "useParenthesis": false,
+          "sequenceNumber": 5,
+          "ingredientId": 72,
+          "ingredient": {
+            "id": 72,
+            "singularName": "smör",
+            "pluralName": "smör",
+            "externalId": 11661,
+            "placement": "Mejeri",
+            "hasOrganicAlternative": true
+          }
+        }
+      ]
+    }
+  ],
+  "comments": [],
+  "printOccurrences": [
+    {
+      "occurrence": "Webbrecept, 2026-09-24, Fanny Westin"
+    }
+  ],
+  "categories": [
+    {
+      "order": 0,
+      "categories": [
+        "Typ av rätt",
+        "Pannkakor"
+      ]
+    }
+  ],
+  "id": 16860,
+  "name": "Havrepannkakor",
+  "cookingInstructions": "<p>Blanda ingredienserna och mixa slätt med  mixerstav. Stek pannkakor i smör eller olja. </p><h3></h3><p>Servera gärna med kvarg och bär.</p>",
+  "numberOfServings": null,
+  "ovenTemperature": "",
+  "cookingTime": "30 min",
+  "imageUrl": "http://res.cloudinary.com/coopsverige/image/upload/v1790257502/cloud/753899.jpg",
+  "imageRightsKey": null,
+  "isImageFreeToUse": false,
+  "externalId": 8899769,
+  "pageGuid": "8a6de19c-a980-41b3-ac04-4a505c728b06",
+  "created": "2026-09-24T00:00:00",
+  "updated": "2026-09-24T00:00:00",
+  "yieldValue": 4.0,
+  "yieldUnit": "portioner",
+  "yieldAlternative": "",
+  "alternativeTitle": "",
+  "totalTime": "",
+  "preparationTime": "",
+  "preamble": "Matiga pannkakor med havregryn, ägg och havredryck som ger en god smak av havre. Toppa havrepannkakorna med vaniljkvarg och färska bär för ett gott mellanmål eller lite lyxigare helgfrukost.",
+  "recipeCreator": "sara begner",
+  "tips": "",
+  "publicationDate": "2026-09-24T00:00:00",
+  "keywords": "",
+  "servingTips": "",
+  "energyValueKj": 0,
+  "energyValueKcal": 0,
+  "proteinPercent": 0.0,
+  "proteinGram": 0.0,
+  "carbPercent": 0.0,
+  "carbGram": 0.0,
+  "fatPercent": 0.0,
+  "fatGram": 0.0,
+  "saturatedFatGram": 0.0,
+  "saltGram": 0.0,
+  "climateImpactKg": null,
+  "url": "https://www.coop.se/redirect/recipe/8899769",
+  "relativeUrl": "/recept/havrepannkakor/",
+  "avgRating": 4.166666666666667,
+  "numberOfVotes": 6,
+  "isIndexable": true,
+  "isFoodBox": false,
+  "metaDescription": null,
+  "videoUrl": "",
+  "videoDescription": ""
+}
