@@ -23,7 +23,7 @@ def test_search_401(monkeypatch):
         def json(self):
             return {}
 
-    monkeypatch.setattr(client._client._client, "post", lambda *a, **k: FakeResponse())
+    monkeypatch.setattr(client._client, "post", lambda *a, **k: FakeResponse())
     with pytest.raises(CoopAPIError):
         client.search()
 
