@@ -201,23 +201,30 @@ def _recipe_from_detail_api(recipe_id: int) -> dict[str, Any]:
     all_ingredients = []
     for part in parts:
         for ing in part.get("ingredients") or []:
-            # Normalize ingredient to flat dict
+            # Preserve structured object with all fields for the parser
             all_ingredients.append({
                 "name": ing.get("name"),
                 "quantity": ing.get("quantity", ""),
                 "unit": ing.get("unit", ""),
+                "prefix": ing.get("prefix", ""),
             })
 
     # Extract cooking instructions (may be HTML from coop.se)
     raw_instructions = detail.get("cookingInstructions") or ""
     if isinstance(raw_instructions, str):
         import re
+        # First, replace <p> tags with newlines to preserve step separation
+        raw_instructions = re.sub(r"</?p>", "\n", raw_instructions)
+        # Remove other HTML tags
         raw_instructions = re.sub(r"<[^>]+>", "", raw_instructions)
 
-    # Split into steps (rough heuristic: split on <p> or numbered lists)
+    # Split into steps (rough heuristic: split on newlines or numbered lists)
     steps = [s.strip() for s in re.split(r"[\n]+", raw_instructions) if s.strip() and s.strip() != "<p>"]
     if not steps:
         steps = [raw_instructions] if raw_instructions else []
+
+    # Use yield_value as fallback for servings
+    servings = detail.get("numberOfServings") or detail.get("yieldValue") or 4
 
     return {
         "id": detail.get("id") or int(detail.get("externalId")),
@@ -226,7 +233,7 @@ def _recipe_from_detail_api(recipe_id: int) -> dict[str, Any]:
         "url": detail.get("url"),
         "image": detail.get("imageUrl"),
         "rating": detail.get("avgRating"),
-        "servings": detail.get("numberOfServings"),
+        "servings": servings,
         "categories": detail.get("categories", []),
         "ingredients": all_ingredients,
         "instructions": steps,
@@ -239,6 +246,8 @@ def _recipe_from_detail_api(recipe_id: int) -> dict[str, Any]:
         "protein_gram": detail.get("proteinGram"),
         "carb_gram": detail.get("carbGram"),
         "fat_gram": detail.get("fatGram"),
+        # Preserve ingredient groups from the detail API
+        "ingredient_groups": [{"name": part.get("name", ""), "ingredients": part.get("ingredients", [])} for part in parts],
     }
 
 
@@ -252,7 +261,9 @@ def scale_recipe(url: str | None = None, servings: int | None = None, recipe_id:
                    Coop's detail API, bypassing HTML parsing.
 
     Returns:
-        Dict with 'original_servings', 'target_servings', and 'scaled_ingredients'.
+        Dict with 'original_servings', 'target_servings', 'recipe_name',
+        'ingredient_groups', 'instructions', and 'scaled_ingredients'.
+        Instructions are NOT modified - only ingredient quantities are scaled.
     """
     if servings is None or servings <= 0:
         raise ValueError("servings must be a positive integer")
@@ -260,25 +271,27 @@ def scale_recipe(url: str | None = None, servings: int | None = None, recipe_id:
     if recipe_id is None:
         raise ValueError("Either url or recipe_id must be provided")
 
-    # Get full recipe with structured ingredients
+    # Get full recipe with structured ingredients (using the same data from API)
     recipe = get_recipe(recipe_id=recipe_id)
 
     original_servings = recipe.get("servings", 4) or 4
     raw_ingredients = recipe.get("ingredients", [])
     ingredient_groups = recipe.get("ingredient_groups", [])
+    instructions = recipe.get("instructions", [])
 
     # Parse ingredients using the robust Swedish parser
     parsed_ingredients = parse_ingredients(raw_ingredients)
 
-    # Scale ingredients
+    # Scale ingredients - only numeric quantities are scaled
     scaled_ingredients = scale_parsed_ingredients(parsed_ingredients, original_servings, servings)
 
-    # Build result with structured output
+    # Build result with structured output - return both original and scaled
     return {
         "original_servings": original_servings,
         "target_servings": servings,
         "recipe_name": recipe.get("name"),
         "ingredient_groups": ingredient_groups,
+        "instructions": instructions,  # Instructions are NOT modified
         "scaled_ingredients": [
             ingredient_to_dict(parsed, scaled)
             for parsed, scaled in zip(parsed_ingredients, scaled_ingredients)

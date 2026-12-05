@@ -2,12 +2,13 @@
 
 Parses Swedish ingredient text into structured data with quantity, unit, and name.
 Handles fractions, decimals, ranges, and non-numeric quantities.
+Supports both string-based ingredients and Coop API structured objects.
 """
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 
@@ -21,6 +22,8 @@ class ParsedIngredient:
     unit: str | None = None
     prefix: str | None = None  # e.g., "ca", "cirka", "ungefär"
     scalable: bool = False
+    # Coop API structured object fields (preserved for reference)
+    original_object: dict[str, Any] | None = field(default=None, repr=False)
 
 
 # Swedish number words to numeric values
@@ -331,15 +334,21 @@ def _parse_single_quantity(text: str) -> float | None:
     return None
 
 
-def parse_ingredient(text: str) -> ParsedIngredient:
-    """Parse a single ingredient text into structured data.
+def parse_ingredient(text: str | dict[str, Any]) -> ParsedIngredient:
+    """Parse a single ingredient text or structured object into structured data.
 
     Args:
         text: Raw ingredient text (e.g., "1/2 dl havregryn", "smör till stekning")
+              or Coop API structured ingredient object
 
     Returns:
         ParsedIngredient with original_text, name, quantity, unit, prefix, scalable
     """
+    # Handle structured object from Coop API
+    if isinstance(text, dict):
+        return _parse_structured_ingredient(text)
+
+    # Handle string input
     text = text.strip()
     if not text:
         return ParsedIngredient(original_text=text, name="", scalable=False)
@@ -370,9 +379,103 @@ def parse_ingredient(text: str) -> ParsedIngredient:
     )
 
 
-def parse_ingredients(ingredient_list: list[str]) -> list[ParsedIngredient]:
-    """Parse a list of ingredient texts."""
-    return [parse_ingredient(text) for text in ingredient_list]
+def _parse_structured_ingredient(obj: dict[str, Any]) -> ParsedIngredient:
+    """Parse a Coop API structured ingredient object.
+
+    Expected fields:
+    - name: ingredient name (required)
+    - quantity: numeric quantity (optional)
+    - unit: unit of measurement (optional)
+    - prefix: prefix like "ca", "cirka" (optional)
+    """
+    if not isinstance(obj, dict):
+        # Fallback for non-dict objects
+        return ParsedIngredient(
+            original_text=str(obj),
+            name=str(obj),
+            scalable=False,
+            original_object=obj if isinstance(obj, dict) else None,
+        )
+
+    # Extract fields with null/missing handling
+    name = obj.get("name", "")
+    quantity = obj.get("quantity")
+    unit = obj.get("unit")
+    prefix = obj.get("prefix")
+
+    # Preserve the original object
+    original_object = obj
+
+    # Convert quantity to float if present
+    qty_min: float | None = None
+    qty_max: float | None = None
+
+    if quantity is not None:
+        try:
+            # Handle range format "1-2" or "1–2" in quantity field
+            qty_str = str(quantity).strip()
+            if re.search(r"[-–—]", qty_str):
+                # Try to parse as range
+                range_match = re.match(
+                    r"^(\d+(?:[,.]\d+)?|\d+/\d+)\s*[-–—]\s*(\d+(?:[,.]\d+)?|\d+/\d+)$",
+                    qty_str
+                )
+                if range_match:
+                    min_str, max_str = range_match.groups()
+                    qty_min = _parse_single_quantity(min_str)
+                    qty_max = _parse_single_quantity(max_str)
+                else:
+                    qty_min = _parse_single_quantity(qty_str)
+            else:
+                qty_min = _parse_single_quantity(qty_str)
+        except (ValueError, TypeError):
+            qty_min = None
+
+    # Determine if scalable
+    scalable = qty_min is not None
+
+    # Build original_text for display
+    parts = []
+    if prefix:
+        parts.append(str(prefix))
+    if qty_min is not None:
+        if qty_max is not None and qty_max != qty_min:
+            parts.append(f"{format_quantity(qty_min)}–{format_quantity(qty_max)}")
+        else:
+            parts.append(format_quantity(qty_min))
+    if unit:
+        parts.append(str(unit))
+    parts.append(name)
+    original_text = " ".join(parts).strip() if parts else name
+
+    return ParsedIngredient(
+        original_text=original_text,
+        name=name,
+        quantity_min=qty_min,
+        quantity_max=qty_max,
+        unit=unit,
+        prefix=prefix,
+        scalable=scalable,
+        original_object=original_object,
+    )
+
+
+def parse_ingredients(ingredient_list: list[str | dict[str, Any]]) -> list[ParsedIngredient]:
+    """Parse a list of ingredient texts or structured objects.
+
+    Args:
+        ingredient_list: List of either strings or Coop API ingredient objects
+
+    Returns:
+        List of ParsedIngredient objects
+    """
+    result = []
+    for item in ingredient_list:
+        if isinstance(item, dict):
+            result.append(_parse_structured_ingredient(item))
+        else:
+            result.append(parse_ingredient(str(item)))
+    return result
 
 
 def scale_ingredients(
@@ -401,7 +504,7 @@ def scale_ingredients(
             new_min = ing.quantity_min * factor
             new_max = ing.quantity_max * factor if ing.quantity_max is not None else None
 
-            # Create new ingredient with scaled quantities but preserved original text
+            # Create new ingredient with scaled quantities but preserved original text and object
             scaled_ing = ParsedIngredient(
                 original_text=ing.original_text,
                 name=ing.name,
@@ -410,6 +513,7 @@ def scale_ingredients(
                 unit=ing.unit,
                 prefix=ing.prefix,
                 scalable=True,
+                original_object=ing.original_object,
             )
             scaled.append(scaled_ing)
         else:
@@ -460,6 +564,7 @@ def ingredient_to_dict(ing: ParsedIngredient, scaled: ParsedIngredient | None = 
         "unit": ing.unit,
         "prefix": ing.prefix,
         "scalable": ing.scalable,
+        "original_object": ing.original_object,
     }
 
     if scaled is not None:
