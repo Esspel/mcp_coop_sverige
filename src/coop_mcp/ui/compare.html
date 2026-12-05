@@ -20,7 +20,7 @@
       // In production, ChatGPT provides this automatically
       window.skybridge = {
         initialized: false,
-        handlers: new Set(),
+        handlers: new Map(),
         messageQueue: [],
 
         async initialize() {
@@ -40,52 +40,51 @@
           // In standalone mode, log to console
           console.log('[Skybridge] Sending:', message);
 
-          // If parent exists and is different origin (iframe in ChatGPT)
+          // In production, post to parent window
           if (window.parent !== window) {
             window.parent.postMessage(message, '*');
           }
         },
 
-        onMessage(handler) {
-          this.handlers.add(handler);
-
-          // Return unsubscribe function
-          return () => {
-            this.handlers.delete(handler);
-          };
+        _receive(data) {
+          // Parse JSON-RPC message and route to appropriate handlers
+          if (data.method) {
+            const handler = this.handlers.get(data.method);
+            if (handler) {
+              handler(data.params || {});
+            }
+          }
         },
 
-        // Internal: receive message from parent
-        _receive(message) {
-          this.handlers.forEach(handler => {
-            try {
-              handler(message);
-            } catch (err) {
-              console.error('[Skybridge] Handler error:', err);
-            }
-          });
+        on(method: string, handler: (params: any) => void) {
+          this.handlers.set(method, handler);
+        },
+
+        // Initialize with proper MCP Apps protocol flow
+        async handleInitialize() {
+          this.initialized = true;
+          // Notify parent that initialization is complete
+          if (window.parent !== window) {
+            window.parent.postMessage({
+              jsonrpc: '2.0',
+              method: 'ui/initialize',
+              params: {}
+            }, '*');
+          }
         },
       };
 
-      // Listen for messages from parent (ChatGPT)
-      window.addEventListener('message', (event) => {
-        // Verify origin in production
-        // if (event.origin !== 'https://chatgpt.com') return;
-
-        const data = event.data;
-        if (data && data.jsonrpc === '2.0') {
-          window.skybridge._receive(data);
+      // Initialize skybridge and handle MCP Apps flow
+      window.skybridge.initialize().then(() => {
+        // Notify parent that we're ready
+        if (window.parent !== window) {
+          window.parent.postMessage({
+            jsonrpc: '2.0',
+            method: 'ui/notifications/initialized',
+            params: {}
+          }, '*');
         }
       });
-
-      // Notify parent that we're ready
-      if (window.parent !== window) {
-        window.parent.postMessage({
-          jsonrpc: '2.0',
-          method: 'ui/notifications/initialized',
-          params: {}
-        }, '*');
-      }
     })();
   </script>
 </head>

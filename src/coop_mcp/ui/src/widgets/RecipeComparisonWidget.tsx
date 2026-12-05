@@ -1,18 +1,19 @@
 import { useState, useEffect } from 'react';
 import {
+  Button,
+  Icon,
+  ExclamationMarkCircle,
   Card,
   CardContent,
-  Button,
   Flex,
   Text,
-  Icon,
   Table,
   TableHeader,
   TableBody,
   TableRow,
   TableCell,
   TableHead,
-} from '@openai/apps-sdk-ui';
+} from '../lib/apps-sdk-ui';
 
 interface Recipe {
   id: number | string;
@@ -43,102 +44,57 @@ interface ComparisonResult {
   };
 }
 
-export function RecipeComparisonWidget() {
-  const [comparisonData, setComparisonData] = useState<ComparisonResult | null>(null);
-  const [loading, setLoading] = useState(true);
+interface ComparisonArgs {
+  recipe_ids?: (number | string)[];
+  urls?: string[];
+}
+
+interface ComparisonWidgetProps {
+  initialArgs?: ComparisonArgs;
+  initialResult?: ComparisonResult;
+}
+
+export function RecipeComparisonWidget({ initialArgs, initialResult }: ComparisonWidgetProps) {
+  const [comparisonData, setComparisonData] = useState<ComparisonResult | null>(initialResult ?? null);
+  const [loading, setLoading] = useState(!initialResult);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const idsParam = params.get('ids');
-    if (idsParam) {
-      const recipeIds = idsParam.split(',').map(id => parseInt(id.trim(), 10)).filter(id => !isNaN(id));
-      compareRecipes(recipeIds);
-    }
-
-    // Listen for skybridge tool calls
-    if (window.skybridge) {
-      window.skybridge.onMessage((message: any) => {
-        if (message.method === 'tools/call' && message.params?.name === 'compare_recipes') {
-          const args = message.params.arguments || {};
-          if (args.recipe_ids) {
-            compareRecipes(args.recipe_ids);
-          } else if (args.urls) {
-            compareRecipesByUrl(args.urls);
-          }
-        }
-      });
-    }
-  }, []);
-
-  const compareRecipes = async (ids: number[]) => {
-    setLoading(true);
-    setError(null);
-
-    try {
-      const result = await callTool('compare_recipes', { recipe_ids: ids });
-      if (result) {
-        setComparisonData(result);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Jämförelse misslyckades');
-    } finally {
+    if (initialResult) {
+      setComparisonData(initialResult);
       setLoading(false);
     }
-  };
-
-  const compareRecipesByUrl = async (urls: string[]) => {
-    setLoading(true);
-    setError(null);
-
-    try {
-      const result = await callTool('compare_recipes', { urls });
-      if (result) {
-        setComparisonData(result);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Jämförelse misslyckades');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const callTool = async (name: string, args: any): Promise<any> => {
-    if (window.skybridge) {
-      return new Promise((resolve, reject) => {
-        const id = Math.random().toString(36).substr(2, 9);
-        const message = {
-          jsonrpc: '2.0',
-          id,
-          method: 'tools/call',
-          params: { name, arguments: args },
-        };
-
-        const handler = (msg: any) => {
-          if (msg.id === id) {
-            window.skybridge?.onMessage(handler);
-            if (msg.error) reject(new Error(msg.error.message));
-            else resolve(msg.result);
-          }
-        };
-        window.skybridge?.onMessage(handler);
-        window.skybridge?.send(message);
-      });
-    }
-    throw new Error('No skybridge connection');
-  };
+  }, [initialResult]);
 
   if (loading && !comparisonData) {
     return (
       <div className="widget-container">
-        <div className="loading-skeleton p-6">
-          <div className="skeleton-title" style={{ width: '50%', marginBottom: '16px' }} />
-          <div className="skeleton-text" style={{ width: '40%' }} />
-          <div className="skeleton-text" style={{ width: '100%' }} />
-          <div className="skeleton-text" style={{ width: '80%' }} />
-          <div className="skeleton-text" style={{ width: '60%' }} />
-          <div className="skeleton-text" style={{ width: '100%' }} />
-          <div className="skeleton-text" style={{ width: '70%' }} />
+        <div className="comparison-skeleton">
+          {[...Array(3)].map((_, i) => (
+            <Card key={i} className="skeleton-card mb-4">
+              <CardContent className="p-4">
+                <div className="skeleton-text" style={{ width: '40%', height: '24px', marginBottom: '16px' }} />
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead><div className="skeleton-text" style={{ width: '80%' }} /></TableHead>
+                      <TableHead><div className="skeleton-text" style={{ width: '60%' }} /></TableHead>
+                      <TableHead><div className="skeleton-text" style={{ width: '60%' }} /></TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {[...Array(5)].map((_, rowIdx) => (
+                      <TableRow key={rowIdx}>
+                        <TableCell><div className="skeleton-text" style={{ width: '80%' }} /></TableCell>
+                        <TableCell><div className="skeleton-text" style={{ width: '60%' }} /></TableCell>
+                        <TableCell><div className="skeleton-text" style={{ width: '60%' }} /></TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          ))}
         </div>
       </div>
     );
@@ -147,16 +103,15 @@ export function RecipeComparisonWidget() {
   if (error) {
     return (
       <div className="widget-container">
-        <div className="error-state" style={{ textAlign: 'center', padding: '48px 24px' }}>
-          <Icon name="alert-circle" size={48} className="text-muted" style={{ opacity: 0.6, marginBottom: '16px' }} />
-          <Text as="h2" weight="medium" size="lg" color="primary" className="mb-2">
-            Kunde inte ladda jämförelse
-          </Text>
-          <Text size="sm" color="secondary" className="mb-4">
-            {error}
-          </Text>
-          <Button onClick={() => window.location.reload()}>Försök igen</Button>
-        </div>
+        <Card className="error-card">
+          <CardContent className="p-6 text-center">
+            <ExclamationMarkCircle width={48} height={48} className="text-muted mx-auto" style={{ opacity: 0.6, marginBottom: '16px' }} />
+            <Text weight="medium" size="lg" color="primary" className="mb-2">
+              Kunde inte jämföra recept
+            </Text>
+            <Text size="sm" color="secondary">{error}</Text>
+          </CardContent>
+        </Card>
       </div>
     );
   }
@@ -164,188 +119,142 @@ export function RecipeComparisonWidget() {
   if (!comparisonData || !comparisonData.recipes || comparisonData.recipes.length === 0) {
     return (
       <div className="widget-container">
-        <div className="error-state" style={{ textAlign: 'center', padding: '48px 24px' }}>
-          <Text as="h2" weight="medium" size="lg" color="primary" className="mb-2">
-            Inga recept att jämföra
-          </Text>
-          <Text size="sm" color="secondary" className="mb-4">
-            Välj minst två recept att jämföra.
-          </Text>
-        </div>
+        <Card className="empty-card">
+          <CardContent className="p-6 text-center">
+            <ExclamationMarkCircle width={48} height={48} className="text-muted mx-auto" style={{ opacity: 0.6, marginBottom: '16px' }} />
+            <Text weight="medium" size="lg" color="primary" className="mb-2">
+              Inga recept att jämföra
+            </Text>
+            <Text size="sm" color="secondary">
+              Välj recept att jämföra från sökresultaten
+            </Text>
+          </CardContent>
+        </Card>
       </div>
     );
   }
 
   const recipes = comparisonData.recipes;
-  const total = comparisonData.total || recipes.length;
-  const comparison = comparisonData.comparison || { common: {}, differences: {} };
+  const comparison = comparisonData.comparison;
 
-  const headerRow = (
-    <TableRow>
-      <TableHead></TableHead>
-      {recipes.map(recipe => (
-        <TableCell key={recipe.id} className="value-col">
-          {recipe.image && (
-            <img
-              src={recipe.image}
-              alt={recipe.name}
-              loading="lazy"
-              style={{ width: '80px', height: '60px', objectFit: 'cover', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg-tertiary)' }}
-            />
-          )}
-          <div style={{ marginTop: '8px', fontWeight: '600', color: 'var(--color-text-primary)' }}>
-            {recipe.name || 'Okänt recept'}
-          </div>
-        </TableCell>
-      ))}
-    </TableRow>
-  );
+  // Prepare table columns - one for each recipe
+  const columns = [
+    { key: 'attribute', header: 'Egenskap' },
+    ...recipes.map((recipe, idx) => ({
+      key: `recipe-${idx}`,
+      header: recipe.name,
+      recipe,
+    })),
+  ];
 
-  const recipeRows = [
-    { key: 'servings', label: 'Portioner' },
-    { key: 'cook_time', label: 'Tillagningstid' },
-    { key: 'prep_time', label: 'Förberedelsetid' },
-    { key: 'total_time', label: 'Total tid' },
-    { key: 'ingredients_count', label: 'Antal ingredienser' },
-    { key: 'categories', label: 'Kategorier' },
-  ].map(row => {
-    const values = recipes.map(r => {
-      const val = (r as any)[row.key];
-      if (val === null || val === undefined) return <Text className="not-available">Ej tillgängligt</Text>;
-      if (Array.isArray(val)) return <Text>{val.join(', ')}</Text>;
-      return <Text>{String(val)}</Text>;
-    });
-
-    const allSame = values.every((v, i) => {
-      if (i === 0) return true;
-      const text1 = values[0]?.props?.children;
-      const text2 = v?.props?.children;
-      return text1 === text2;
-    });
-    const hasMissing = values.some(v => v?.props?.children === 'Ej tillgängligt');
-    const rowClass = allSame && !hasMissing ? 'common-row' : 'difference-row';
-
-    return (
-      <TableRow key={row.key} className={rowClass}>
-        <TableCell className="recipe-name-col">{row.label}</TableCell>
-        {values.map((v, i) => (
-          <TableCell key={i} className="value-col">{v}</TableCell>
-        ))}
-      </TableRow>
-    );
-  });
-
-  const commonRows = Object.entries(comparison.common || {}).map(([label, value]) => {
-    if (label === 'betyg' && typeof value === 'number') {
-      return (
-        <TableRow key={label} className="common-row">
-          <TableCell className="recipe-name-col">{label}</TableCell>
-          {recipes.map(() => (
-            <TableCell key={label} className="value-col">
-              <Flex gap="1" className="rating-badge">
-                <Icon name="star" size={14} fill="currentColor" />
-                <Text size="sm">{value.toFixed(1)}</Text>
-              </Flex>
-            </TableCell>
-          ))}
-        </TableRow>
-      );
-    }
-    return (
-      <TableRow key={label} className="common-row">
-        <TableCell className="recipe-name-col">{label}</TableCell>
-        {recipes.map(() => (
-          <TableCell key={label} className="value-col">
-            <Text>{String(value)}</Text>
-          </TableCell>
-        ))}
-      </TableRow>
-    );
-  });
-
-  const differenceRows = Object.entries(comparison.differences || {}).map(([label, values]) => {
-    if (label === 'betyg') {
-      return (
-        <TableRow key={label} className="difference-row">
-          <TableCell className="recipe-name-col">{label}</TableCell>
-          {recipes.map(recipe => (
-            <TableCell key={recipe.name} className="value-col">
-              {(() => {
-                const rating = values[recipe.name];
-                return rating !== null && rating !== undefined ? (
-                  <Flex gap="1" className="rating-badge">
-                    <Icon name="star" size={14} fill="currentColor" />
-                    <Text size="sm">{rating.toFixed(1)}</Text>
-                  </Flex>
-                ) : (
-                  <Text className="not-available">Ej tillgängligt</Text>
-                );
-              })()}
-            </TableCell>
-          ))}
-        </TableRow>
-      );
-    }
-
-    if (label === 'protein (g)' || label === 'kolhydrater (g)' || label === 'fett (g)') {
-      return (
-        <TableRow key={label} className="difference-row">
-          <TableCell className="recipe-name-col">{label}</TableCell>
-          {recipes.map(recipe => (
-            <TableCell key={recipe.name} className="value-col">
-              {values[recipe.name] !== null && values[recipe.name] !== undefined ? (
-                <Text>{values[recipe.name]}</Text>
-              ) : (
-                <Text className="not-available">Ej tillgängligt</Text>
-              )}
-            </TableCell>
-          ))}
-        </TableRow>
-      );
-    }
-
-    return (
-      <TableRow key={label} className="difference-row">
-        <TableCell className="recipe-name-col">{label}</TableCell>
-        {recipes.map(recipe => (
-          <TableCell key={recipe.name} className="value-col">
-            {values[recipe.name] !== null && values[recipe.name] !== undefined ? (
-              <Text>{String(values[recipe.name])}</Text>
-            ) : (
-              <Text className="not-available">Ej tillgängligt</Text>
-            )}
-          </TableCell>
-        ))}
-      </TableRow>
-    );
-  });
+  // Build comparison rows
+  const comparisonRows = [
+    { attribute: 'Portioner', key: 'servings', format: (v: any) => v ? `${v} portioner` : '–' },
+    { attribute: 'Total tid', key: 'total_time', format: (v: any) => v ? `${v} min` : '–' },
+    { attribute: 'Tillagningstid', key: 'cook_time', format: (v: any) => v ? `${v} min` : '–' },
+    { attribute: 'Förberedelse', key: 'prep_time', format: (v: any) => v ? `${v} min` : '–' },
+    { attribute: 'Betyg', key: 'rating', format: (v: any) => v !== undefined ? `${v.toFixed(1)}/5` : '–' },
+    { attribute: 'Antal ingredienser', key: 'ingredients_count', format: (v: any) => v ? `${v}` : '–' },
+    { attribute: 'Protein (g)', key: 'nutrition.protein_gram', format: (v: any) => v !== undefined ? `${v}g` : '–' },
+    { attribute: 'Kolhydrater (g)', key: 'nutrition.carb_gram', format: (v: any) => v !== undefined ? `${v}g` : '–' },
+    { attribute: 'Fett (g)', key: 'nutrition.fat_gram', format: (v: any) => v !== undefined ? `${v}g` : '–' },
+    { attribute: 'Kategorier', key: 'categories', format: (v: any) => Array.isArray(v) ? v.join(', ') : '–' },
+  ];
 
   return (
     <div className="widget-container">
-      <div className="p-4">
-        <Flex direction="column" gap="2" className="mb-6 comparison-header">
-          <Text as="h1" weight="bold" size="2xl" color="primary">
-            Receptjämförelse
-          </Text>
-          <Text size="sm" color="secondary" id="comparisonSubtitle">
-            Jämförelse mellan {total} recept
-          </Text>
-        </Flex>
+      <div className="recipe-comparison">
+        <CardTitle className="comparison-title mb-4">Jämförelse av {recipes.length} recept</CardTitle>
 
-        <Card>
-          <CardContent className="p-0">
-            <Table className="comparison-table">
-              <TableHeader>
-                {headerRow}
-              </TableHeader>
-              <TableBody>
-                {recipeRows}
-                {commonRows}
-                {differenceRows}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
+        {recipes.length > 0 && (
+          <div className="comparison-header mb-4">
+            {recipes.map((recipe, idx) => (
+              <div key={idx} className="comparison-recipe-card" style={{ flex: 1, minWidth: '200px' }}>
+                {recipe.image && (
+                  <img
+                    src={recipe.image}
+                    alt={recipe.name}
+                    className="comparison-recipe-image"
+                    loading="lazy"
+                  />
+                )}
+                <Text weight="semibold" size="md" color="primary" className="mt-2 truncate">
+                  {recipe.name}
+                </Text>
+                <Flex gap="2" className="flex-wrap mt-2">
+                  {recipe.categories?.slice(0, 3).map((cat: string, catIdx: number) => (
+                    <Badge key={catIdx} variant="soft" color="secondary" size="sm">
+                      {cat}
+                    </Badge>
+                  ))}
+                </Flex>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="comparison-table-container" style={{ overflowX: 'auto' }}>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Egenskap</TableHead>
+                {recipes.map((_, idx) => (
+                  <TableHead key={idx}>{recipes[idx].name}</TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {comparisonRows.map((row) => (
+                <TableRow key={row.key}>
+                  <TableCell>
+                    <Text weight="medium" size="sm">{row.attribute}</Text>
+                  </TableCell>
+                  {recipes.map((recipe, idx) => {
+                    const value = row.key.split('.').reduce((obj: any, key: string) => obj?.[key], recipe);
+                    return (
+                      <TableCell key={idx}>
+                        <Text size="sm" color="secondary">{row.format(value)}</Text>
+                      </TableCell>
+                    );
+                  })}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+
+        {comparison?.common && Object.keys(comparison.common).length > 0 && (
+          <div className="comparison-common mt-6">
+            <CardTitle className="section-title mb-3">Gemensamma egenskaper</CardTitle>
+            <Flex gap="4" className="flex-wrap">
+              {Object.entries(comparison.common).map(([key, value]) => (
+                <Badge key={key} variant="soft" color="secondary" className="common-badge">
+                  {key}: {String(value)}
+                </Badge>
+              ))}
+            </Flex>
+          </div>
+        )}
+
+        {comparison?.differences && Object.keys(comparison.differences).length > 0 && (
+          <div className="comparison-differences mt-6">
+            <CardTitle className="section-title mb-3">Skillnader</CardTitle>
+            <Flex gap="4" className="flex-wrap">
+              {Object.entries(comparison.differences).map(([key, values]) => (
+                <div key={key} className="difference-group">
+                  <Text weight="medium" size="sm" color="primary" className="mb-1">{key}</Text>
+                  <Flex gap="2" className="flex-wrap">
+                    {Object.entries(values).map(([recipeName, value]) => (
+                      <Badge key={recipeName} variant="soft" color="secondary" size="sm">
+                        {recipeName}: {String(value)}
+                      </Badge>
+                    ))}
+                  </Flex>
+                </div>
+              ))}
+            </Flex>
+          </div>
+        )}
       </div>
     </div>
   );
