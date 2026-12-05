@@ -40,7 +40,7 @@ declare module '@openai/apps-sdk-ui' {
   export default css;
 }
 
-declare module '@openai/apps-sdk-ui/styles/index.css' {
+declare module '@openai/apps-sdk-ui/css' {
   const content: string;
   export default content;
 }

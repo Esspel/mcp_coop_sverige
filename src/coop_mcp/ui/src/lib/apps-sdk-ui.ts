@@ -44,4 +44,4 @@ export { Text } from '../components/ui/Text';
 export { Toast, ToastProvider, Toaster } from '../components/ui/Toast';
 
 // Re-export CSS
-export { default as styles } from '@openai/apps-sdk-ui/styles/index.css';
+export { default as styles } from '@openai/apps-sdk-ui/css';
