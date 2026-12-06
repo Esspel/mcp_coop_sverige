@@ -139,7 +139,7 @@ def _ingredient_texts(node: dict[str, Any]) -> list[str]:
             if text:
                 ingredients.append(text)
         elif isinstance(item, dict):
-            text = _clean_text(item.get("text") or item.get("item"))
+            text = _clean_text(item.get("text")) or ""
             if text:
                 ingredients.append(text)
     return ingredients

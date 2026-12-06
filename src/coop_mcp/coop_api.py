@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from typing import Any
+from typing import Any, cast
 
 import httpx
 
@@ -389,7 +389,7 @@ class CoopAPIClient:
                 if response.status_code == 401:
                     raise CoopAPIError("Coop API returned 401 Unauthorized")
                 response.raise_for_status()
-                return response.json()
+                return cast(dict[str, Any], response.json())
             except httpx.HTTPStatusError as exc:
                 raise CoopAPIError(f"Coop API HTTP error {exc.response.status_code}") from exc
             except httpx.HTTPError as exc:
@@ -419,7 +419,7 @@ class CoopAPIClient:
             },
         )
         response.raise_for_status()
-        return response.json()
+        return cast(dict[str, Any], response.json())
 
     def get_recipes_by_external_ids(self, external_ids: list[int | str]) -> list[dict[str, Any]]:
         """Get multiple recipes by their external IDs in one request.
@@ -442,4 +442,4 @@ class CoopAPIClient:
             },
         )
         response.raise_for_status()
-        return response.json()
+        return cast(list[dict[str, Any]], response.json())

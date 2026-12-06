@@ -63,20 +63,20 @@ def _register_ui_resources() -> None:
     if widget_path.exists():
         with open(widget_path, "r", encoding="utf-8") as f:
             html_content = f.read()
-        # Use server's add_resource with ui:// URIs and correct MIME type
-        mcp.add_resource(
+        # Register each UI resource via @mcp.resource decorator
+        mcp.resource(
             uri=SEARCH_RESULTS_URI,
             name="Coop Search Results",
             description="Interactive search results UI for Coop recipes",
             mime_type=RESOURCE_MIME_TYPE,
         )(lambda: html_content)
-        mcp.add_resource(
+        mcp.resource(
             uri=RECIPE_DETAIL_URI,
             name="Coop Recipe Detail",
             description="Interactive recipe detail UI for Coop recipes",
             mime_type=RESOURCE_MIME_TYPE,
         )(lambda: html_content)
-        mcp.add_resource(
+        mcp.resource(
             uri=RECIPE_COMPARISON_URI,
             name="Coop Recipe Comparison",
             description="Interactive recipe comparison UI for Coop recipes",
@@ -238,7 +238,7 @@ async def compare_recipes(
         return {"error": "Maximum 5 recipes can be compared at once"}
 
     try:
-        return service.compare_recipes(recipe_ids=recipe_ids, urls=urls)
+        return service.compare_recipes(external_ids=recipe_ids, urls=urls)
     except CoopAPIError as e:
         logger.error("Coop API error in compare_recipes: %s", e)
         return {"error": f"Coop API error: {str(e)}"}
@@ -309,7 +309,7 @@ async def get_recipe_ingredients(
         return {"error": "servings must be a positive integer"}
 
     try:
-        return service.get_recipe_ingredients(url=url, recipe_id=recipe_id, servings=servings)
+        return service.get_recipe_ingredients(url=url, recipe_id=recipe_id, target_servings=servings)
     except CoopAPIError as e:
         logger.error("Coop API error in get_recipe_ingredients: %s", e)
         return {"error": f"Coop API error: {str(e)}"}

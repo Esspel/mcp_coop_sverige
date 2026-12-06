@@ -220,7 +220,10 @@ def _parse_single_quantity_with_unit(text: str, prefix: str | None) -> tuple[flo
     # Try decimal with comma: "0,5 dl"
     comma_match = re.match(r"^([0-9]+,[0-9]+)\s*(.*)$", text)
     if comma_match:
-        value = float(comma_match.group(1).replace(",", "."))
+        value_str = comma_match.group(1).replace(",", ".")
+        if not value_str:
+            return None, None, None, None, None
+        value = float(value_str)
         rest = comma_match.group(2).strip() if comma_match.group(2) else None
         unit = None
         name = rest
@@ -234,7 +237,10 @@ def _parse_single_quantity_with_unit(text: str, prefix: str | None) -> tuple[flo
     # Try decimal with dot: "1.5 dl"
     dot_match = re.match(r"^([0-9]+\.[0-9]+)\s*(.*)$", text)
     if dot_match:
-        value = float(dot_match.group(1))
+        value_str = dot_match.group(1)
+        if not value_str:
+            return None, None, None, None, None
+        value = float(value_str)
         rest = dot_match.group(2).strip() if dot_match.group(2) else None
         unit = None
         name = rest
@@ -266,7 +272,10 @@ def _parse_single_quantity_with_unit(text: str, prefix: str | None) -> tuple[flo
         # Try 2-word number word first (e.g., "ett par")
         two_word = (words[0] + " " + words[1]).lower()
         if two_word in SWEDISH_NUMBERS:
-            value = SWEDISH_NUMBERS[two_word]
+            word_value = SWEDISH_NUMBERS[two_word]
+            if word_value is None:
+                return None, None, None, prefix, None
+            value = float(word_value)
             rest = " ".join(words[2:]) if len(words) > 2 else None
             unit = None
             name = rest
@@ -280,7 +289,10 @@ def _parse_single_quantity_with_unit(text: str, prefix: str | None) -> tuple[flo
         # Try 1-word number word
         one_word = words[0].lower()
         if one_word in SWEDISH_NUMBERS:
-            value = SWEDISH_NUMBERS[one_word]
+            word_value = SWEDISH_NUMBERS[one_word]
+            if word_value is None:
+                return None, None, None, prefix, None
+            value = float(word_value)
             rest = " ".join(words[1:]) if len(words) > 1 else None
             unit = None
             name = rest

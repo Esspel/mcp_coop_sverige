@@ -189,6 +189,8 @@ def get_recipe(url: str | None = None, recipe_id: int | str | None = None) -> di
     """
     if url is not None:
         url = _full_url(url)
+        if url is None:
+            raise ValueError("Invalid URL")
         if not is_allowed_coop_url(url):
             raise ValueError(f"URL not allowed: {url}")
         return _recipe_from_url(url)
@@ -209,20 +211,23 @@ def _recipe_from_url(url: str) -> dict[str, Any]:
     # Extract id from the URL path if possible
     # URL format: https://www.coop.se/recept/<slug>/
     # Fall back to minimal response with the URL
-    from .jsonld_parser import fetch_recipe_page, extract_recipe_data
+    from .jsonld_parser import fetch_recipe_page, parse_recipe_json_ld, normalize_recipe
 
     try:
         html = fetch_recipe_page(url, client._client)
-        return extract_recipe_data(html, url)
+        recipes = parse_recipe_json_ld(html)
+        if recipes:
+            return normalize_recipe(recipes[0])
     except Exception:
-        # Return minimal structure if page fetch fails
-        return {
-            "url": url,
-            "name": "Unknown Recipe",
-            "id": None,
-            "ingredients": [],
-            "instructions": [],
-        }
+        pass
+    # Return minimal structure if page fetch fails
+    return {
+        "url": url,
+        "name": "Unknown Recipe",
+        "id": None,
+        "ingredients": [],
+        "instructions": [],
+    }
 
 
 def _recipe_from_detail_api(recipe_id: int) -> dict[str, Any]:
@@ -300,7 +305,10 @@ def scale_recipe(url: str | None = None, servings: int | None = None, recipe_id:
     }
 
 
-def compare_recipes(urls: list[str], external_ids: list[int | str] | None = None) -> dict[str, Any]:
+def compare_recipes(
+    urls: list[str] | None = None,
+    external_ids: list[int | str] | None = None,
+) -> dict[str, Any]:
     """Compare multiple recipes side by side.
 
     Extracts comparable information from each recipe.

@@ -24,13 +24,21 @@ def is_allowed_coop_url(url: str) -> bool:
     return False
 
 
-def require_api_key(expected_key: str):
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    from starlette.middleware.base import BaseHTTPMiddleware
+
+def require_api_key(expected_key: str) -> type[BaseHTTPMiddleware]:
     """Create a Starlette BaseHTTPMiddleware enforcing the API key header."""
     from starlette.middleware.base import BaseHTTPMiddleware
-    from starlette.responses import JSONResponse
+    from starlette.requests import Request
+    from starlette.responses import JSONResponse, Response
+    from typing import Callable, Awaitable
 
     class _APIKeyMiddleware(BaseHTTPMiddleware):
-        async def dispatch(self, request, call_next):
+        async def dispatch(
+            self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
+        ) -> Response:
             if request.headers.get(API_KEY_HEADER) != expected_key:
                 return JSONResponse(status_code=401, content={"error": "Unauthorized"})
             return await call_next(request)

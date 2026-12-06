@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
+from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.staticfiles import StaticFiles
 
@@ -27,11 +28,12 @@ def setup_service() -> None:
         service.set_client(CoopAPIClient(cfg.coop_subscription_key))
 
 
-def build_app():
+def build_app() -> Starlette:
     """Build the Starlette app: MCP streamable HTTP at /mcp.
 
     The health endpoint is registered via @mcp.custom_route in mcp_server.py.
     """
+    from starlette.applications import Starlette
     cfg = load_config()
 
     # FastMCP's http_app creates a Starlette app with the MCP endpoint
@@ -49,7 +51,7 @@ def build_app():
     if cfg.mcp_api_key:
         from .security import require_api_key
 
-        app.add_middleware(Middleware(require_api_key(cfg.mcp_api_key)))
+        app.add_middleware(require_api_key(cfg.mcp_api_key))
 
     # Mount UI static files if built
     ui_dist_dir = Path(__file__).parent / "ui" / "dist"
