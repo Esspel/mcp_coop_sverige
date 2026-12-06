@@ -1,11 +1,10 @@
 # Coop Sverige MCP Server
 
-A Model Context Protocol (MCP) server that provides tools for searching,
-fetching, scaling, and comparing Coop Sverige recipes.
+A Model Context Protocol (MCP) server that provides tools for searching, fetching, scaling, and comparing Coop Sverige recipes.
 
 ## Overview
 
-This server wraps the Coop API and exposes six MCP tools:
+This server wraps the Coop API and exposes comprehensive MCP tools for recipe management:
 
 | Tool | Swedish | Description |
 |------|---------|-------------|
@@ -20,25 +19,24 @@ This server wraps the Coop API and exposes six MCP tools:
 ## Key Features
 
 - **Unified Data Model**: All tools use a single normalized recipe model (`_normalize_detail_response`) ensuring consistent data across `get_recipe`, `get_recipe_ingredients`, `scale_recipe`, and `compare_recipes`.
-- **Robust Ingredient Parsing**: Handles Swedish formats (fractions, decimals, ranges, prefixes like "ca"), structured Coop API objects, and ingredients without quantities.
-- **Smart Zero-Quantity Handling**: Ingredients with quantity 0 (e.g., "smör 0.0" for "smör eller olja till stekning") are treated as non-scalable.
-- **Complete Comparison**: `compare_recipes` now returns servings, prep/cook times, ratings, nutrition, and a detailed comparison summary highlighting common properties and differences.
+- **Robust Ingredient Parsing**: Handles Swedish formats (fractions like "1/2", "3 1/2", decimal commas, ranges, parentheses) with structured output.
+- **Complete Comparison**: `compare_recipes` returns servings, prep/cook times, ratings, nutrition, and a detailed comparison summary highlighting common properties and differences.
 - **Comprehensive Search**: All Coop API filters supported with clear distinction between API-applied and locally-applied filters.
 - **Consistent Error Handling**: All tools validate inputs before API calls and return structured error responses without exposing tracebacks.
 
 ## Running the Server
 
-### Docker
-
-Clone the git repo
+### Docker (Only Supported Way)
 
 ```bash
 docker compose build
-```
-
-```bash
 docker compose up -d
 ```
+
+**Port Configuration:**
+- **External (host) port**: `8001` — Connect clients to `http://localhost:8001/mcp`
+- **Internal (container) port**: `8000` — The server listens on `0.0.0.0:8000` inside the container (fixed, do not change)
+- Docker compose maps `8001:8000` (host:container)
 
 ### Configuration
 
@@ -46,10 +44,14 @@ Environment variables:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `COOP_SUBSCRIPTION_KEY` | (required) | Coop API subscription key |
-| `MCP_API_KEY` | - | Optional API key for MCP endpoint authentication |
-| `MCP_HOST` | `0.0.0.0` | Host to bind to |
-| `MCP_API_PATH` | `/mcp` | Path to the MCP HTTP endpoint |
+| `COOP_SUBSCRIPTION_KEY` | *(required)* | Coop API subscription key (public key, same for everyone) |
+| `MCP_API_KEY` | *(optional)* | Optional API key for MCP endpoint authentication (header: `MCP-API-Key`) |
+
+**Note:** `MCP_HOST` and `MCP_PORT` are fixed inside the container (`0.0.0.0:8000`) and should not be changed.
+
+### Health Check
+
+Health endpoint available at `http://localhost:8001/healthz` (external) / `http://localhost:8000/healthz` (internal).
 
 ## MCP Client Usage
 
@@ -83,21 +85,49 @@ claude config set coop http://localhost:8001/mcp
 
 All parameters are optional except that at least one filter should be provided. Query is limited to 200 characters. limit defaults to 10, max 50.
 
+**Filter Semantics:**
+- **Must (AND)**: All conditions must match — `must` parameter (advanced)
+- **Should (OR)**: At least one condition must match — `should` parameter (advanced)  
+- **MustNot (EXCLUDE)**: Conditions must NOT match — `must_not` parameter (advanced)
+- **Ingredients**: OR semantics — recipe must contain at least one listed ingredient
+- **Category / Meal Type / Difficulty / Special Diet**: Combined with OR within same attribute, AND across different attributes
+
 Returns structured search results with filtered recipes.
 
-#### `get_recipe_ingredients(recipe_id, url, target_servings)`
+#### `get_recipe(recipe_id, url)`
 
 ```json
 {
   "recipe_id": 5092794,
-  "target_servings": 6
+  "url": "https://www.coop.se/recept/kottbullar/"
 }
 ```
 
-- `recipe_id` or `url` is required
-- `target_servings` scales quantities proportionally
+Provide either `recipe_id` (from search results) or `url`, or both.
 
-Returns recipe with original and scaled ingredient quantities.
+Returns full recipe with structured ingredients, instructions, nutrition, times, and metadata.
+
+#### `get_recipe_ingredients(recipe_id, url, servings)`
+
+```json
+{
+  "recipe_id": 5092794,
+  "servings": 6
+}
+```
+
+Returns structured ingredients. If `servings` provided, ingredients are scaled to that amount.
+
+#### `scale_recipe(recipe_id, url, servings)`
+
+```json
+{
+  "recipe_id": 5092794,
+  "servings": 8
+}
+```
+
+Scale recipe ingredients to different serving count. Returns scaled recipe with updated ingredients.
 
 #### `compare_recipes(recipe_ids, urls)`
 
@@ -121,66 +151,104 @@ Returns all available recipe categories from Coop API.
 
 #### `get_recipe_filters()`
 
-Returns all available filter values: categories, meal types, difficulties, special diets, ingredients, and more.
+Returns all available filter values and metadata from Coop API facets (categories, meal types, difficulties, special diets, ingredients, cooking methods, occasions, world cuisines, vegetarian types).
 
-Returns comparison of multiple recipes.
+## Filter Semantics (Important)
+
+The search filters use different logical semantics depending on the filter type:
+
+| Filter | Semantics | Applied By |
+|--------|-----------|------------|
+| `ingredients` | **OR** — at least one ingredient must match | Local (post-API) |
+| `category` | **OR** within attribute | Coop API |
+| `meal_type` | **OR** within attribute | Coop API |
+| `difficulty` | **OR** within attribute | Coop API |
+| `special_diet` | **OR** within attribute | Coop API |
+| `must` (advanced) | **AND** — all conditions must match | Local (post-API) |
+| `should` (advanced) | **OR** — at least one must match (excludes none-matching) | Local (post-API) |
+| `must_not` (advanced) | **NOT** — exclude matches | Local (post-API) |
+
+**Note:** Category, meal_type, difficulty, and special_diet all use the same `categories` attribute in the Coop API. The server groups these values together with OR semantics before sending to the API, so `category="Middag"` AND `meal_type="Frukost"` becomes `categories: ["Middag", "Frukost"]` (OR), not AND.
 
 ## Architecture
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    MCP Client (Claude)                      │
-│                         │                                   │
-│  ┌──────────────────────┼──────────────────────┐          │
-│  │     search_recipes   │   get_recipe        │          │
-│  │   scale_recipe       │  compare_recipes    │          │
-│  └──────────────────────┴──────────────────────┘          │
-│                         │                                   │
-│                         ▼                                   │
-│              ┌──────────────────────┐                       │
-│              │  service.py        │                       │
-│              │  (business logic)  │                       │
-│              └──────────────────────┘                       │
-│                         │                                   │
-│            ┌────────────┼────────────┐                       │
-│            │                          │                       │
-│            ▼                          ▼                       │
-│  ┌──────────────────┐      ┌──────────────────┐             │
-│  │  coop_api.py     │      │ jsonld_parser.py │             │
-│  │  (search API)    │      │ (legacy fallback)│             │
-│  └──────────────────┘      └──────────────────┘             │
-│            │                          │                       │
-│            ▼                          │                       │
-│  ┌───────────────────────────────────┘                       │
-│  │         proxy.api.coop.se (recipe detail API)             │
-└───────────────────────────────────────────────────────────────┘
-```
-
-### Data Flow
-
-1. **Search**: Calls `proxy.api.coop.se/personalization/search/recipes` to find recipes.
-   - The search API returns relative URLs (`/recept/...`), a numeric `id`, and limited info.
-   - The `id` field IS the `externalId` for the detail API.
-
-2. **Get Recipe**: Uses `proxy.api.coop.se/external/recipe/recipes/{id}` for full details
-   (via the `id` from search results). Falls back to HTML scraping if no ID is available.
-
-3. **Scale Recipe**: Fetches full recipe, then applies portion scaling to ingredient quantities.
-
-4. **Compare Recipes**: Fetches multiple recipes and extracts comparable fields.
-
 
 ### Project Structure
 
 ```
 src/coop_mcp/
 ├── __init__.py
-├── config.py           # Configuration constants
-├── coop_api.py         # HTTP client for Coop APIs
+├── config.py           # Configuration constants & runtime Config
+├── coop_api.py         # HTTP client for Coop APIs (search + detail)
 ├── jsonld_parser.py    # Legacy HTML/JSON-LD parsing (fallback)
 ├── mcp_server.py       # MCP tool definitions
 ├── main.py             # Entry point, builds Starlette app
 ├── scaling.py          # Ingredient quantity scaling logic
 ├── security.py         # URL allowlist and API-key middleware
-└── service.py          # Business logic layer
+└── service.py          # Business logic layer (normalization, caching)
 ```
+
+### Data Flow
+
+```
+MCP Client
+    │
+    ▼
+Starlette App (main.py) ──► /mcp (Streamable HTTP)
+    │
+    ▼
+FastMCP Server (mcp_server.py)
+    │
+    ├── search_recipes ──► service.search_recipes ──► CoopAPIClient.search (API + local filters)
+    ├── get_recipe ──► service.get_recipe ──► CoopAPIClient.get_recipe (API)
+    ├── scale_recipe ──► service.scale_recipe ──► scaling.scale_ingredients
+    ├── compare_recipes ──► service.compare_recipes
+    └── get_recipe_* ──► service layer
+```
+
+### API Integration
+
+- **Search API**: `https://external.api.coop.se/personalization/search/recipes` (POST)
+- **Recipe Detail API**: `https://proxy.api.coop.se/external/recipe/v1/recipes/{id}` (GET)
+- Both use the same `COOP_SUBSCRIPTION_KEY` (Ocp-Apim-Subscription-Key header)
+- Retry logic with exponential backoff for 429/5xx errors
+- Request timeout: 15s
+
+## Development
+
+### Install
+
+```bash
+pip install -e .[dev]
+```
+
+### Run Tests
+
+```bash
+python -m pytest tests/ -v
+```
+
+### Lint & Type Check
+
+```bash
+python -m ruff check src/
+python -m mypy src/
+```
+
+## Home Assistant Integration Parity
+
+This MCP server provides equivalent functionality to the [Home Assistant Coop integration](https://github.com/home-assistant/core/tree/dev/homeassistant/components/coop):
+
+| Feature | Home Assistant | This MCP Server |
+|---------|----------------|-----------------|
+| Recipe search | ✅ | ✅ `search_recipes` |
+| Recipe details | ✅ | ✅ `get_recipe` |
+| Structured ingredients | ✅ | ✅ `get_recipe_ingredients` |
+| Ingredient scaling | ✅ | ✅ `scale_recipe` |
+| Recipe comparison | ❌ | ✅ `compare_recipes` |
+| Categories/filters | ✅ | ✅ `get_recipe_categories` / `get_recipe_filters` |
+
+**Additional MCP Server Features:**
+- `compare_recipes` — side-by-side recipe comparison with differences highlighted
+- Structured error responses without tracebacks
+- Unified normalized data model across all tools
+- Advanced filter semantics (must/should/must_not) beyond basic HA filters
