@@ -9,8 +9,6 @@ from pathlib import Path
 from starlette.middleware import Middleware
 from starlette.staticfiles import StaticFiles
 
-from mcp.server.transport_security import TransportSecuritySettings
-
 from . import service
 from .coop_api import CoopAPIClient
 from .mcp_server import mcp
@@ -36,19 +34,16 @@ def build_app():
     """
     cfg = load_config()
 
-    # streamable_http_app() wires up the session manager's lifespan, which
-    # starts/stops the StreamableHTTP session manager around the app's life.
-    #
+    # FastMCP's http_app creates a Starlette app with the MCP endpoint
     # DNS rebinding protection must be disabled: it is a LAN service reached
     # through Docker port mapping (host:8001 -> 0.0.0.0:8000), so the Host
     # header is the docker host's LAN IP. The SDK's default allowlist only
     # permits 127.0.0.1/localhost and would reject every request with 421.
     # (Request-size limits from the transport layer still apply.)
-    app = mcp.streamable_http_app(
-        streamable_http_path=cfg.api_path,
-        transport_security=TransportSecuritySettings(
-            enable_dns_rebinding_protection=False
-        ),
+    app = mcp.http_app(
+        path=cfg.api_path,
+        transport="streamable-http",
+        host_origin_protection="disabled",
     )
 
     if cfg.mcp_api_key:

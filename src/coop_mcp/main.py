@@ -1,4 +1,5 @@
-"""Entry point: build the Starlette app with the MCP server."""
+"""Entry point: build the Starlette app with the MCP server,
+and optional API-key middleware."""
 
 from __future__ import annotations
 
@@ -7,8 +8,6 @@ from pathlib import Path
 
 from starlette.middleware import Middleware
 from starlette.staticfiles import StaticFiles
-
-from mcp.server.transport_security import TransportSecuritySettings
 
 from . import service
 from .coop_api import CoopAPIClient
@@ -29,26 +28,36 @@ def setup_service() -> None:
 
 
 def build_app():
-    """Build the Starlette app: MCP streamable HTTP at /mcp."""
+    """Build the Starlette app: MCP streamable HTTP at /mcp.
+
+    The health endpoint is registered via @mcp.custom_route in mcp_server.py.
+    """
     cfg = load_config()
 
-    # streamable_http_app() wires up the session manager's lifespan, which
-    # starts/stops the StreamableHTTP session manager around the app's life.
-    #
+    # FastMCP's http_app creates a Starlette app with the MCP endpoint
     # DNS rebinding protection must be disabled: it is a LAN service reached
     # through Docker port mapping (host:8001 -> 0.0.0.0:8000), so the Host
-    # header is the docker host's LAN IP, not localhost.
-    app = mcp.streamable_http_app(
-        transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+    # header is the docker host's LAN IP. The SDK's default allowlist only
+    # permits 127.0.0.1/localhost and would reject every request with 421.
+    # (Request-size limits from the transport layer still apply.)
+    app = mcp.http_app(
+        path=cfg.api_path,
+        transport="streamable-http",
+        host_origin_protection=False,
     )
 
-    # Mount static files from the UI dist directory (for any assets not inlined)
+    if cfg.mcp_api_key:
+        from .security import require_api_key
+
+        app.add_middleware(Middleware(require_api_key(cfg.mcp_api_key)))
+
+    # Mount UI static files if built
     ui_dist_dir = Path(__file__).parent / "ui" / "dist"
     if ui_dist_dir.exists():
-        app.mount("/ui/assets", StaticFiles(directory=ui_dist_dir / "assets"), name="ui-assets")
-        logger.info("Mounted UI static files from %s", ui_dist_dir)
+        app.mount("/ui", StaticFiles(directory=ui_dist_dir, html=True), name="ui")
+        logger.info(f"Mounted UI static files from {ui_dist_dir}")
     else:
-        logger.warning("UI dist directory not found at %s. Run 'npm run build' in src/coop_mcp/ui", ui_dist_dir)
+        logger.warning(f"UI dist directory not found at {ui_dist_dir}. Run 'npm run build' in src/coop_mcp/ui")
 
     return app
 
