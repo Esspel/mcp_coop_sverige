@@ -135,9 +135,12 @@ class CoopAPIClient:
         # Track original total from API before any local filtering
         original_total = result.get("results", {}).get("count", 0)
 
-        # Post-process for must_not (NOT), should (OR), min_rating,
+        # Post-process for must (AND), must_not (NOT), should (OR), min_rating,
         # max_time_minutes (not supported by API)
         local_filters_applied = []
+        if must:
+            local_filters_applied.append("must")
+            result = self._apply_must_filter(result, must)
         if must_not:
             local_filters_applied.append("must_not")
             result = self._apply_must_not_filter(result, must_not)
@@ -209,6 +212,40 @@ class CoopAPIClient:
                     exclude = True
                     break
             if not exclude:
+                filtered_items.append(item)
+
+        results["items"] = filtered_items
+        results["returned"] = len(filtered_items)
+        data["results"] = results
+        return data
+
+    def _apply_must_filter(
+        self,
+        data: dict[str, Any],
+        must: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        """Apply must (AND) filtering locally — all conditions must match.
+
+        Coop API's filters array already applies AND semantics, but this local
+        pass guarantees correct behavior for complex filter structures where
+        conditions may span multiple attribute values.
+        """
+        results = data.get("results") or {}
+        items = results.get("items") or []
+        filtered_items = []
+
+        for item in items:
+            include = True
+            for condition in must:
+                attr = condition.get("attributeName")
+                values = condition.get("values", [])
+                item_values = item.get(attr, [])
+                if isinstance(item_values, str):
+                    item_values = [item_values]
+                if not any(v in item_values for v in values):
+                    include = False
+                    break
+            if include:
                 filtered_items.append(item)
 
         results["items"] = filtered_items
