@@ -29,6 +29,9 @@ interface SearchParams {
   special_diet?: string[];
   limit?: number;
   sort_by?: string;
+  must?: string;
+  should?: string;
+  must_not?: string;
 }
 
 interface Recipe {
@@ -152,11 +155,11 @@ export function SearchResultsWidget({ initialArgs, initialResult }: SearchResult
   );
 
   const handleClearFilters = useCallback(() => {
-    const query = searchParams.query;
-    setSearchParams({ query });
-    setPendingSearch({ query });
-    performSearch({ query });
-  }, [searchParams.query, performSearch]);
+    const newParams = { query: '', must: undefined, should: undefined, must_not: undefined };
+    setSearchParams(newParams);
+    setPendingSearch(newParams);
+    performSearch(newParams);
+  }, [performSearch]);
 
   const hasActiveFilters = Object.entries(searchParams).some(
     ([key, value]) => key !== 'query' && value !== undefined && value !== '' && value !== null
@@ -245,9 +248,9 @@ export function SearchResultsWidget({ initialArgs, initialResult }: SearchResult
                       <Select
                         value={searchParams.category ?? ''}
                         onChange={(value) => handleParamChange('category', value || undefined)}
-                        placeholder="Alla kategorier"
+                        placeholder="Alla"
                         options={[
-                          { value: '', label: 'Alla kategorier' },
+                          { value: '', label: 'Alla' },
                           ...categories.map((cat) => ({ value: cat, label: cat })),
                         ]}
                       />
@@ -255,27 +258,30 @@ export function SearchResultsWidget({ initialArgs, initialResult }: SearchResult
 
                     <Flex className="flex-1" style={{ minWidth: '200px' }} gap="2">
                       <Text size="sm" weight="medium" color="secondary" className="self-center w-24">
-                        Måltid
+                        Måltidstyp
                       </Text>
                       <Select
                         value={searchParams.meal_type ?? ''}
                         onChange={(value) => handleParamChange('meal_type', value || undefined)}
-                        placeholder="Alla måltider"
+                        placeholder="Alla"
                         options={[
-                          { value: '', label: 'Alla måltider' },
+                          { value: '', label: 'Alla' },
                           { value: 'Middag', label: 'Middag' },
                           { value: 'Frukost', label: 'Frukost' },
                           { value: 'Brunch', label: 'Brunch' },
                           { value: 'Lunch', label: 'Lunch' },
                           { value: 'Efterrätt', label: 'Efterrätt' },
                           { value: 'Mellanmål', label: 'Mellanmål' },
+                          { value: 'Fika', label: 'Fika' },
+                          { value: 'Förrätt', label: 'Förrätt' },
+                          { value: 'Huvudrätt', label: 'Huvudrätt' },
                         ]}
                       />
                     </Flex>
 
                     <Flex className="flex-1" style={{ minWidth: '200px' }} gap="2">
                       <Text size="sm" weight="medium" color="secondary" className="self-center w-24">
-                        Svårighet
+                        Svårighetsgrad
                       </Text>
                       <Select
                         value={searchParams.difficulty ?? ''}
@@ -284,7 +290,6 @@ export function SearchResultsWidget({ initialArgs, initialResult }: SearchResult
                         options={[
                           { value: '', label: 'Alla' },
                           { value: 'Enkel', label: 'Enkel' },
-                          { value: 'Snabb', label: 'Snabb' },
                           { value: 'Medel', label: 'Medel' },
                           { value: 'Avancerad', label: 'Avancerad' },
                         ]}
@@ -326,11 +331,71 @@ export function SearchResultsWidget({ initialArgs, initialResult }: SearchResult
 
                     <Flex className="flex-1" style={{ minWidth: '200px' }} gap="2">
                       <Text size="sm" weight="medium" color="secondary" className="self-center w-24">
-                        Resultat
+                        Kostpreferens
+                      </Text>
+                      <Select
+                        value={searchParams.special_diet?.[0] ?? ''}
+                        onChange={(value) => handleParamChange('special_diet', value ? [value] : undefined)}
+                        placeholder="Alla"
+                        options={[
+                          { value: '', label: 'Alla' },
+                          { value: 'Vegetariskt', label: 'Vegetariskt' },
+                          { value: 'Veganskt', label: 'Veganskt' },
+                          { value: 'Glutenfritt', label: 'Glutenfritt' },
+                          { value: 'Laktosfritt', label: 'Laktosfritt' },
+                          { value: 'Nötfritt', label: 'Nötfritt' },
+                          { value: 'Lågfodmap', label: 'Lågfodmap' },
+                          { value: 'Keto', label: 'Keto' },
+                        ]}
+                      />
+                    </Flex>
+
+                    <Flex className="flex-1" style={{ minWidth: '200px' }} gap="2">
+                      <Text size="sm" weight="medium" color="secondary" className="self-center w-24">
+                        Must (ALLA)
+                      </Text>
+                      <Input
+                        type="text"
+                        placeholder='t.ex. categories: "Middag"'
+                        value={searchParams.must ?? ''}
+                        onChange={(e) => handleParamChange('must', e.target.value || undefined)}
+                        size="sm"
+                      />
+                    </Flex>
+
+                    <Flex className="flex-1" style={{ minWidth: '200px' }} gap="2">
+                      <Text size="sm" weight="medium" color="secondary" className="self-center w-24">
+                        Should (MINST EN)
+                      </Text>
+                      <Input
+                        type="text"
+                        placeholder='t.ex. ingredients: "lax"'
+                        value={searchParams.should ?? ''}
+                        onChange={(e) => handleParamChange('should', e.target.value || undefined)}
+                        size="sm"
+                      />
+                    </Flex>
+
+                    <Flex className="flex-1" style={{ minWidth: '200px' }} gap="2">
+                      <Text size="sm" weight="medium" color="secondary" className="self-center w-24">
+                        MustNot (INGEN)
+                      </Text>
+                      <Input
+                        type="text"
+                        placeholder='t.ex. categories: "Nötter"'
+                        value={searchParams.must_not ?? ''}
+                        onChange={(e) => handleParamChange('must_not', e.target.value || undefined)}
+                        size="sm"
+                      />
+                    </Flex>
+
+                    <Flex className="flex-1" style={{ minWidth: '200px' }} gap="2">
+                      <Text size="sm" weight="medium" color="secondary" className="self-center w-24">
+                        Max resultat
                       </Text>
                       <Select
                         value={searchParams.limit !== undefined ? String(searchParams.limit) : ''}
-                        onChange={(value) => handleParamChange('limit', value || undefined)}
+                        onChange={(value) => handleParamChange('limit', value ? parseInt(value) : undefined)}
                         placeholder="10"
                         options={[
                           { value: '', label: '10' },
@@ -357,7 +422,7 @@ export function SearchResultsWidget({ initialArgs, initialResult }: SearchResult
         <div className="mb-4">
           <Flex align="center" justify="space-between" wrap="wrap" gap="2">
             <Text weight="medium" size="lg">
-              {total > 0 ? `Visar {recipes.length} av {total} recept` : 'Inga recept hittades'}
+              {total > 0 ? `Visar ${recipes.length} av ${total} recept` : 'Inga recept hittades'}
             </Text>
             {pendingSearch && pendingSearch.query && (
               <Button variant="ghost" size="sm" color="secondary" onClick={() => performSearch(pendingSearch)}>

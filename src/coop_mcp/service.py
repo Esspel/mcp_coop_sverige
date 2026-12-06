@@ -29,6 +29,32 @@ def get_client() -> CoopAPIClient:
     return _client
 
 
+def _parse_json_filters(maybe_json: str | list[dict[str, Any]] | None, field_name: str) -> list[dict[str, Any]] | None:
+    """Parse JSON string from UI text inputs into Python dicts.
+
+    The UI sends Must/Should/MustNot as JSON strings from text inputs.
+    This handles both already-parsed dicts (from MCP tool) and raw strings (from UI).
+    """
+    if maybe_json is None or maybe_json == '':
+        return None
+    # If it's already a list, return as-is (called from MCP tool)
+    if isinstance(maybe_json, list):
+        return maybe_json
+    # Try to parse as JSON
+    import json
+    try:
+        parsed = json.loads(maybe_json)
+        if isinstance(parsed, list):
+            return parsed
+        # If it's a dict wrapped in a list
+        if isinstance(parsed, dict):
+            return [parsed]
+        return None
+    except (json.JSONDecodeError, ValueError):
+        # If parsing fails, return None (client will use empty filters)
+        return None
+
+
 def search_recipes(
     query: str | None = None,
     ingredients: list[str] | None = None,
@@ -40,6 +66,9 @@ def search_recipes(
     special_diet: list[str] | None = None,
     limit: int | None = None,
     sort_by: str | None = None,
+    must: str | None = None,
+    should: str | None = None,
+    must_not: str | None = None,
 ) -> dict[str, Any]:
     """Search recipes and return a bounded, structured result.
 
@@ -54,6 +83,9 @@ def search_recipes(
     - special_diet: Special diets (e.g., "Vegetariskt", "Veganskt", "Glutenfritt")
     - limit: Maximum results to return (1-50, default 10)
     - sort_by: Sort order (not supported by API, noted in metadata)
+    - must: JSON string of ALL conditions must be satisfied (AND).
+    - should: JSON string of AT LEAST ONE condition must be satisfied (OR).
+    - must_not: JSON string of NO condition must be satisfied (NOT).
     """
     from .config import MAX_LIMIT, MIN_LIMIT
 
@@ -68,6 +100,11 @@ def search_recipes(
     else:
         limit = 10  # Default
 
+    # Parse JSON filter strings from UI text inputs
+    must_parsed = _parse_json_filters(must, 'must')
+    should_parsed = _parse_json_filters(should, 'should')
+    must_not_parsed = _parse_json_filters(must_not, 'must_not')
+
     client = get_client()
     data = client.search(
         query=query,
@@ -80,6 +117,9 @@ def search_recipes(
         special_diet=special_diet,
         limit=limit,
         sort_by=sort_by,
+        must=must_parsed,
+        should=should_parsed,
+        must_not=must_not_parsed,
     )
     results = data.get("results") or {}
     items = results.get("items") or []

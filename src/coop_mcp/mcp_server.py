@@ -103,7 +103,7 @@ except Exception as e:
 @mcp.tool(
     name="search_recipes",
     description=(
-        "Search Coop recipes by query, ingredients, and/or category. "
+        "Search Coop recipes by query, ingredients, and/or category with advanced Must/Should/MustNot filter logic. "
         "Returns structured search results with recipe IDs, names, descriptions, "
         "images, ratings, cooking times, servings, and URLs. "
         "Also displays an interactive search results UI in MCP Apps-compatible hosts."
@@ -120,6 +120,9 @@ async def search_recipes(
     special_diet: list[str] | None = None,
     limit: int = 10,
     sort_by: str | None = None,
+    must: str | None = None,
+    should: str | None = None,
+    must_not: str | None = None,
 ) -> dict[str, Any]:
     """Search Coop recipes by query, ingredients, and/or category."""
     # Validate limit
@@ -138,6 +141,9 @@ async def search_recipes(
             special_diet=special_diet,
             limit=limit,
             sort_by=sort_by,
+            must=must,
+            should=should,
+            must_not=must_not,
         )
     except CoopAPIError as e:
         logger.error("Coop API error in search_recipes: %s", e)
