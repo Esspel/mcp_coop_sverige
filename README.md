@@ -1,4 +1,4 @@
-# Coop Recept MCP Server
+# Coop Sverige MCP Server
 
 A Model Context Protocol (MCP) server that provides tools for searching,
 fetching, scaling, and comparing Coop Sverige recipes.
@@ -26,40 +26,18 @@ This server wraps the Coop API and exposes six MCP tools:
 - **Comprehensive Search**: All Coop API filters supported with clear distinction between API-applied and locally-applied filters.
 - **Consistent Error Handling**: All tools validate inputs before API calls and return structured error responses without exposing tracebacks.
 
-## Setup
-
-1. **Get a Coop API subscription key** from the [Coop Developer Portal](https://developer.coop.se).
-
-2. **Set the environment variable**:
-
-   ```bash
-   export COOP_SUBSCRIPTION_KEY="your-key-here"
-   ```
-
-   Or, create a `.env` file:
-
-   ```
-   COOP_SUBSCRIPTION_KEY=your-key-here
-   ```
-
-3. **Install dependencies**:
-
-   ```bash
-   pip install -e .
-   ```
-
 ## Running the Server
 
-### Direct execution
+### Docker
+
+Clone the git repo
 
 ```bash
-python -m coop_mcp.main
+docker compose build
 ```
 
-### With uvicorn
-
 ```bash
-uvicorn coop_mcp.main:app --host 0.0.0.0 --port 8000
+docker compose up -d
 ```
 
 ### Configuration
@@ -71,7 +49,6 @@ Environment variables:
 | `COOP_SUBSCRIPTION_KEY` | (required) | Coop API subscription key |
 | `MCP_API_KEY` | - | Optional API key for MCP endpoint authentication |
 | `MCP_HOST` | `0.0.0.0` | Host to bind to |
-| `MCP_PORT` | `8000` | Port to listen on |
 | `MCP_API_PATH` | `/mcp` | Path to the MCP HTTP endpoint |
 
 ## MCP Client Usage
@@ -82,7 +59,7 @@ The server exposes a Streamable HTTP MCP endpoint at `/mcp`:
 
 ```bash
 # Example using claude
-claude config set coop http://localhost:8000/mcp
+claude config set coop http://localhost:8001/mcp
 ```
 
 ### Tool Arguments
@@ -192,13 +169,6 @@ Returns comparison of multiple recipes.
 
 4. **Compare Recipes**: Fetches multiple recipes and extracts comparable fields.
 
-## Development
-
-### Running Tests
-
-```bash
-pytest tests/
-```
 
 ### Project Structure
 
@@ -214,13 +184,3 @@ src/coop_mcp/
 ├── security.py         # URL allowlist and API-key middleware
 └── service.py          # Business logic layer
 ```
-
-## Security
-
-- **URL Allowlist**: Only `coop.se` and `coopen.se` domains are allowed for recipe pages.
-- **DNS Rebinding Protection**: Disabled for LAN access (Docker port mapping).
-- **Optional API Key**: Middleware can require an `MCP-API-Key` header.
-
-## License
-
-MIT License
