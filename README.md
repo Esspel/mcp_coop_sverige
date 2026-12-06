@@ -64,6 +64,3 @@ Server runs on `0.0.0.0:8000` with MCP endpoint at `/mcp`.
 - **should**: OR — at least one must match (excludes none-matching)
 - **must_not**: NOT — exclude matches
 
-## License
-
-MIT License.
