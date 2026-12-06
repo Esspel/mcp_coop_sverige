@@ -61,7 +61,11 @@ def test_apply_must_filter_all_conditions_must_match():
 
 
 def test_apply_should_filter_ranks_by_match_count():
-    """Should filter ranks items by how many conditions they match (contextual relevance)."""
+    """Should filter ranks items by how many conditions they match (contextual relevance).
+
+    Should uses OR semantics: at least one Should condition must match.
+    Items matching none are excluded from results.
+    """
     client = make_client()
     data = {
         "results": {
@@ -83,12 +87,140 @@ def test_apply_should_filter_ranks_by_match_count():
     )
     items = result["results"]["items"]
     # Recipe 1 matches both (score 2), Recipe 2 matches Middag (score 1),
-    # Recipe 3 matches Vegetariskt (score 1), Recipe 4 matches none (score 0)
-    # Order: 1 first (highest score), then 2 and 3, then 4 last
-    assert len(items) == 4
+    # Recipe 3 matches Vegetariskt (score 1), Recipe 4 matches none (score 0) - EXCLUDED
+    # Order: 1 first (highest score), then 2 and 3
+    assert len(items) == 3  # Item 4 excluded
     assert items[0]["id"] == 1  # matches both should conditions
-    assert items[-1]["id"] == 4  # matches none
+    assert {item["id"] for item in items} == {1, 2, 3}
 
+
+def test_apply_should_filter_keeps_all_items():
+    """Should filter should exclude items matching none of the should conditions."""
+    client = make_client()
+    data = {
+        "results": {
+            "count": 3,
+            "items": [
+                {"id": 1, "categories": ["Middag"]},
+                {"id": 2, "categories": ["Frukost"]},
+                {"id": 3, "categories": ["Efterrätt"]},
+            ],
+        }
+    }
+    result = client._apply_should_filter(
+        data,
+        [{"attributeName": "categories", "values": ["Nötter"]}],
+    )
+    items = result["results"]["items"]
+    assert len(items) == 0  # All items excluded - none match "Nötter"
+
+
+def test_apply_ingredients_filter_or_semantics():
+    """Ingredients filter uses OR semantics: at least one ingredient must match."""
+    client = make_client()
+    data = {
+        "results": {
+            "count": 4,
+            "items": [
+                {"id": 1, "ingredients": ["kyckling", "bacon"]},
+                {"id": 2, "ingredients": ["kyckling"]},
+                {"id": 3, "ingredients": ["bacon"]},
+                {"id": 4, "ingredients": ["tofu"]},
+            ],
+        }
+    }
+    result = client._apply_ingredients_filter(data, ["kyckling", "bacon"])
+    items = result["results"]["items"]
+    # Items 1, 2, 3 match at least one ingredient; item 4 matches none
+    assert len(items) == 3
+    assert {item["id"] for item in items} == {1, 2, 3}
+
+
+def test_apply_ingredients_filter_case_insensitive():
+    """Ingredients filter is case insensitive."""
+    client = make_client()
+    data = {
+        "results": {
+            "count": 2,
+            "items": [
+                {"id": 1, "ingredients": ["Kyckling", "Bacon"]},
+                {"id": 2, "ingredients": ["TOFU"]},
+            ],
+        }
+    }
+    result = client._apply_ingredients_filter(data, ["kyckling", "bacon"])
+    items = result["results"]["items"]
+    assert len(items) == 1
+    assert items[0]["id"] == 1
+
+
+def test_category_meal_type_combined_or_semantics():
+    """Category and meal_type both use 'categories' attribute; should be combined with OR."""
+    client = make_client()
+    data = {
+        "results": {
+            "count": 4,
+            "items": [
+                {"id": 1, "categories": ["Middag", "Kyckling"]},
+                {"id": 2, "categories": ["Middag"]},
+                {"id": 3, "categories": ["Frukost", "Kyckling"]},
+                {"id": 4, "categories": ["Frukost"]},
+            ],
+        }
+    }
+    # Simulate the grouped filter: both "Middag" and "Kyckling" under "categories"
+    # Using must filter since API applies AND between different filter objects
+    # but we want OR within the same attribute
+    result = client._apply_must_filter(
+        data,
+        [{"attributeName": "categories", "values": ["Middag", "Kyckling"]}],
+    )
+    items = result["results"]["items"]
+    # All items that have either "Middag" or "Kyckling" should match
+    # Item 1: has both -> match
+    # Item 2: has Middag -> match
+    # Item 3: has Kyckling -> match
+    # Item 4: has neither -> excluded
+    assert len(items) == 3
+    assert {item["id"] for item in items} == {1, 2, 3}
+
+
+def test_regression_chicken_bacon_middag():
+    """Regression test for chicken + bacon + Middag returning irrelevant results like Saffransmums.
+
+    Before fix: search with ingredients=["kyckling", "bacon"] and category="Middag"
+    would return recipes like Saffransmums because API's AND between category and ingredients
+    combined with OR within ingredients gave wrong results.
+    After fix: ingredients filter is applied locally with OR, category is applied via API
+    with correct grouping.
+    """
+    client = make_client()
+    data = {
+        "results": {
+            "count": 5,
+            "items": [
+                {"id": 1, "name": "Kyckling med bacon", "categories": ["Middag"], "ingredients": ["kyckling", "bacon"]},
+                {"id": 2, "name": "Kycklinggryta", "categories": ["Middag"], "ingredients": ["kyckling", "morötter"]},
+                {"id": 3, "name": "Baconpasta", "categories": ["Middag"], "ingredients": ["bacon", "pasta"]},
+                {"id": 4, "name": "Saffransmums", "categories": ["Fika"], "ingredients": ["saffran", "smör"]},
+                {"id": 5, "name": "Tofu wok", "categories": ["Middag"], "ingredients": ["tofu", "broccoli"]},
+            ],
+        }
+    }
+    # Apply category filter via API simulation (Middag)
+    result = client._apply_must_filter(
+        data,
+        [{"attributeName": "categories", "values": ["Middag"]}],
+    )
+    # Then apply ingredients filter locally with OR (kyckling OR bacon)
+    result = client._apply_ingredients_filter(result, ["kyckling", "bacon"])
+    items = result["results"]["items"]
+    # Should get items 1, 2, 3 (Middag + at least one of kyckling/bacon)
+    # Item 4 (Saffransmums) excluded: not Middag
+    # Item 5 excluded: Middag but no kyckling or bacon
+    assert len(items) == 3
+    assert {item["id"] for item in items} == {1, 2, 3}
+    assert not any(item["name"] == "Saffransmums" for item in items)
 
 def test_apply_must_not_filter_no_condition_matches():
     client = make_client()
@@ -153,7 +285,11 @@ def test_apply_must_filter_empty_values_matches_nothing():
 
 
 def test_apply_should_filter_ranks_by_match_count():
-    """Should filter ranks items by how many conditions they match (contextual relevance)."""
+    """Should filter ranks items by how many conditions they match (contextual relevance).
+
+    Should uses OR semantics: at least one Should condition must match.
+    Items matching none are excluded from results.
+    """
     client = make_client()
     data = {
         "results": {
@@ -175,15 +311,15 @@ def test_apply_should_filter_ranks_by_match_count():
     )
     items = result["results"]["items"]
     # Recipe 1 matches both (score 2), Recipe 2 matches Middag (score 1),
-    # Recipe 3 matches Vegetariskt (score 1), Recipe 4 matches none (score 0)
-    # Order: 1 first (highest score), then 2 and 3, then 4 last
-    assert len(items) == 4
+    # Recipe 3 matches Vegetariskt (score 1), Recipe 4 matches none (score 0) - EXCLUDED
+    # Order: 1 first (highest score), then 2 and 3
+    assert len(items) == 3  # Item 4 excluded
     assert items[0]["id"] == 1  # matches both should conditions
-    assert items[-1]["id"] == 4  # matches none
+    assert {item["id"] for item in items} == {1, 2, 3}
 
 
 def test_apply_should_filter_keeps_all_items():
-    """Should filter does not filter out items — all items remain, just reordered."""
+    """Should filter should exclude items matching none of the should conditions."""
     client = make_client()
     data = {
         "results": {
@@ -200,4 +336,113 @@ def test_apply_should_filter_keeps_all_items():
         [{"attributeName": "categories", "values": ["Nötter"]}],
     )
     items = result["results"]["items"]
-    assert len(items) == 3  # all items retained, just reordered (all score 0)
+    assert len(items) == 0  # All items excluded - none match "Nötter"
+
+
+def test_apply_ingredients_filter_or_semantics():
+    """Ingredients filter uses OR semantics: at least one ingredient must match."""
+    client = make_client()
+    data = {
+        "results": {
+            "count": 4,
+            "items": [
+                {"id": 1, "ingredients": ["kyckling", "bacon"]},
+                {"id": 2, "ingredients": ["kyckling"]},
+                {"id": 3, "ingredients": ["bacon"]},
+                {"id": 4, "ingredients": ["tofu"]},
+            ],
+        }
+    }
+    result = client._apply_ingredients_filter(data, ["kyckling", "bacon"])
+    items = result["results"]["items"]
+    # Items 1, 2, 3 match at least one ingredient; item 4 matches none
+    assert len(items) == 3
+    assert {item["id"] for item in items} == {1, 2, 3}
+
+
+def test_apply_ingredients_filter_case_insensitive():
+    """Ingredients filter is case insensitive."""
+    client = make_client()
+    data = {
+        "results": {
+            "count": 2,
+            "items": [
+                {"id": 1, "ingredients": ["Kyckling", "Bacon"]},
+                {"id": 2, "ingredients": ["TOFU"]},
+            ],
+        }
+    }
+    result = client._apply_ingredients_filter(data, ["kyckling", "bacon"])
+    items = result["results"]["items"]
+    assert len(items) == 1
+    assert items[0]["id"] == 1
+
+
+def test_category_meal_type_combined_or_semantics():
+    """Category and meal_type both use 'categories' attribute; should be combined with OR."""
+    client = make_client()
+    data = {
+        "results": {
+            "count": 4,
+            "items": [
+                {"id": 1, "categories": ["Middag", "Kyckling"]},
+                {"id": 2, "categories": ["Middag"]},
+                {"id": 3, "categories": ["Frukost", "Kyckling"]},
+                {"id": 4, "categories": ["Frukost"]},
+            ],
+        }
+    }
+    # Simulate the grouped filter: both "Middag" and "Kyckling" under "categories"
+    # Using must filter since API applies AND between different filter objects
+    # but we want OR within the same attribute
+    result = client._apply_must_filter(
+        data,
+        [{"attributeName": "categories", "values": ["Middag", "Kyckling"]}],
+    )
+    items = result["results"]["items"]
+    # All items that have either "Middag" or "Kyckling" should match
+    # Item 1: has both -> match
+    # Item 2: has Middag -> match
+    # Item 3: has Kyckling -> match
+    # Item 4: has neither -> excluded
+    assert len(items) == 3
+    assert {item["id"] for item in items} == {1, 2, 3}
+
+
+def test_regression_chicken_bacon_middag():
+    """Regression test for chicken + bacon + Middag returning irrelevant results like Saffransmums.
+
+    Before fix: search with ingredients=["kyckling", "bacon"] and category="Middag"
+    would return recipes like Saffransmums because API's AND between category and ingredients
+    combined with OR within ingredients gave wrong results.
+    After fix: ingredients filter is applied locally with OR, category is applied via API
+    with correct grouping.
+    """
+    client = make_client()
+    data = {
+        "results": {
+            "count": 5,
+            "items": [
+                {"id": 1, "name": "Kyckling med bacon", "categories": ["Middag"], "ingredients": ["kyckling", "bacon"]},
+                {"id": 2, "name": "Kycklinggryta", "categories": ["Middag"], "ingredients": ["kyckling", "morötter"]},
+                {"id": 3, "name": "Baconpasta", "categories": ["Middag"], "ingredients": ["bacon", "pasta"]},
+                {"id": 4, "name": "Saffransmums", "categories": ["Fika"], "ingredients": ["saffran", "smör"]},
+                {"id": 5, "name": "Tofu wok", "categories": ["Middag"], "ingredients": ["tofu", "broccoli"]},
+            ],
+        }
+    }
+    # Apply category filter via API simulation (Middag)
+    result = client._apply_must_filter(
+        data,
+        [{"attributeName": "categories", "values": ["Middag"]}],
+    )
+    # Then apply ingredients filter locally with OR (kyckling OR bacon)
+    result = client._apply_ingredients_filter(result, ["kyckling", "bacon"])
+    items = result["results"]["items"]
+    # Should get items 1, 2, 3 (Middag + at least one of kyckling/bacon)
+    # Item 4 (Saffransmums) excluded: not Middag
+    # Item 5 excluded: Middag but no kyckling or bacon
+    assert len(items) == 3
+    assert {item["id"] for item in items} == {1, 2, 3}
+    assert not any(item["name"] == "Saffransmums" for item in items)
+

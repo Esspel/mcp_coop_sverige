@@ -29,7 +29,10 @@ def get_client() -> CoopAPIClient:
     return _client
 
 
-def _parse_json_filters(maybe_json: str | list[dict[str, Any]] | None, field_name: str) -> list[dict[str, Any]] | None:
+def _parse_json_filters(
+    maybe_json: str | list[dict[str, Any]] | None,
+    field_name: str,
+) -> list[dict[str, Any]] | None:
     """Parse JSON string from UI text inputs into Python dicts.
 
     The UI sends Must/Should/MustNot as JSON strings from text inputs.

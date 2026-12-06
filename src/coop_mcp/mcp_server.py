@@ -103,7 +103,8 @@ except Exception as e:
 @mcp.tool(
     name="search_recipes",
     description=(
-        "Search Coop recipes by query, ingredients, and/or category with advanced Must/Should/MustNot filter logic. "
+        "Search Coop recipes by query, ingredients, and/or category "
+        "with advanced Must/Should/MustNot filter logic. "
         "Returns structured search results with recipe IDs, names, descriptions, "
         "images, ratings, cooking times, servings, and URLs. "
         "Also displays an interactive search results UI in MCP Apps-compatible hosts."

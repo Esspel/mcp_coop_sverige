@@ -418,6 +418,13 @@ export function SearchResultsWidget({ initialArgs, initialResult }: SearchResult
                       />
                     </Flex>
 
+                    {/* Filter semantics info */}
+                    <Flex className="flex-1" style={{ minWidth: '300px' }} gap="2">
+                      <Text size="xs" color="secondary" className="self-center">
+                        Semantik: Must=AND (alla måste matcha), Should=OR (minst en), MustNot=EXKLUDERA, Ingredienser=OR (minst en), Kategori/Måltid/Svårighet/Specialkost=OR inom samma attribut
+                      </Text>
+                    </Flex>
+
                     <Flex className="flex-1" style={{ minWidth: '200px' }} gap="2">
                       <Text size="sm" weight="medium" color="secondary" className="self-center w-24">
                         Max resultat

@@ -98,29 +98,43 @@ class CoopAPIClient:
                 query[:MAX_QUERY_LENGTH] if len(query) > MAX_QUERY_LENGTH else query
             )
 
-        # Build filters list - Coop API uses a single filters array with AND semantics
-        filters = []
+        # Build filters list - Coop API uses a single filters array with AND semantics.
+        # For filters using the same attributeName (e.g., "categories"), we combine
+        # values with OR semantics. Different attributes are combined with AND.
+        filters_by_attr: dict[str, list[str]] = {}
 
-        # Category filter (must match)
+        def add_filter(attr: str, value: str) -> None:
+            if attr not in filters_by_attr:
+                filters_by_attr[attr] = []
+            if value not in filters_by_attr[attr]:
+                filters_by_attr[attr].append(value)
+
+        # Category filter
         if category:
-            filters.append({"attributeName": "categories", "values": [category]})
+            add_filter("categories", category)
 
         # Meal type filter
         if meal_type:
-            filters.append({"attributeName": "categories", "values": [meal_type]})
+            add_filter("categories", meal_type)
 
         # Difficulty filter
         if difficulty:
-            filters.append({"attributeName": "categories", "values": [difficulty]})
+            add_filter("categories", difficulty)
 
         # Special diet filters
         if special_diet:
             for diet in special_diet:
-                filters.append({"attributeName": "categories", "values": [diet]})
+                add_filter("categories", diet)
 
-        # Ingredient filter (should match - we'll apply locally for OR semantics)
-        if ingredients:
-            filters.append({"attributeName": "ingredients", "values": list(ingredients)})
+        # Convert grouped filters to API format
+        filters = [
+            {"attributeName": attr, "values": values}
+            for attr, values in filters_by_attr.items()
+        ]
+
+        # Ingredient filter: we apply locally with OR semantics (recipe must contain
+        # at least one of the requested ingredients). Don't send to API to avoid
+        # conflicting filter semantics.
 
         # Apply advanced filter model - must (AND)
         if must:
@@ -147,6 +161,10 @@ class CoopAPIClient:
         if should:
             local_filters_applied.append("should")
             result = self._apply_should_filter(result, should)
+        # Apply ingredients filter locally with OR semantics
+        if ingredients:
+            local_filters_applied.append("ingredients")
+            result = self._apply_ingredients_filter(result, ingredients)
         if min_rating is not None or max_time_minutes is not None:
             local_filters_applied.append("rating_time")
             result = self._post_filter_results(result, min_rating, max_time_minutes)
@@ -260,9 +278,9 @@ class CoopAPIClient:
     ) -> dict[str, Any]:
         """Apply should (OR) filtering with relevance ranking.
 
-        Instead of just filtering (OR), we rank items by how many should
-        conditions they match. Items matching more conditions rank higher.
-        Items matching none still appear but at the end.
+        Should uses OR semantics: at least one Should condition must match
+        when Should conditions are specified. Items matching none are excluded.
+        Items matching more conditions rank higher.
         """
         results = data.get("results") or {}
         items = results.get("items") or []
@@ -282,12 +300,14 @@ class CoopAPIClient:
                     item_values = [item_values]
                 if any(v in item_values for v in values):
                     score += 1
-            scored_items.append((score, item))
+            # Only keep items that match at least one should condition
+            if score > 0:
+                scored_items.append((score, item))
 
         # Sort by relevance score descending (highest match count first)
         scored_items.sort(key=lambda x: x[0], reverse=True)
 
-        # Extract sorted items, keeping all (not filtering out)
+        # Extract sorted items
         sorted_items = [item for score, item in scored_items]
 
         results["items"] = sorted_items
@@ -295,11 +315,37 @@ class CoopAPIClient:
         data["results"] = results
         return data
 
+    def _apply_ingredients_filter(
+        self,
+        data: dict[str, Any],
+        ingredients: list[str],
+    ) -> dict[str, Any]:
+        """Apply ingredients filter with OR semantics.
+
+        Recipe must contain at least one of the requested ingredients.
+        """
+        results = data.get("results") or {}
+        items = results.get("items") or []
+        filtered_items = []
+
+        for item in items:
+            item_ingredients = item.get("ingredients") or []
+            if isinstance(item_ingredients, str):
+                item_ingredients = [item_ingredients]
+            # Check if at least one requested ingredient is in the recipe
+            if any(ing.lower() in [i.lower() for i in item_ingredients] for ing in ingredients):
+                filtered_items.append(item)
+
+        results["items"] = filtered_items
+        results["returned"] = len(filtered_items)
+        data["results"] = results
+        return data
+
     def _post_filter_results(
         self,
         data: dict[str, Any],
-        min_rating: float | None,
-        max_time_minutes: int | None,
+        min_rating: float | None = None,
+        max_time_minutes: int | None = None,
     ) -> dict[str, Any]:
         """Post-filter results for criteria not supported by the API."""
         results = data.get("results") or {}

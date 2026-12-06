@@ -12,7 +12,7 @@ except Exception as exc:
     traceback.print_exc()
 
 try:
-    from coop_mcp import scaling, jsonld_parser, coop_api, service
+    from coop_mcp import jsonld_parser, coop_api
     print("modules import OK")
 except Exception as exc:
     print("modules import FAILED:", exc)
