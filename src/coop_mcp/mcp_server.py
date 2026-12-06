@@ -8,8 +8,8 @@ from pathlib import Path
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse, HTMLResponse, FileResponse
-from mcp.server.mcpserver import MCPServer
-from mcp.server.apps import Apps
+from fastmcp import FastMCP
+from fastmcp.apps import FastMCPApp
 
 from . import service
 from .coop_api import CoopAPIError
@@ -23,14 +23,15 @@ RECIPE_COMPARISON_URI = "ui://coop/compare"
 
 logger = logging.getLogger("coop_mcp")
 
+
 # Path to the built UI dist directory
 _UI_DIST_DIR = Path(__file__).parent / "ui" / "dist"
 
-# Create MCP Apps extension
-apps = Apps()
+# Create FastMCP App for MCP Apps UI integration
+app = FastMCPApp("Coop Recept")
 
 
-def create_server() -> MCPServer:
+def create_server() -> FastMCP:
     """Factory function to create a fresh MCP server instance.
 
     This is useful for testing, to avoid shared state between tests.
@@ -38,8 +39,8 @@ def create_server() -> MCPServer:
     return mcp
 
 
-# Create MCP server instance with Apps extension EARLY so @mcp.tool works
-mcp = MCPServer(
+# Create FastMCP server instance with FastMCPApp provider
+mcp = FastMCP(
     name="Coop Recept",
     instructions=(
         "Coop Sverige recipe tools. "
@@ -48,11 +49,13 @@ mcp = MCPServer(
         "All tools return structured data and also provide interactive UIs "
         "when used with an MCP Apps-compatible host."
     ),
-    extensions=[apps],
 )
 
+# Add the FastMCPApp provider to the server
+mcp.add_provider(app)
 
-# Register HTML resources with the Apps extension
+
+# Register HTML resources with the FastMCPApp provider
 def _register_ui_resources() -> None:
     """Register the built HTML file as MCP Apps resource."""
     # The single-file build produces index.html with inlined JS and CSS
@@ -60,9 +63,25 @@ def _register_ui_resources() -> None:
     if widget_path.exists():
         with open(widget_path, "r", encoding="utf-8") as f:
             html_content = f.read()
-        apps.add_html_resource(SEARCH_RESULTS_URI, html_content)
-        apps.add_html_resource(RECIPE_DETAIL_URI, html_content)
-        apps.add_html_resource(RECIPE_COMPARISON_URI, html_content)
+        # Use server's add_resource with ui:// URIs and correct MIME type
+        mcp.add_resource(
+            uri=SEARCH_RESULTS_URI,
+            name="Coop Search Results",
+            description="Interactive search results UI for Coop recipes",
+            mime_type=RESOURCE_MIME_TYPE,
+        )(lambda: html_content)
+        mcp.add_resource(
+            uri=RECIPE_DETAIL_URI,
+            name="Coop Recipe Detail",
+            description="Interactive recipe detail UI for Coop recipes",
+            mime_type=RESOURCE_MIME_TYPE,
+        )(lambda: html_content)
+        mcp.add_resource(
+            uri=RECIPE_COMPARISON_URI,
+            name="Coop Recipe Comparison",
+            description="Interactive recipe comparison UI for Coop recipes",
+            mime_type=RESOURCE_MIME_TYPE,
+        )(lambda: html_content)
         logger.info("Registered MCP Apps UI resources from %s", widget_path)
     else:
         logger.warning("Widget HTML not found at %s. Run 'npm run build' in src/coop_mcp/ui", widget_path)
@@ -75,10 +94,9 @@ except Exception as e:
     logger.warning("Could not register UI resources at import: %s", e)
 
 
-# NOW define tools using @apps.tool() - resources must already be registered!
+# NOW define tools using @mcp.tool() - resources must already be registered!
 # Tool: Search Recipes
-@apps.tool(
-    resource_uri=SEARCH_RESULTS_URI,
+@mcp.tool(
     name="search_recipes",
     description=(
         "Search Coop recipes by query, ingredients, and/or category. "
@@ -86,57 +104,6 @@ except Exception as e:
         "images, ratings, cooking times, servings, and URLs. "
         "Also displays an interactive search results UI in MCP Apps-compatible hosts."
     ),
-    input_schema={
-        "type": "object",
-        "properties": {
-            "query": {
-                "type": "string",
-                "description": "Free text search term (e.g., 'pannkakor').",
-            },
-            "ingredients": {
-                "type": "array",
-                "items": {"type": "string"},
-                "description": "List of ingredient names to include (OR logic, applied locally).",
-            },
-            "category": {
-                "type": "string",
-                "description": "Recipe category to filter by (e.g., 'Pannkakor', 'Middag').",
-            },
-            "meal_type": {
-                "type": "string",
-                "description": "Meal type (e.g., 'Middag', 'Frukost', 'Brunch', 'Efterrätt').",
-            },
-            "difficulty": {
-                "type": "string",
-                "description": "Difficulty level ('Enkel', 'Snabb', 'Medel', 'Avancerad').",
-            },
-            "max_time_minutes": {
-                "type": "integer",
-                "description": "Maximum cooking time in minutes (applied locally).",
-            },
-            "min_rating": {
-                "type": "number",
-                "description": "Minimum average rating (applied locally).",
-            },
-            "special_diet": {
-                "type": "array",
-                "items": {"type": "string"},
-                "description": "Special diets (e.g., 'Vegetariskt', 'Veganskt', 'Glutenfritt').",
-            },
-            "limit": {
-                "type": "integer",
-                "description": "Maximum results to return (1-50, default 10).",
-                "minimum": 1,
-                "maximum": 50,
-                "default": 10,
-            },
-            "sort_by": {
-                "type": "string",
-                "description": "Sort order (not supported by API, no-op).",
-            },
-        },
-        "required": [],
-    },
 )
 async def search_recipes(
     query: str | None = None,
@@ -180,28 +147,13 @@ async def search_recipes(
 
 
 # Tool: Get Recipe Detail
-@apps.tool(
-    resource_uri=RECIPE_DETAIL_URI,
+@mcp.tool(
     name="get_recipe",
     description=(
         "Get full recipe details by URL or recipe ID. Returns structured recipe data "
         "including ingredients, instructions, nutrition info, and servings. "
         "Also displays an interactive recipe detail UI in MCP Apps-compatible hosts."
     ),
-    input_schema={
-        "type": "object",
-        "properties": {
-            "url": {
-                "type": "string",
-                "description": "URL of the Coop recipe page, i.e. the 'url' field from search_recipes results.",
-            },
-            "recipe_id": {
-                "type": ["string", "integer"],
-                "description": "Recipe ID from search_recipes results. This is the same value as externalId in the Coop detail API.",
-            },
-        },
-        "required": [],
-    },
 )
 async def get_recipe(
     url: str | None = None,
@@ -226,33 +178,13 @@ async def get_recipe(
 
 
 # Tool: Scale Recipe
-@apps.tool(
-    resource_uri=RECIPE_DETAIL_URI,
+@mcp.tool(
     name="scale_recipe",
     description=(
         "Scale recipe ingredients to different serving count. "
         "Returns scaled ingredient quantities and measurements. "
         "Also updates the interactive recipe detail UI in MCP Apps-compatible hosts."
     ),
-    input_schema={
-        "type": "object",
-        "properties": {
-            "servings": {
-                "type": "integer",
-                "description": "New number of servings (positive integer).",
-                "minimum": 1,
-            },
-            "url": {
-                "type": "string",
-                "description": "URL of the Coop recipe page, i.e. the 'url' field from search_recipes results. Optional if recipe_id is provided.",
-            },
-            "recipe_id": {
-                "type": ["string", "integer"],
-                "description": "Recipe ID from search_recipes results. This is the same value as externalId in the Coop detail API.",
-            },
-        },
-        "required": ["servings"],
-    },
 )
 async def scale_recipe(
     servings: int,
@@ -280,44 +212,29 @@ async def scale_recipe(
 
 
 # Tool: Compare Recipes
-@apps.tool(
-    resource_uri=RECIPE_COMPARISON_URI,
+@mcp.tool(
     name="compare_recipes",
     description=(
         "Compare multiple recipes side by side. "
         "Returns structured comparison data including ingredient differences and similarity scores. "
         "Also displays an interactive comparison UI in MCP Apps-compatible hosts."
     ),
-    input_schema={
-        "type": "object",
-        "properties": {
-            "recipe_ids": {
-                "type": "array",
-                "items": {"type": ["string", "integer"]},
-                "description": "List of recipe IDs from search_recipes results (max 5). This is the preferred method as it uses the detail API.",
-                "maxItems": 5,
-            },
-            "urls": {
-                "type": "array",
-                "items": {"type": "string"},
-                "description": "Alternative list of Coop recipe page URLs from search results (max 5).",
-                "maxItems": 5,
-            },
-        },
-        "required": [],
-    },
 )
 async def compare_recipes(
     recipe_ids: list[int | str] | None = None,
     urls: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Compare multiple recipes."""
+    """Compare multiple recipes side by side."""
     # Validate inputs
     if recipe_ids is None and urls is None:
         return {"error": "Either recipe_ids or urls must be provided"}
-    if recipe_ids and len(recipe_ids) > 5:
+    if recipe_ids is not None and len(recipe_ids) < 2:
+        return {"error": "At least 2 recipes required for comparison"}
+    if urls is not None and len(urls) < 2:
+        return {"error": "At least 2 recipes required for comparison"}
+    if recipe_ids is not None and len(recipe_ids) > 5:
         return {"error": "Maximum 5 recipes can be compared at once"}
-    if urls and len(urls) > 5:
+    if urls is not None and len(urls) > 5:
         return {"error": "Maximum 5 recipes can be compared at once"}
 
     try:
@@ -331,6 +248,44 @@ async def compare_recipes(
     except Exception as e:
         logger.exception("Unexpected error in compare_recipes")
         return {"error": "An unexpected error occurred while comparing recipes"}
+
+
+# Custom health check route for MCP endpoint
+@mcp.custom_route("/healthz", methods=["GET"])
+async def health_check(request: Request) -> Any:
+    """Health check endpoint for the MCP server."""
+    return JSONResponse({"status": "ok"})
+
+
+# UI Resource routes for MCP Apps (serves the React app built with @openai/apps-sdk-ui)
+# These endpoints serve the pre-built widget HTML files
+
+
+def _serve_widget(widget_name: str) -> HTMLResponse:
+    """Serve a widget HTML file from the built dist directory."""
+    widget_path = _UI_DIST_DIR / f"{widget_name}.html"
+    if widget_path.exists():
+        with open(widget_path, "r", encoding="utf-8") as f:
+            html_content = f.read()
+        return HTMLResponse(
+            content=html_content,
+            headers={"Content-Type": RESOURCE_MIME_TYPE},
+        )
+    return HTMLResponse(
+        content=f"<html><body><h1>Widget '{widget_name}' not found</h1><p>Run 'npm run build' in src/coop_mcp/ui</p></body></html>",
+        status_code=404,
+    )
+
+
+# Mount static files for assets (JS, CSS, images)
+if _UI_DIST_DIR.exists():
+    # Add the /ui static route
+    from starlette.staticfiles import StaticFiles
+    from starlette.middleware import Middleware
+    from starlette.routing import Mount
+
+    # The app is created later in main.py, so we'll mount static files there
+    pass
 
 
 # Tool: Get Recipe Ingredients (no UI - just data)
@@ -364,3 +319,7 @@ async def get_recipe_ingredients(
     except Exception as e:
         logger.exception("Unexpected error in get_recipe_ingredients")
         return {"error": "An unexpected error occurred while fetching ingredients"}
+
+
+# For backward compatibility - expose the mcp instance
+__all__ = ["mcp", "create_server"]

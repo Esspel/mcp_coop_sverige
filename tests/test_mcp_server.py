@@ -14,7 +14,7 @@ def test_tools_have_descriptions():
     server = create_server()
 
     # Get the low-level server which has the tool list
-    app = server.streamable_http_app()
+    app = server.http_app(transport="streamable-http")
 
     # The app should be a Starlette app
     from starlette.applications import Starlette

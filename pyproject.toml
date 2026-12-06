@@ -4,8 +4,7 @@ version = "0.1.0"
 description = "Coop Recept MCP server"
 requires-python = ">=3.10"
 dependencies = [
-    "mcp>=2.0,<3",
-    "coop-api>=0.1.0",
+    "fastmcp>=4.0.0,<5",
     "beautifulsoup4>=4.12",
 ]
 
