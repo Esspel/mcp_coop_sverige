@@ -95,6 +95,82 @@
   }
 }
 
+/* Coop Sverige - 6 SEO/GEO themes mapping to recipe categories */
+
+.theme-middag {
+  --color-primary: #006a0f;
+  --color-primary-hover: #008A14;
+  --color-accent: #8EF54F;
+  --color-bg-primary: #F0F8F2;
+  --color-bg-tertiary: #E2F0E5;
+  --color-border-focus: #008A14;
+}
+
+.theme-frukost {
+  --color-primary: #2E5C44;
+  --color-primary-hover: #3A7A56;
+  --color-accent: #F4D03F;
+  --color-bg-primary: #FBF5E8;
+  --color-bg-tertiary: #F0E6B0;
+  --color-border-focus: #2E5C44;
+}
+
+.theme-efterratt {
+  --color-primary: #C44536;
+  --color-primary-hover: #E53935;
+  --color-accent: #FFA726;
+  --color-bg-primary: #FDF3F2;
+  --color-bg-tertiary: #F8C6C1;
+  --color-border-focus: #C44536;
+}
+
+.theme-fika {
+  --color-primary: #8D6E63;
+  --color-primary-hover: #A1887F;
+  --color-accent: #FFCC80;
+  --color-bg-primary: #F7F0EA;
+  --color-bg-tertiary: #E4CBBF;
+  --color-border-focus: #8D6E63;
+}
+
+.theme-vegetariskt {
+  --color-primary: #4CAF50;
+  --color-primary-hover: #66BB6A;
+  --color-accent: #A5D6A7;
+  --color-bg-primary: #F1F8F1;
+  --color-bg-tertiary: #C8E6C9;
+  --color-border-focus: #4CAF50;
+}
+
+.theme-snabb {
+  --color-primary: #FB8C00;
+  --color-primary-hover: #FF9800;
+  --color-accent: #FFECB3;
+  --color-bg-primary: #FFF7EE;
+  --color-bg-tertiary: #FFE0B2;
+  --color-border-focus: #FB8C00;
+}
+
+/* Recipe card theme application */
+.recipe-theme-middag {
+  border-left: 4px solid var(--color-primary, #008A14);
+}
+.recipe-theme-frukost {
+  border-left: 4px solid var(--color-primary, #2E5C44);
+}
+.recipe-theme-efterratt {
+  border-left: 4px solid var(--color-primary, #C44536);
+}
+.recipe-theme-fika {
+  border-left: 4px solid var(--color-primary, #8D6E63);
+}
+.recipe-theme-vegetariskt {
+  border-left: 4px solid var(--color-primary, #4CAF50);
+}
+.recipe-theme-snabb {
+  border-left: 4px solid var(--color-primary, #FB8C00);
+}
+
 /* ChatGPT theme detection */
 :root[data-theme="dark"] {
   --color-bg-primary: #1a1a18;

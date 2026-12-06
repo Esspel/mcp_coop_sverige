@@ -258,13 +258,22 @@ class CoopAPIClient:
         data: dict[str, Any],
         should: list[dict[str, Any]],
     ) -> dict[str, Any]:
-        """Apply should (OR) filtering locally since API treats all filters as AND."""
+        """Apply should (OR) filtering with relevance ranking.
+
+        Instead of just filtering (OR), we rank items by how many should
+        conditions they match. Items matching more conditions rank higher.
+        Items matching none still appear but at the end.
+        """
         results = data.get("results") or {}
         items = results.get("items") or []
-        filtered_items = []
 
+        if not items or not should:
+            return data
+
+        # Calculate relevance score for each item
+        scored_items = []
         for item in items:
-            match = False
+            score = 0
             for condition in should:
                 attr = condition.get("attributeName")
                 values = condition.get("values", [])
@@ -272,13 +281,17 @@ class CoopAPIClient:
                 if isinstance(item_values, str):
                     item_values = [item_values]
                 if any(v in item_values for v in values):
-                    match = True
-                    break
-            if match:
-                filtered_items.append(item)
+                    score += 1
+            scored_items.append((score, item))
 
-        results["items"] = filtered_items
-        results["returned"] = len(filtered_items)
+        # Sort by relevance score descending (highest match count first)
+        scored_items.sort(key=lambda x: x[0], reverse=True)
+
+        # Extract sorted items, keeping all (not filtering out)
+        sorted_items = [item for score, item in scored_items]
+
+        results["items"] = sorted_items
+        results["returned"] = len(sorted_items)
         data["results"] = results
         return data
 

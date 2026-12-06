@@ -46,6 +46,35 @@ interface Recipe {
   categories?: string[];
 }
 
+/**
+ * Coop's 6 SEO/GEO themes - maps recipe categories to theme classes
+ * These themes are applied to recipe cards for visual differentiation
+ */
+export function getRecipeTheme(categories: string[] | undefined): string {
+  if (!categories || categories.length === 0) return 'recipe-theme-middag';
+
+  // Priority order: check for specific themes
+  const themeMap: Record<string, string> = {
+    'Middag': 'recipe-theme-middag',
+    'Frukost': 'recipe-theme-frukost',
+    'Brunch': 'recipe-theme-frukost',
+    'Efterrätt': 'recipe-theme-efterratt',
+    'Fika': 'recipe-theme-fika',
+    'Vegetariskt': 'recipe-theme-vegetariskt',
+    'Veganskt': 'recipe-theme-vegetariskt',
+    'Snabb': 'recipe-theme-snabb',
+    'Enkel': 'recipe-theme-snabb',
+  };
+
+  for (const cat of categories) {
+    if (themeMap[cat]) {
+      return themeMap[cat];
+    }
+  }
+
+  return 'recipe-theme-middag';
+}
+
 interface SearchResultData {
   items: Recipe[];
   total: number;
@@ -435,7 +464,7 @@ export function SearchResultsWidget({ initialArgs, initialResult }: SearchResult
         {recipes.length > 0 ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {recipes.map((recipe) => (
-              <Card key={recipe.id} className="recipe-card h-full">
+              <Card key={recipe.id} className={`recipe-card h-full ${getRecipeTheme(recipe.categories)}`}>
                 {recipe.image && (
                   <div className="relative h-40 w-full overflow-hidden rounded-t-lg">
                     <img

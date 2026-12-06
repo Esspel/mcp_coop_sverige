@@ -17,6 +17,34 @@ import {
 } from '../lib/apps-sdk-ui';
 import { useMcpTool } from '../hooks/useMcpTool';
 
+/**
+ * Coop's 6 SEO/GEO themes - maps recipe categories to theme classes
+ * These themes are applied to recipe detail view for visual differentiation
+ */
+export function getRecipeTheme(categories: string[] | undefined): string {
+  if (!categories || categories.length === 0) return 'recipe-theme-middag';
+
+  const themeMap: Record<string, string> = {
+    'Middag': 'recipe-theme-middag',
+    'Frukost': 'recipe-theme-frukost',
+    'Brunch': 'recipe-theme-frukost',
+    'Efterrätt': 'recipe-theme-efterratt',
+    'Fika': 'recipe-theme-fika',
+    'Vegetariskt': 'recipe-theme-vegetariskt',
+    'Veganskt': 'recipe-theme-vegetariskt',
+    'Snabb': 'recipe-theme-snabb',
+    'Enkel': 'recipe-theme-snabb',
+  };
+
+  for (const cat of categories) {
+    if (themeMap[cat]) {
+      return themeMap[cat];
+    }
+  }
+
+  return 'recipe-theme-middag';
+}
+
 interface Recipe {
   id: number | string;
   name: string;
@@ -230,7 +258,7 @@ export function RecipeDetailWidget({ initialArgs, initialResult }: RecipeDetailW
   }
 
   return (
-    <div className="widget-container">
+    <div className={`widget-container ${getRecipeTheme(recipe?.categories)}`}>
       <div className="widget-main p-4">
         <div className="space-y-6 max-w-3xl mx-auto">
           {/* Header with image */}
