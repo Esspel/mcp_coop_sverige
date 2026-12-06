@@ -68,7 +68,9 @@ def parse_quantity(text: str) -> tuple[float | None, bool]:
     return None, False
 
 
-def scale_ingredients(ingredients: list[str], original_servings: int | None, target_servings: int) -> list[dict[str, Any]]:
+def scale_ingredients(
+    ingredients: list[str], original_servings: int | None, target_servings: int
+) -> list[dict[str, Any]]:
     """Scale ingredient list.
 
     Returns a list of dicts: {"original": str, "scaled": str, "scalable": bool}.
@@ -136,6 +138,8 @@ def _replace_leading_quantity(text: str, new_qty: str) -> str:
     return text
 
 
-def scale_recipe(ingredients: list[str], original_servings: int | None, target_servings: int) -> list[dict[str, Any]]:
+def scale_recipe(
+    ingredients: list[str], original_servings: int | None, target_servings: int
+) -> list[dict[str, Any]]:
     """Convenience wrapper around scale_ingredients."""
     return scale_ingredients(ingredients, original_servings, target_servings)

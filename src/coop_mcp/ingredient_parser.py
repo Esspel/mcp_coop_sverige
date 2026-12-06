@@ -115,7 +115,11 @@ def _parse_number_word(text: str) -> float | None:
     return total if has_value else None
 
 
-def _parse_quantity(text: str) -> tuple[float | None, float | None, str | None, str | None, str | None]:
+def _parse_quantity(
+    text: str,
+) -> tuple[
+    float | None, float | None, str | None, str | None, str | None
+]:
     """Parse quantity from ingredient text.
 
     Returns (min_qty, max_qty, unit, prefix, name) where:
@@ -176,7 +180,11 @@ def _parse_quantity(text: str) -> tuple[float | None, float | None, str | None, 
     return _parse_single_quantity_with_unit(text, prefix)
 
 
-def _parse_single_quantity_with_unit(text: str, prefix: str | None) -> tuple[float | None, float | None, str | None, str | None, str | None]:
+def _parse_single_quantity_with_unit(
+    text: str, prefix: str | None
+) -> tuple[
+    float | None, float | None, str | None, str | None, str | None
+]:
     """Parse single quantity with unit from text."""
     text = text.strip()
     if not text:
@@ -441,7 +449,8 @@ def _parse_structured_ingredient(obj: dict[str, Any]) -> ParsedIngredient:
             else:
                 qty_min = _parse_single_quantity(qty_str)
 
-            # Treat zero quantity as non-scalable (e.g., "smör 0.0" with postPreparation "eller olja till stekning")
+            # Treat zero quantity as non-scalable (e.g., "smör 0.0"
+            # with postPreparation "eller olja till stekning")
             if qty_min is not None and qty_min == 0:
                 qty_min = None
                 qty_max = None
@@ -571,7 +580,9 @@ def format_quantity(value: float) -> str:
     return f"{value:.1f}".rstrip("0").rstrip(".").replace(".", ",")
 
 
-def ingredient_to_dict(ing: ParsedIngredient, scaled: ParsedIngredient | None = None) -> dict[str, Any]:
+def ingredient_to_dict(
+    ing: ParsedIngredient, scaled: ParsedIngredient | None = None
+) -> dict[str, Any]:
     """Convert ParsedIngredient to dictionary for JSON serialization."""
     result = {
         "original_text": ing.original_text,

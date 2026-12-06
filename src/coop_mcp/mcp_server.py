@@ -3,17 +3,17 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
 from pathlib import Path
+from typing import Any
 
-from starlette.requests import Request
-from starlette.responses import JSONResponse, HTMLResponse, FileResponse
 from fastmcp import FastMCP
 from fastmcp.apps import FastMCPApp
+from starlette.requests import Request
+from starlette.responses import HTMLResponse, JSONResponse
 
 from . import service
-from .coop_api import CoopAPIError
 from .config import MAX_LIMIT, MIN_LIMIT
+from .coop_api import CoopAPIError
 
 # MCP Apps UI constants - using correct MIME type per MCP Apps spec
 RESOURCE_MIME_TYPE = "text/html;profile=mcp-app"
@@ -84,7 +84,11 @@ def _register_ui_resources() -> None:
         )(lambda: html_content)
         logger.info("Registered MCP Apps UI resources from %s", widget_path)
     else:
-        logger.warning("Widget HTML not found at %s. Run 'npm run build' in src/coop_mcp/ui", widget_path)
+        logger.warning(
+            "Widget HTML not found at %s."
+            " Run 'npm run build' in src/coop_mcp/ui",
+            widget_path,
+        )
 
 
 # Call resource registration at import time (will work after build)
@@ -141,7 +145,7 @@ async def search_recipes(
     except ValueError as e:
         logger.warning("Invalid input to search_recipes: %s", e)
         return {"error": str(e)}
-    except Exception as e:
+    except Exception:
         logger.exception("Unexpected error in search_recipes")
         return {"error": "An unexpected error occurred while searching recipes"}
 
@@ -172,7 +176,7 @@ async def get_recipe(
     except ValueError as e:
         logger.warning("Invalid input to get_recipe: %s", e)
         return {"error": str(e)}
-    except Exception as e:
+    except Exception:
         logger.exception("Unexpected error in get_recipe")
         return {"error": "An unexpected error occurred while fetching the recipe"}
 
@@ -206,7 +210,7 @@ async def scale_recipe(
     except ValueError as e:
         logger.warning("Invalid input to scale_recipe: %s", e)
         return {"error": str(e)}
-    except Exception as e:
+    except Exception:
         logger.exception("Unexpected error in scale_recipe")
         return {"error": "An unexpected error occurred while scaling the recipe"}
 
@@ -216,8 +220,9 @@ async def scale_recipe(
     name="compare_recipes",
     description=(
         "Compare multiple recipes side by side. "
-        "Returns structured comparison data including ingredient differences and similarity scores. "
-        "Also displays an interactive comparison UI in MCP Apps-compatible hosts."
+        "Returns structured comparison data including ingredient differences "
+        "and similarity scores. Also displays an interactive comparison UI "
+        "in MCP Apps-compatible hosts."
     ),
 )
 async def compare_recipes(
@@ -245,7 +250,7 @@ async def compare_recipes(
     except ValueError as e:
         logger.warning("Invalid input to compare_recipes: %s", e)
         return {"error": str(e)}
-    except Exception as e:
+    except Exception:
         logger.exception("Unexpected error in compare_recipes")
         return {"error": "An unexpected error occurred while comparing recipes"}
 
@@ -272,7 +277,10 @@ def _serve_widget(widget_name: str) -> HTMLResponse:
             headers={"Content-Type": RESOURCE_MIME_TYPE},
         )
     return HTMLResponse(
-        content=f"<html><body><h1>Widget '{widget_name}' not found</h1><p>Run 'npm run build' in src/coop_mcp/ui</p></body></html>",
+        content=(
+            f"<html><body><h1>Widget '{widget_name}' not found</h1>"
+            f"<p>Run 'npm run build' in src/coop_mcp/ui</p></body></html>"
+        ),
         status_code=404,
     )
 
@@ -280,9 +288,6 @@ def _serve_widget(widget_name: str) -> HTMLResponse:
 # Mount static files for assets (JS, CSS, images)
 if _UI_DIST_DIR.exists():
     # Add the /ui static route
-    from starlette.staticfiles import StaticFiles
-    from starlette.middleware import Middleware
-    from starlette.routing import Mount
 
     # The app is created later in main.py, so we'll mount static files there
     pass
@@ -309,14 +314,16 @@ async def get_recipe_ingredients(
         return {"error": "servings must be a positive integer"}
 
     try:
-        return service.get_recipe_ingredients(url=url, recipe_id=recipe_id, target_servings=servings)
+        return service.get_recipe_ingredients(
+            url=url, recipe_id=recipe_id, target_servings=servings
+        )
     except CoopAPIError as e:
         logger.error("Coop API error in get_recipe_ingredients: %s", e)
         return {"error": f"Coop API error: {str(e)}"}
     except ValueError as e:
         logger.warning("Invalid input to get_recipe_ingredients: %s", e)
         return {"error": str(e)}
-    except Exception as e:
+    except Exception:
         logger.exception("Unexpected error in get_recipe_ingredients")
         return {"error": "An unexpected error occurred while fetching ingredients"}
 

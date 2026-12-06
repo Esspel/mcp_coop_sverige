@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
-import time
 from typing import Any
 
-from . import scaling as scaling_mod
 from .config import COOP_WEBSITE_BASE_URL
 from .coop_api import CoopAPIClient
-from .ingredient_parser import ParsedIngredient, parse_ingredients, scale_ingredients as scale_parsed_ingredients, ingredient_to_dict
+from .ingredient_parser import (
+    ingredient_to_dict,
+    parse_ingredients,
+)
+from .ingredient_parser import (
+    scale_ingredients as scale_parsed_ingredients,
+)
 from .security import is_allowed_coop_url
 
 _client: CoopAPIClient | None = None
@@ -91,9 +95,11 @@ def search_recipes(
         "returned": len(items),
         "items": [
             {
-                "id": item.get("id"),                            # Canonical ID (externalId) - use this for all API calls
+                "id": item.get("id"),  # Canonical ID (externalId) - use this for all API calls
                 "name": item.get("name"),
-                "description": item.get("preamble") or item.get("description") or item.get("alternative_title"),
+                "description": item.get("preamble")
+                or item.get("description")
+                or item.get("alternative_title"),
                 "url": _full_url(item.get("url")),
                 "image": item.get("image_url"),
                 "rating": item.get("average_rating"),
@@ -152,7 +158,9 @@ def get_recipe_ingredients(
     # Scale if target servings provided and we have original servings
     scaled_ingredients = None
     if target_servings is not None and original_servings is not None and original_servings > 0:
-        scaled_ingredients = scale_parsed_ingredients(parsed_ingredients, original_servings, target_servings)
+        scaled_ingredients = scale_parsed_ingredients(
+            parsed_ingredients, original_servings, target_servings
+        )
 
     # Build result
     result = {
@@ -211,7 +219,7 @@ def _recipe_from_url(url: str) -> dict[str, Any]:
     # Extract id from the URL path if possible
     # URL format: https://www.coop.se/recept/<slug>/
     # Fall back to minimal response with the URL
-    from .jsonld_parser import fetch_recipe_page, parse_recipe_json_ld, normalize_recipe
+    from .jsonld_parser import fetch_recipe_page, normalize_recipe, parse_recipe_json_ld
 
     try:
         html = fetch_recipe_page(url, client._client)
@@ -237,11 +245,16 @@ def _recipe_from_detail_api(recipe_id: int) -> dict[str, Any]:
     return _normalize_detail_response(detail)
 
 
-def scale_recipe(url: str | None = None, servings: int | None = None, recipe_id: int | str | None = None) -> dict[str, Any]:
+def scale_recipe(
+    url: str | None = None,
+    servings: int | None = None,
+    recipe_id: int | str | None = None,
+) -> dict[str, Any]:
     """Scale a recipe's ingredients to a target number of servings.
 
     Args:
-        url: URL of the Coop recipe page (from search results). Can be None if recipe_id is provided.
+        url: URL of the Coop recipe page (from search results). Can be None
+        if recipe_id is provided.
         servings: Target number of servings (positive integer).
         recipe_id: Optional recipe ID (externalId) for direct lookup via
                    Coop's detail API, bypassing HTML parsing.
@@ -375,7 +388,11 @@ def compare_recipes(
                 "protein_gram": rec.get("protein_gram"),
                 "carb_gram": rec.get("carb_gram"),
                 "fat_gram": rec.get("fat_gram"),
-            } if any(v is not None for v in [rec.get("protein_gram"), rec.get("carb_gram"), rec.get("fat_gram")]) else None,
+            } if any(
+                v is not None
+                for v in [rec.get("protein_gram"), rec.get("carb_gram"), rec.get("fat_gram")]
+            )
+            else None,
             "error": None,
         })
 
@@ -435,12 +452,14 @@ def _build_comparison_summary(recipes: list[dict[str, Any]]) -> dict[str, Any]:
                 summary["common"][field_label] = values[0]
             else:
                 summary["differences"][field_label] = {
-                    rec.get("name", f"Recept {i+1}"): v for i, (rec, v) in enumerate(zip(recipes, values))
+                    rec.get("name", f"Recept {i+1}"): v
+                    for i, (rec, v) in enumerate(zip(recipes, values))
                 }
         elif values:
             # Some recipes have this field, some don't
             summary["differences"][field_label] = {
-                rec.get("name", f"Recept {i+1}"): rec.get(field_key) for i, rec in enumerate(recipes)
+                rec.get("name", f"Recept {i+1}"): rec.get(field_key)
+                for i, rec in enumerate(recipes)
             }
 
     # Compare nutrition if available
@@ -500,7 +519,11 @@ def _normalize_detail_response(detail: dict[str, Any]) -> dict[str, Any]:
         raw_instructions = re.sub(r"<[^>]+>", "", raw_instructions)
 
     # Split into steps (rough heuristic: split on newlines or numbered lists)
-    steps = [s.strip() for s in re.split(r"[\n]+", raw_instructions) if s.strip() and s.strip() != "<p>"]
+    steps = [
+        s.strip()
+        for s in re.split(r"[\n]+", raw_instructions)
+        if s.strip() and s.strip() != "<p>"
+    ]
     if not steps:
         steps = [raw_instructions] if raw_instructions else []
 
@@ -533,7 +556,10 @@ def _normalize_detail_response(detail: dict[str, Any]) -> dict[str, Any]:
         "carb_gram": _normalize_nutrition(detail.get("carbGram")),
         "fat_gram": _normalize_nutrition(detail.get("fatGram")),
         # Preserve ingredient groups from the detail API
-        "ingredient_groups": [{"name": part.get("name", ""), "ingredients": part.get("ingredients", [])} for part in parts],
+        "ingredient_groups": [
+            {"name": part.get("name", ""), "ingredients": part.get("ingredients", [])}
+            for part in parts
+        ],
     }
 
 

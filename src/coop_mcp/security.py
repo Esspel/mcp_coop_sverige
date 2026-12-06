@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 from urllib.parse import urlparse
 
 from .config import ALLOWED_COOP_DOMAINS
@@ -24,16 +25,16 @@ def is_allowed_coop_url(url: str) -> bool:
     return False
 
 
-from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from starlette.middleware.base import BaseHTTPMiddleware
 
 def require_api_key(expected_key: str) -> type[BaseHTTPMiddleware]:
     """Create a Starlette BaseHTTPMiddleware enforcing the API key header."""
+    from typing import Awaitable, Callable
+
     from starlette.middleware.base import BaseHTTPMiddleware
     from starlette.requests import Request
     from starlette.responses import JSONResponse, Response
-    from typing import Callable, Awaitable
 
     class _APIKeyMiddleware(BaseHTTPMiddleware):
         async def dispatch(

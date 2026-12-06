@@ -63,7 +63,8 @@ class CoopAPIClient:
             difficulty: Difficulty level ("Enkel", "Snabb").
             max_time_minutes: Maximum cooking time in minutes.
             min_rating: Minimum average rating (0-5).
-            special_diet: Special diet filters (e.g., "Nötfritt", "Laktosfritt", "Glutenfritt", "Veganskt").
+            special_diet: Special diet filters (e.g., "Nötfritt", "Laktosfritt",
+                       "Glutenfritt", "Veganskt").
             limit: Maximum number of results to return.
             sort_by: Sort order (not directly supported by API, for future use).
             must: All conditions must be satisfied (AND).
@@ -73,7 +74,7 @@ class CoopAPIClient:
         Returns:
             API response dict with results, items, facets, and metadata.
         """
-        from .config import MAX_QUERY_LENGTH, MAX_LIMIT
+        from .config import MAX_LIMIT, MAX_QUERY_LENGTH
 
         # Build request body
         body: dict[str, Any] = {
@@ -93,7 +94,9 @@ class CoopAPIClient:
 
         # Add query if provided (respect max length)
         if query:
-            body["query"] = query[:MAX_QUERY_LENGTH] if len(query) > MAX_QUERY_LENGTH else query
+            body["query"] = (
+                query[:MAX_QUERY_LENGTH] if len(query) > MAX_QUERY_LENGTH else query
+            )
 
         # Build filters list - Coop API uses a single filters array with AND semantics
         filters = []
@@ -132,7 +135,8 @@ class CoopAPIClient:
         # Track original total from API before any local filtering
         original_total = result.get("results", {}).get("count", 0)
 
-        # Post-process for must_not (NOT), should (OR), min_rating, max_time_minutes (not supported by API)
+        # Post-process for must_not (NOT), should (OR), min_rating,
+        # max_time_minutes (not supported by API)
         local_filters_applied = []
         if must_not:
             local_filters_applied.append("must_not")
@@ -155,7 +159,9 @@ class CoopAPIClient:
         # Add metadata about filtering
         result["_meta"] = {
             "total_hits": original_total,
-            "returned": result.get("results", {}).get("returned", len(result.get("results", {}).get("items", []))),
+            "returned": result.get("results", {}).get(
+                "returned", len(result.get("results", {}).get("items", []))
+            ),
             "active_filters": {
                 "query": query,
                 "ingredients": ingredients,
@@ -410,7 +416,10 @@ class CoopAPIClient:
         Returns:
             Full recipe detail dict with recipePart, ingredients, cookingInstructions, etc.
         """
-        url = f"{COOP_RECIPE_API_BASE_URL}/recipes/{recipe_id}?api-version={COOP_RECIPE_API_VERSION}"
+        url = (
+            f"{COOP_RECIPE_API_BASE_URL}/recipes/{recipe_id}"
+            f"?api-version={COOP_RECIPE_API_VERSION}"
+        )
         response = self._client.get(
             url,
             headers={
@@ -433,7 +442,10 @@ class CoopAPIClient:
         if not external_ids:
             return []
         ids_param = ",".join(str(i) for i in external_ids)
-        url = f"{COOP_RECIPE_API_BASE_URL}/recipes?recipeIds={ids_param}&api-version={COOP_RECIPE_API_VERSION}"
+        url = (
+            f"{COOP_RECIPE_API_BASE_URL}/recipes?recipeIds={ids_param}"
+            f"&api-version={COOP_RECIPE_API_VERSION}"
+        )
         response = self._client.get(
             url,
             headers={

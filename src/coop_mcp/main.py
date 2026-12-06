@@ -7,13 +7,12 @@ import logging
 from pathlib import Path
 
 from starlette.applications import Starlette
-from starlette.middleware import Middleware
 from starlette.staticfiles import StaticFiles
 
 from . import service
+from .config import Config
 from .coop_api import CoopAPIClient
 from .mcp_server import mcp
-from .config import Config
 
 logger = logging.getLogger("coop_mcp")
 
@@ -33,7 +32,6 @@ def build_app() -> Starlette:
 
     The health endpoint is registered via @mcp.custom_route in mcp_server.py.
     """
-    from starlette.applications import Starlette
     cfg = load_config()
 
     # FastMCP's http_app creates a Starlette app with the MCP endpoint
@@ -59,7 +57,10 @@ def build_app() -> Starlette:
         app.mount("/ui", StaticFiles(directory=ui_dist_dir, html=True), name="ui")
         logger.info(f"Mounted UI static files from {ui_dist_dir}")
     else:
-        logger.warning(f"UI dist directory not found at {ui_dist_dir}. Run 'npm run build' in src/coop_mcp/ui")
+        logger.warning(
+            f"UI dist directory not found at {ui_dist_dir}."
+            f" Run 'npm run build' in src/coop_mcp/ui"
+        )
 
     return app
 
