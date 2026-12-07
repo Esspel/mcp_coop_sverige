@@ -315,25 +315,80 @@ class CoopAPIClient:
         data["results"] = results
         return data
 
+    def _get_recipe_ingredients_batch(
+        self,
+        recipe_ids: list[int | str],
+    ) -> dict[int | str, list[dict[str, Any]]]:
+        """Fetch ingredient data for multiple recipes via the batch detail API.
+
+        Returns a mapping from recipe_id -> list of ingredient dicts
+        with 'name' field (lowercased for case-insensitive matching).
+        Empty list if ingredients not available.
+        """
+        if not recipe_ids:
+            return {}
+
+        details = self.get_recipes_by_external_ids(recipe_ids)
+        ingredient_map: dict[int | str, list[dict[str, Any]]] = {}
+
+        for detail in details:
+            recipe_id = detail.get("id")
+            if recipe_id is None:
+                continue
+
+            # Extract ingredients from recipePart
+            parts = detail.get("recipePart") or []
+            all_ingredients: list[dict[str, Any]] = []
+            for part in parts:
+                for ing in part.get("ingredients") or []:
+                    all_ingredients.append({
+                        "name": ing.get("name", "").lower(),
+                    })
+            ingredient_map[recipe_id] = all_ingredients
+
+        return ingredient_map
+
     def _apply_ingredients_filter(
         self,
         data: dict[str, Any],
         ingredients: list[str],
     ) -> dict[str, Any]:
-        """Apply ingredients filter with OR semantics.
+        """Apply ingredients filter: recipe must contain at least one
+        of the requested ingredients (OR semantics).
 
-        Recipe must contain at least one of the requested ingredients.
+        Fetches ingredient data from the Coop detail API via
+        get_recipes_by_external_ids since the search API does not
+        return ingredient information.
         """
         results = data.get("results") or {}
         items = results.get("items") or []
-        filtered_items = []
+        if not items:
+            results["items"] = []
+            results["returned"] = 0
+            data["results"] = results
+            return data
 
+        # Collect recipe IDs from search results
+        recipe_ids: list[int | str] = []
         for item in items:
-            item_ingredients = item.get("ingredients") or []
-            if isinstance(item_ingredients, str):
-                item_ingredients = [item_ingredients]
-            # Check if at least one requested ingredient is in the recipe
-            if any(ing.lower() in [i.lower() for i in item_ingredients] for ing in ingredients):
+            rid = item.get("id")
+            if rid is not None:
+                recipe_ids.append(rid)
+
+        # Fetch ingredient data for all recipes in this search batch
+        ingredient_map = self._get_recipe_ingredients_batch(recipe_ids)
+
+        filtered_items = []
+        for item in items:
+            recipe_id = item.get("id")
+            item_ingredients = ingredient_map.get(recipe_id, [])
+            # Normalise ingredient names to lowercase for matching
+            item_ingredient_names = [ing["name"] for ing in item_ingredients]
+
+            # Check if at least one requested ingredient is in the recipe (OR semantics)
+            if any(
+                ing.lower() in item_ingredient_names for ing in ingredients
+            ):
                 filtered_items.append(item)
 
         results["items"] = filtered_items

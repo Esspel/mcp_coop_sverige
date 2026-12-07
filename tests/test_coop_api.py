@@ -116,16 +116,70 @@ def test_apply_should_filter_keeps_all_items():
 
 
 def test_apply_ingredients_filter_or_semantics():
-    """Ingredients filter uses OR semantics: at least one ingredient must match."""
+    """Ingredients filter uses OR semantics: at least one ingredient must match.
+
+    Uses the batch detail API to fetch ingredient data since the search API
+    does not return ingredient information.
+    """
     client = make_client()
+    # Mock the detail API responses for each recipe ID
+    def mock_get_recipes_by_external_ids(external_ids):
+        results = []
+        for rid in external_ids:
+            if rid == 1:
+                results.append({
+                    "id": rid,
+                    "name": "Kycklinggryta med bacon",
+                    "recipePart": [{
+                        "ingredients": [
+                            {"name": "kyckling"},
+                            {"name": "bacon"},
+                        ]
+                    }]
+                })
+            elif rid == 2:
+                results.append({
+                    "id": rid,
+                    "name": "Kycklinggryta",
+                    "recipePart": [{
+                        "ingredients": [
+                            {"name": "kyckling"},
+                        ]
+                    }]
+                })
+            elif rid == 3:
+                results.append({
+                    "id": rid,
+                    "name": "Bacon till gryta",
+                    "recipePart": [{
+                        "ingredients": [
+                            {"name": "bacon"},
+                        ]
+                    }]
+                })
+            elif rid == 4:
+                results.append({
+                    "id": rid,
+                    "name": "Tofu-stir fry",
+                    "recipePart": [{
+                        "ingredients": [
+                            {"name": "tofu"},
+                        ]
+                    }]
+                })
+        return results
+
+    client.get_recipes_by_external_ids = mock_get_recipes_by_external_ids
+
+    # Search results with IDs but no ingredients (as real API returns)
     data = {
         "results": {
             "count": 4,
             "items": [
-                {"id": 1, "ingredients": ["kyckling", "bacon"]},
-                {"id": 2, "ingredients": ["kyckling"]},
-                {"id": 3, "ingredients": ["bacon"]},
-                {"id": 4, "ingredients": ["tofu"]},
+                {"id": 1},
+                {"id": 2},
+                {"id": 3},
+                {"id": 4},
             ],
         }
     }
@@ -137,14 +191,48 @@ def test_apply_ingredients_filter_or_semantics():
 
 
 def test_apply_ingredients_filter_case_insensitive():
-    """Ingredients filter is case insensitive."""
+    """Ingredients filter is case insensitive.
+
+    Uses the batch detail API to fetch ingredient data since the search API
+    does not return ingredient information.
+    """
     client = make_client()
+    # Mock the detail API responses for each recipe ID
+    def mock_get_recipes_by_external_ids(external_ids):
+        results = []
+        for rid in external_ids:
+            if rid == 1:
+                results.append({
+                    "id": rid,
+                    "name": "Kycklinggryta med Bacon",
+                    "recipePart": [{
+                        "ingredients": [
+                            {"name": "Kyckling"},
+                            {"name": "Bacon"},
+                        ]
+                    }]
+                })
+            elif rid == 2:
+                results.append({
+                    "id": rid,
+                    "name": "Tofu-stir fry",
+                    "recipePart": [{
+                        "ingredients": [
+                            {"name": "TOFU"},
+                        ]
+                    }]
+                })
+        return results
+
+    client.get_recipes_by_external_ids = mock_get_recipes_by_external_ids
+
+    # Search results with IDs but no ingredients (as real API returns)
     data = {
         "results": {
             "count": 2,
             "items": [
-                {"id": 1, "ingredients": ["Kyckling", "Bacon"]},
-                {"id": 2, "ingredients": ["TOFU"]},
+                {"id": 1},
+                {"id": 2},
             ],
         }
     }
@@ -195,15 +283,84 @@ def test_regression_chicken_bacon_middag():
     with correct grouping.
     """
     client = make_client()
+
+    # Mock the detail API responses for each recipe ID
+    def mock_get_recipes_by_external_ids(external_ids):
+        results = []
+        for rid in external_ids:
+            if rid == 1:
+                results.append({
+                    "id": rid,
+                    "name": "Kyckling med bacon",
+                    "categories": ["Middag"],
+                    "recipePart": [{
+                        "ingredients": [
+                            {"name": "kyckling"},
+                            {"name": "bacon"},
+                        ]
+                    }]
+                })
+            elif rid == 2:
+                results.append({
+                    "id": rid,
+                    "name": "Kycklinggryta",
+                    "categories": ["Middag"],
+                    "recipePart": [{
+                        "ingredients": [
+                            {"name": "kyckling"},
+                            {"name": "morötter"},
+                        ]
+                    }]
+                })
+            elif rid == 3:
+                results.append({
+                    "id": rid,
+                    "name": "Baconpasta",
+                    "categories": ["Middag"],
+                    "recipePart": [{
+                        "ingredients": [
+                            {"name": "bacon"},
+                            {"name": "pasta"},
+                        ]
+                    }]
+                })
+            elif rid == 4:
+                results.append({
+                    "id": rid,
+                    "name": "Saffransmums",
+                    "categories": ["Fika"],
+                    "recipePart": [{
+                        "ingredients": [
+                            {"name": "saffran"},
+                            {"name": "smör"},
+                        ]
+                    }]
+                })
+            elif rid == 5:
+                results.append({
+                    "id": rid,
+                    "name": "Tofu wok",
+                    "categories": ["Middag"],
+                    "recipePart": [{
+                        "ingredients": [
+                            {"name": "tofu"},
+                            {"name": "broccoli"},
+                        ]
+                    }]
+                })
+        return results
+
+    client.get_recipes_by_external_ids = mock_get_recipes_by_external_ids
+
     data = {
         "results": {
             "count": 5,
             "items": [
-                {"id": 1, "name": "Kyckling med bacon", "categories": ["Middag"], "ingredients": ["kyckling", "bacon"]},
-                {"id": 2, "name": "Kycklinggryta", "categories": ["Middag"], "ingredients": ["kyckling", "morötter"]},
-                {"id": 3, "name": "Baconpasta", "categories": ["Middag"], "ingredients": ["bacon", "pasta"]},
-                {"id": 4, "name": "Saffransmums", "categories": ["Fika"], "ingredients": ["saffran", "smör"]},
-                {"id": 5, "name": "Tofu wok", "categories": ["Middag"], "ingredients": ["tofu", "broccoli"]},
+                {"id": 1, "name": "Kyckling med bacon", "categories": ["Middag"]},
+                {"id": 2, "name": "Kycklinggryta", "categories": ["Middag"]},
+                {"id": 3, "name": "Baconpasta", "categories": ["Middag"]},
+                {"id": 4, "name": "Saffransmums", "categories": ["Fika"]},
+                {"id": 5, "name": "Tofu wok", "categories": ["Middag"]},
             ],
         }
     }
@@ -340,16 +497,70 @@ def test_apply_should_filter_keeps_all_items():
 
 
 def test_apply_ingredients_filter_or_semantics():
-    """Ingredients filter uses OR semantics: at least one ingredient must match."""
+    """Ingredients filter uses OR semantics: at least one ingredient must match.
+
+    Uses the batch detail API to fetch ingredient data since the search API
+    does not return ingredient information.
+    """
     client = make_client()
+    # Mock the detail API responses for each recipe ID
+    def mock_get_recipes_by_external_ids(external_ids):
+        results = []
+        for rid in external_ids:
+            if rid == 1:
+                results.append({
+                    "id": rid,
+                    "name": "Kycklinggryta med bacon",
+                    "recipePart": [{
+                        "ingredients": [
+                            {"name": "kyckling"},
+                            {"name": "bacon"},
+                        ]
+                    }]
+                })
+            elif rid == 2:
+                results.append({
+                    "id": rid,
+                    "name": "Kycklinggryta",
+                    "recipePart": [{
+                        "ingredients": [
+                            {"name": "kyckling"},
+                        ]
+                    }]
+                })
+            elif rid == 3:
+                results.append({
+                    "id": rid,
+                    "name": "Bacon till gryta",
+                    "recipePart": [{
+                        "ingredients": [
+                            {"name": "bacon"},
+                        ]
+                    }]
+                })
+            elif rid == 4:
+                results.append({
+                    "id": rid,
+                    "name": "Tofu-stir fry",
+                    "recipePart": [{
+                        "ingredients": [
+                            {"name": "tofu"},
+                        ]
+                    }]
+                })
+        return results
+
+    client.get_recipes_by_external_ids = mock_get_recipes_by_external_ids
+
+    # Search results with IDs but no ingredients (as real API returns)
     data = {
         "results": {
             "count": 4,
             "items": [
-                {"id": 1, "ingredients": ["kyckling", "bacon"]},
-                {"id": 2, "ingredients": ["kyckling"]},
-                {"id": 3, "ingredients": ["bacon"]},
-                {"id": 4, "ingredients": ["tofu"]},
+                {"id": 1},
+                {"id": 2},
+                {"id": 3},
+                {"id": 4},
             ],
         }
     }
@@ -361,14 +572,48 @@ def test_apply_ingredients_filter_or_semantics():
 
 
 def test_apply_ingredients_filter_case_insensitive():
-    """Ingredients filter is case insensitive."""
+    """Ingredients filter is case insensitive.
+
+    Uses the batch detail API to fetch ingredient data since the search API
+    does not return ingredient information.
+    """
     client = make_client()
+    # Mock the detail API responses for each recipe ID
+    def mock_get_recipes_by_external_ids(external_ids):
+        results = []
+        for rid in external_ids:
+            if rid == 1:
+                results.append({
+                    "id": rid,
+                    "name": "Kycklinggryta med Bacon",
+                    "recipePart": [{
+                        "ingredients": [
+                            {"name": "Kyckling"},
+                            {"name": "Bacon"},
+                        ]
+                    }]
+                })
+            elif rid == 2:
+                results.append({
+                    "id": rid,
+                    "name": "Tofu-stir fry",
+                    "recipePart": [{
+                        "ingredients": [
+                            {"name": "TOFU"},
+                        ]
+                    }]
+                })
+        return results
+
+    client.get_recipes_by_external_ids = mock_get_recipes_by_external_ids
+
+    # Search results with IDs but no ingredients (as real API returns)
     data = {
         "results": {
             "count": 2,
             "items": [
-                {"id": 1, "ingredients": ["Kyckling", "Bacon"]},
-                {"id": 2, "ingredients": ["TOFU"]},
+                {"id": 1},
+                {"id": 2},
             ],
         }
     }
@@ -419,15 +664,84 @@ def test_regression_chicken_bacon_middag():
     with correct grouping.
     """
     client = make_client()
+
+    # Mock the detail API responses for each recipe ID
+    def mock_get_recipes_by_external_ids(external_ids):
+        results = []
+        for rid in external_ids:
+            if rid == 1:
+                results.append({
+                    "id": rid,
+                    "name": "Kyckling med bacon",
+                    "categories": ["Middag"],
+                    "recipePart": [{
+                        "ingredients": [
+                            {"name": "kyckling"},
+                            {"name": "bacon"},
+                        ]
+                    }]
+                })
+            elif rid == 2:
+                results.append({
+                    "id": rid,
+                    "name": "Kycklinggryta",
+                    "categories": ["Middag"],
+                    "recipePart": [{
+                        "ingredients": [
+                            {"name": "kyckling"},
+                            {"name": "morötter"},
+                        ]
+                    }]
+                })
+            elif rid == 3:
+                results.append({
+                    "id": rid,
+                    "name": "Baconpasta",
+                    "categories": ["Middag"],
+                    "recipePart": [{
+                        "ingredients": [
+                            {"name": "bacon"},
+                            {"name": "pasta"},
+                        ]
+                    }]
+                })
+            elif rid == 4:
+                results.append({
+                    "id": rid,
+                    "name": "Saffransmums",
+                    "categories": ["Fika"],
+                    "recipePart": [{
+                        "ingredients": [
+                            {"name": "saffran"},
+                            {"name": "smör"},
+                        ]
+                    }]
+                })
+            elif rid == 5:
+                results.append({
+                    "id": rid,
+                    "name": "Tofu wok",
+                    "categories": ["Middag"],
+                    "recipePart": [{
+                        "ingredients": [
+                            {"name": "tofu"},
+                            {"name": "broccoli"},
+                        ]
+                    }]
+                })
+        return results
+
+    client.get_recipes_by_external_ids = mock_get_recipes_by_external_ids
+
     data = {
         "results": {
             "count": 5,
             "items": [
-                {"id": 1, "name": "Kyckling med bacon", "categories": ["Middag"], "ingredients": ["kyckling", "bacon"]},
-                {"id": 2, "name": "Kycklinggryta", "categories": ["Middag"], "ingredients": ["kyckling", "morötter"]},
-                {"id": 3, "name": "Baconpasta", "categories": ["Middag"], "ingredients": ["bacon", "pasta"]},
-                {"id": 4, "name": "Saffransmums", "categories": ["Fika"], "ingredients": ["saffran", "smör"]},
-                {"id": 5, "name": "Tofu wok", "categories": ["Middag"], "ingredients": ["tofu", "broccoli"]},
+                {"id": 1, "name": "Kyckling med bacon", "categories": ["Middag"]},
+                {"id": 2, "name": "Kycklinggryta", "categories": ["Middag"]},
+                {"id": 3, "name": "Baconpasta", "categories": ["Middag"]},
+                {"id": 4, "name": "Saffransmums", "categories": ["Fika"]},
+                {"id": 5, "name": "Tofu wok", "categories": ["Middag"]},
             ],
         }
     }

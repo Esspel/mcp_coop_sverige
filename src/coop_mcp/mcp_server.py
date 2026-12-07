@@ -121,9 +121,9 @@ async def search_recipes(
     special_diet: list[str] | None = None,
     limit: int = 10,
     sort_by: str | None = None,
-    must: str | None = None,
-    should: str | None = None,
-    must_not: str | None = None,
+    must: list[dict[str, Any]] | None = None,
+    should: list[dict[str, Any]] | None = None,
+    must_not: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Search Coop recipes by query, ingredients, and/or category."""
     # Validate limit

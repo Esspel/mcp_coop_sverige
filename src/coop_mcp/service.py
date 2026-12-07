@@ -69,9 +69,9 @@ def search_recipes(
     special_diet: list[str] | None = None,
     limit: int | None = None,
     sort_by: str | None = None,
-    must: str | None = None,
-    should: str | None = None,
-    must_not: str | None = None,
+    must: list[dict[str, Any]] | None = None,
+    should: list[dict[str, Any]] | None = None,
+    must_not: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Search recipes and return a bounded, structured result.
 
@@ -86,9 +86,9 @@ def search_recipes(
     - special_diet: Special diets (e.g., "Vegetariskt", "Veganskt", "Glutenfritt")
     - limit: Maximum results to return (1-50, default 10)
     - sort_by: Sort order (not supported by API, noted in metadata)
-    - must: JSON string of ALL conditions must be satisfied (AND).
-    - should: JSON string of AT LEAST ONE condition must be satisfied (OR).
-    - must_not: JSON string of NO condition must be satisfied (NOT).
+    - must: ALL conditions must be satisfied (AND). Sent to API.
+    - should: AT LEAST ONE condition must be satisfied (OR). Applied locally.
+    - must_not: NO condition must be satisfied (NOT). Applied locally.
     """
     from .config import MAX_LIMIT, MIN_LIMIT
 
