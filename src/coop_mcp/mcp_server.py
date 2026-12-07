@@ -44,62 +44,63 @@ mcp = FastMCP(
     name="Coop Recept",
     instructions=(
         "Coop Sverige recipe tools. "
-        "Use these tools to search recipes, get full recipe details, "
-        "scale ingredients, and compare recipes. "
-        "All tools return structured data and also provide interactive UIs "
-        "when used with an MCP Apps-compatible host."
+        "Search recipes, get details, scale ingredients, compare recipes, "
+        "manage shopping lists, loyalty balance, personal offers, and stores."
     ),
 )
 
-# Add the FastMCPApp provider to the server
-mcp.add_provider(app)
+
+# ============================================================
+# RESOURCES (MCP Apps UI)
+# ============================================================
 
 
-# Register HTML resources with the FastMCPApp provider
-def _register_ui_resources() -> None:
-    """Register the built HTML file as MCP Apps resource."""
-    # The single-file build produces index.html with inlined JS and CSS
-    widget_path = _UI_DIST_DIR / "index.html"
-    if widget_path.exists():
-        with open(widget_path, "r", encoding="utf-8") as f:
-            html_content = f.read()
-        # Register each UI resource via @mcp.resource decorator
-        mcp.resource(
-            uri=SEARCH_RESULTS_URI,
-            name="Coop Search Results",
-            description="Interactive search results UI for Coop recipes",
-            mime_type=RESOURCE_MIME_TYPE,
-        )(lambda: html_content)
-        mcp.resource(
-            uri=RECIPE_DETAIL_URI,
-            name="Coop Recipe Detail",
-            description="Interactive recipe detail UI for Coop recipes",
-            mime_type=RESOURCE_MIME_TYPE,
-        )(lambda: html_content)
-        mcp.resource(
-            uri=RECIPE_COMPARISON_URI,
-            name="Coop Recipe Comparison",
-            description="Interactive recipe comparison UI for Coop recipes",
-            mime_type=RESOURCE_MIME_TYPE,
-        )(lambda: html_content)
-        logger.info("Registered MCP Apps UI resources from %s", widget_path)
-    else:
-        logger.warning(
-            "Widget HTML not found at %s."
-            " Run 'npm run build' in src/coop_mcp/ui",
-            widget_path,
-        )
+@mcp.resource(SEARCH_RESULTS_URI, mime_type=RESOURCE_MIME_TYPE)
+async def search_results_ui() -> str:
+    """Return the search results interactive UI."""
+    if _UI_DIST_DIR.exists():
+        index_file = _UI_DIST_DIR / "index.html"
+        if index_file.exists():
+            return index_file.read_text(encoding="utf-8")
+    return "<html><body>UI not built. Run 'npm run build' in src/coop_mcp/ui</body></html>"
 
 
-# Call resource registration at import time (will work after build)
-try:
-    _register_ui_resources()
-except Exception as e:
-    logger.warning("Could not register UI resources at import: %s", e)
+@mcp.resource(RECIPE_DETAIL_URI, mime_type=RESOURCE_MIME_TYPE)
+async def recipe_detail_ui() -> str:
+    """Return the recipe detail interactive UI."""
+    if _UI_DIST_DIR.exists():
+        index_file = _UI_DIST_DIR / "index.html"
+        if index_file.exists():
+            return index_file.read_text(encoding="utf-8")
+    return "<html><body>UI not built. Run 'npm run build' in src/coop_mcp/ui</body></html>"
 
 
-# NOW define tools using @mcp.tool() - resources must already be registered!
-# Tool: Search Recipes
+@mcp.resource(RECIPE_COMPARISON_URI, mime_type=RESOURCE_MIME_TYPE)
+async def recipe_comparison_ui() -> str:
+    """Return the recipe comparison interactive UI."""
+    if _UI_DIST_DIR.exists():
+        index_file = _UI_DIST_DIR / "index.html"
+        if index_file.exists():
+            return index_file.read_text(encoding="utf-8")
+    return "<html><body>UI not built. Run 'npm run build' in src/coop_mcp/ui</body></html>"
+
+
+# ============================================================
+# HEALTH ENDPOINT
+# ============================================================
+
+
+@mcp.custom_route("/healthz", methods=["GET"])
+async def health_check(request: Request) -> JSONResponse:
+    """Health check endpoint."""
+    return JSONResponse({"status": "ok"})
+
+
+# ============================================================
+# RECIPE TOOLS (existing)
+# ============================================================
+
+
 @mcp.tool(
     name="search_recipes",
     description=(
@@ -119,19 +120,23 @@ async def search_recipes(
     max_time_minutes: int | None = None,
     min_rating: float | None = None,
     special_diet: list[str] | None = None,
-    limit: int = 10,
+    limit: int | None = None,
     sort_by: str | None = None,
-    must: str | None = None,
-    should: str | None = None,
-    must_not: str | None = None,
+    must: str | list[dict[str, Any]] | None = None,
+    should: str | list[dict[str, Any]] | None = None,
+    must_not: str | list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Search Coop recipes by query, ingredients, and/or category."""
-    # Validate limit
-    if limit < MIN_LIMIT or limit > MAX_LIMIT:
-        return {"error": f"limit must be between {MIN_LIMIT} and {MAX_LIMIT}"}
+    from .config import MAX_LIMIT, MIN_LIMIT
+
+    if query is not None and len(query) > 200:
+        query = query[:200]
+
+    if limit is not None:
+        if limit < MIN_LIMIT or limit > MAX_LIMIT:
+            return {"error": f"limit must be between {MIN_LIMIT} and {MAX_LIMIT}"}
 
     try:
-        return service.search_recipes(
+        result = await service.search_recipes(
             query=query,
             ingredients=ingredients,
             category=category,
@@ -146,49 +151,67 @@ async def search_recipes(
             should=should,
             must_not=must_not,
         )
+        return result
     except CoopAPIError as e:
         logger.error("Coop API error in search_recipes: %s", e)
-        return {"error": f"Coop API error: {str(e)}"}
-    except ValueError as e:
-        logger.warning("Invalid input to search_recipes: %s", e)
         return {"error": str(e)}
     except Exception:
         logger.exception("Unexpected error in search_recipes")
         return {"error": "An unexpected error occurred while searching recipes"}
 
 
-# Tool: Get Recipe Detail
 @mcp.tool(
     name="get_recipe",
     description=(
-        "Get full recipe details by URL or recipe ID. Returns structured recipe data "
-        "including ingredients, instructions, nutrition info, and servings. "
+        "Get full recipe details by ID or URL. Returns structured recipe data "
+        "with ingredients, instructions, nutrition info, images, and metadata. "
         "Also displays an interactive recipe detail UI in MCP Apps-compatible hosts."
     ),
 )
 async def get_recipe(
-    url: str | None = None,
     recipe_id: int | str | None = None,
+    url: str | None = None,
 ) -> dict[str, Any]:
-    """Get full recipe details by URL or recipe ID."""
-    # Validate inputs
     if recipe_id is None and url is None:
         return {"error": "Either recipe_id or url must be provided"}
 
     try:
-        return service.get_recipe(url=url, recipe_id=recipe_id)
+        result = await service.get_recipe(recipe_id=recipe_id, url=url)
+        return result
     except CoopAPIError as e:
         logger.error("Coop API error in get_recipe: %s", e)
-        return {"error": f"Coop API error: {str(e)}"}
-    except ValueError as e:
-        logger.warning("Invalid input to get_recipe: %s", e)
         return {"error": str(e)}
     except Exception:
         logger.exception("Unexpected error in get_recipe")
-        return {"error": "An unexpected error occurred while fetching the recipe"}
+        return {"error": "An unexpected error occurred while fetching recipe"}
 
 
-# Tool: Scale Recipe
+@mcp.tool(
+    name="get_recipe_ingredients",
+    description=(
+        "Get parsed ingredient list for a recipe by ID or URL. "
+        "Returns structured ingredients with quantities, units, and notes. "
+        "Useful for shopping list generation."
+    ),
+)
+async def get_recipe_ingredients(
+    recipe_id: int | str | None = None,
+    url: str | None = None,
+) -> dict[str, Any]:
+    if recipe_id is None and url is None:
+        return {"error": "Either recipe_id or url must be provided"}
+
+    try:
+        result = await service.get_recipe_ingredients(recipe_id=recipe_id, url=url)
+        return result
+    except CoopAPIError as e:
+        logger.error("Coop API error in get_recipe_ingredients: %s", e)
+        return {"error": str(e)}
+    except Exception:
+        logger.exception("Unexpected error in get_recipe_ingredients")
+        return {"error": "An unexpected error occurred while fetching ingredients"}
+
+
 @mcp.tool(
     name="scale_recipe",
     description=(
@@ -202,42 +225,38 @@ async def scale_recipe(
     url: str | None = None,
     recipe_id: int | str | None = None,
 ) -> dict[str, Any]:
-    """Scale recipe ingredients to different serving count."""
-    # Validate inputs
-    if servings is None or servings <= 0:
+    if servings <= 0:
         return {"error": "servings must be a positive integer"}
+
     if recipe_id is None and url is None:
         return {"error": "Either recipe_id or url must be provided"}
 
     try:
-        return service.scale_recipe(url=url, servings=servings, recipe_id=recipe_id)
+        result = await service.scale_recipe(
+            servings=servings, url=url, recipe_id=recipe_id
+        )
+        return result
     except CoopAPIError as e:
         logger.error("Coop API error in scale_recipe: %s", e)
-        return {"error": f"Coop API error: {str(e)}"}
-    except ValueError as e:
-        logger.warning("Invalid input to scale_recipe: %s", e)
         return {"error": str(e)}
     except Exception:
         logger.exception("Unexpected error in scale_recipe")
         return {"error": "An unexpected error occurred while scaling the recipe"}
 
 
-# Tool: Compare Recipes
 @mcp.tool(
     name="compare_recipes",
     description=(
         "Compare multiple recipes side by side. "
-        "Returns structured comparison data including ingredient differences "
-        "and similarity scores. Also displays an interactive comparison UI "
-        "in MCP Apps-compatible hosts."
+        "Returns structured comparison data with ingredients, nutrition, "
+        "cooking times, and ratings. "
+        "Also displays an interactive comparison UI in MCP Apps-compatible hosts."
     ),
 )
 async def compare_recipes(
     recipe_ids: list[int | str] | None = None,
     urls: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Compare multiple recipes side by side."""
-    # Validate inputs
     if recipe_ids is None and urls is None:
         return {"error": "Either recipe_ids or urls must be provided"}
     if recipe_ids is not None and len(recipe_ids) < 2:
@@ -250,89 +269,533 @@ async def compare_recipes(
         return {"error": "Maximum 5 recipes can be compared at once"}
 
     try:
-        return service.compare_recipes(external_ids=recipe_ids, urls=urls)
+        result = await service.compare_recipes(recipe_ids=recipe_ids, urls=urls)
+        return result
     except CoopAPIError as e:
         logger.error("Coop API error in compare_recipes: %s", e)
-        return {"error": f"Coop API error: {str(e)}"}
-    except ValueError as e:
-        logger.warning("Invalid input to compare_recipes: %s", e)
         return {"error": str(e)}
     except Exception:
         logger.exception("Unexpected error in compare_recipes")
         return {"error": "An unexpected error occurred while comparing recipes"}
 
 
-# Custom health check route for MCP endpoint
-@mcp.custom_route("/healthz", methods=["GET"])
-async def health_check(request: Request) -> Any:
-    """Health check endpoint for the MCP server."""
-    return JSONResponse({"status": "ok"})
-
-
-# UI Resource routes for MCP Apps (serves the React app built with @openai/apps-sdk-ui)
-# These endpoints serve the pre-built widget HTML files
-
-
-def _serve_widget(widget_name: str) -> HTMLResponse:
-    """Serve a widget HTML file from the built dist directory."""
-    widget_path = _UI_DIST_DIR / f"{widget_name}.html"
-    if widget_path.exists():
-        with open(widget_path, "r", encoding="utf-8") as f:
-            html_content = f.read()
-        return HTMLResponse(
-            content=html_content,
-            headers={"Content-Type": RESOURCE_MIME_TYPE},
-        )
-    return HTMLResponse(
-        content=(
-            f"<html><body><h1>Widget '{widget_name}' not found</h1>"
-            f"<p>Run 'npm run build' in src/coop_mcp/ui</p></body></html>"
-        ),
-        status_code=404,
-    )
-
-
-# Mount static files for assets (JS, CSS, images)
-if _UI_DIST_DIR.exists():
-    # Add the /ui static route
-
-    # The app is created later in main.py, so we'll mount static files there
-    pass
-
-
-# Tool: Get Recipe Ingredients (no UI - just data)
 @mcp.tool(
-    name="get_recipe_ingredients",
-    description=(
-        "Extract just the ingredients list from a recipe. "
-        "Returns structured ingredient data with quantities and units."
-    ),
+    name="get_recipe_categories",
+    description="Get available recipe categories from Coop.",
 )
-async def get_recipe_ingredients(
-    url: str | None = None,
-    recipe_id: int | str | None = None,
-    servings: int | None = None,
-) -> dict[str, Any]:
-    """Get just the ingredients list from a recipe."""
-    # Validate inputs
-    if recipe_id is None and url is None:
-        return {"error": "Either recipe_id or url must be provided"}
-    if servings is not None and servings <= 0:
-        return {"error": "servings must be a positive integer"}
-
+async def get_recipe_categories() -> dict[str, Any]:
     try:
-        return service.get_recipe_ingredients(
-            url=url, recipe_id=recipe_id, target_servings=servings
-        )
+        result = await service.get_recipe_categories()
+        return result
     except CoopAPIError as e:
-        logger.error("Coop API error in get_recipe_ingredients: %s", e)
-        return {"error": f"Coop API error: {str(e)}"}
-    except ValueError as e:
-        logger.warning("Invalid input to get_recipe_ingredients: %s", e)
+        logger.error("Coop API error in get_recipe_categories: %s", e)
         return {"error": str(e)}
     except Exception:
-        logger.exception("Unexpected error in get_recipe_ingredients")
-        return {"error": "An unexpected error occurred while fetching ingredients"}
+        logger.exception("Unexpected error in get_recipe_categories")
+        return {"error": "An unexpected error occurred while fetching categories"}
+
+
+@mcp.tool(
+    name="get_recipe_filters",
+    description="Get available recipe filter options (categories, meal types, difficulties, special diets).",
+)
+async def get_recipe_filters() -> dict[str, Any]:
+    try:
+        result = await service.get_recipe_filters()
+        return result
+    except CoopAPIError as e:
+        logger.error("Coop API error in get_recipe_filters: %s", e)
+        return {"error": str(e)}
+    except Exception:
+        logger.exception("Unexpected error in get_recipe_filters")
+        return {"error": "An unexpected error occurred while fetching filters"}
+
+
+# ============================================================
+# LOYALTY TOOLS
+# ============================================================
+
+
+@mcp.tool(
+    name="get_loyalty_balance",
+    description=(
+        "Get Coop loyalty balance (MedMera points, cash balance, "
+        "and membership tier info). Requires session cookie authentication."
+    ),
+)
+async def get_loyalty_balance() -> dict[str, Any]:
+    try:
+        result = await service.get_loyalty_balance()
+        return result
+    except CoopAPIError as e:
+        logger.error("Coop API error in get_loyalty_balance: %s", e)
+        return {"error": str(e)}
+    except Exception:
+        logger.exception("Unexpected error in get_loyalty_balance")
+        return {"error": "An unexpected error occurred while fetching loyalty balance"}
+
+
+@mcp.tool(
+    name="get_loyalty_summary",
+    description=(
+        "Get yearly loyalty summary with total points earned, spent, "
+        "and purchase statistics. Requires session cookie authentication."
+    ),
+)
+async def get_loyalty_summary(year: int | None = None) -> dict[str, Any]:
+    try:
+        result = await service.get_loyalty_summary(year=year)
+        return result
+    except CoopAPIError as e:
+        logger.error("Coop API error in get_loyalty_summary: %s", e)
+        return {"error": str(e)}
+    except Exception:
+        logger.exception("Unexpected error in get_loyalty_summary")
+        return {"error": "An unexpected error occurred while fetching loyalty summary"}
+
+
+@mcp.tool(
+    name="get_loyalty_timeline",
+    description=(
+        "Get loyalty timeline with recent transactions, points events, "
+        "and rewards history. Requires session cookie authentication."
+    ),
+)
+async def get_loyalty_timeline(limit: int = 50) -> dict[str, Any]:
+    try:
+        result = await service.get_loyalty_timeline(limit=limit)
+        return result
+    except CoopAPIError as e:
+        logger.error("Coop API error in get_loyalty_timeline: %s", e)
+        return {"error": str(e)}
+    except Exception:
+        logger.exception("Unexpected error in get_loyalty_timeline")
+        return {"error": "An unexpected error occurred while fetching loyalty timeline"}
+
+
+# ============================================================
+# SHOPPING LIST TOOLS
+# ============================================================
+
+
+@mcp.tool(
+    name="get_shopping_lists",
+    description=(
+        "Get all shopping lists for the authenticated user. "
+        "Requires session cookie authentication."
+    ),
+)
+async def get_shopping_lists() -> dict[str, Any]:
+    try:
+        result = await service.get_shopping_lists()
+        return result
+    except CoopAPIError as e:
+        logger.error("Coop API error in get_shopping_lists: %s", e)
+        return {"error": str(e)}
+    except Exception:
+        logger.exception("Unexpected error in get_shopping_lists")
+        return {"error": "An unexpected error occurred while fetching shopping lists"}
+
+
+@mcp.tool(
+    name="create_shopping_list",
+    description=(
+        "Create a new shopping list. Requires session cookie authentication."
+    ),
+)
+async def create_shopping_list(name: str) -> dict[str, Any]:
+    if not name or not name.strip():
+        return {"error": "Shopping list name cannot be empty"}
+
+    try:
+        result = await service.create_shopping_list(name=name.strip())
+        return result
+    except CoopAPIError as e:
+        logger.error("Coop API error in create_shopping_list: %s", e)
+        return {"error": str(e)}
+    except Exception:
+        logger.exception("Unexpected error in create_shopping_list")
+        return {"error": "An unexpected error occurred while creating shopping list"}
+
+
+@mcp.tool(
+    name="delete_shopping_list",
+    description=(
+        "Delete a shopping list by ID. Requires session cookie authentication."
+    ),
+)
+async def delete_shopping_list(shopping_list_id: str | int) -> dict[str, Any]:
+    try:
+        result = await service.delete_shopping_list(shopping_list_id=shopping_list_id)
+        return result
+    except CoopAPIError as e:
+        logger.error("Coop API error in delete_shopping_list: %s", e)
+        return {"error": str(e)}
+    except Exception:
+        logger.exception("Unexpected error in delete_shopping_list")
+        return {"error": "An unexpected error occurred while deleting shopping list"}
+
+
+@mcp.tool(
+    name="add_shopping_list_item",
+    description=(
+        "Add an item to a shopping list. Requires session cookie authentication."
+    ),
+)
+async def add_shopping_list_item(
+    shopping_list_id: str | int,
+    product_id: str | None = None,
+    product_name: str | None = None,
+    quantity: float = 1,
+    unit: str | None = None,
+    note: str | None = None,
+    recipe_id: int | str | None = None,
+    ingredient_index: int | None = None,
+) -> dict[str, Any]:
+    if product_id is None and product_name is None:
+        return {"error": "Either product_id or product_name must be provided"}
+
+    try:
+        result = await service.add_shopping_list_item(
+            shopping_list_id=shopping_list_id,
+            product_id=product_id,
+            product_name=product_name,
+            quantity=quantity,
+            unit=unit,
+            note=note,
+            recipe_id=recipe_id,
+            ingredient_index=ingredient_index,
+        )
+        return result
+    except CoopAPIError as e:
+        logger.error("Coop API error in add_shopping_list_item: %s", e)
+        return {"error": str(e)}
+    except Exception:
+        logger.exception("Unexpected error in add_shopping_list_item")
+        return {"error": "An unexpected error occurred while adding item to shopping list"}
+
+
+@mcp.tool(
+    name="update_shopping_list_item",
+    description=(
+        "Update an item in a shopping list. Requires session cookie authentication."
+    ),
+)
+async def update_shopping_list_item(
+    shopping_list_id: str | int,
+    item_id: str | int,
+    product_id: str | None = None,
+    product_name: str | None = None,
+    quantity: float | None = None,
+    unit: str | None = None,
+    note: str | None = None,
+    checked: bool | None = None,
+) -> dict[str, Any]:
+    try:
+        result = await service.update_shopping_list_item(
+            shopping_list_id=shopping_list_id,
+            item_id=item_id,
+            product_id=product_id,
+            product_name=product_name,
+            quantity=quantity,
+            unit=unit,
+            note=note,
+            checked=checked,
+        )
+        return result
+    except CoopAPIError as e:
+        logger.error("Coop API error in update_shopping_list_item: %s", e)
+        return {"error": str(e)}
+    except Exception:
+        logger.exception("Unexpected error in update_shopping_list_item")
+        return {"error": "An unexpected error occurred while updating shopping list item"}
+
+
+@mcp.tool(
+    name="delete_shopping_list_item",
+    description=(
+        "Delete an item from a shopping list. Requires session cookie authentication."
+    ),
+)
+async def delete_shopping_list_item(
+    shopping_list_id: str | int,
+    item_id: str | int,
+) -> dict[str, Any]:
+    try:
+        result = await service.delete_shopping_list_item(
+            shopping_list_id=shopping_list_id,
+            item_id=item_id,
+        )
+        return result
+    except CoopAPIError as e:
+        logger.error("Coop API error in delete_shopping_list_item: %s", e)
+        return {"error": str(e)}
+    except Exception:
+        logger.exception("Unexpected error in delete_shopping_list_item")
+        return {"error": "An unexpected error occurred while deleting shopping list item"}
+
+
+@mcp.tool(
+    name="toggle_shopping_list_item",
+    description=(
+        "Toggle checked state of a shopping list item. Requires session cookie authentication."
+    ),
+)
+async def toggle_shopping_list_item(
+    shopping_list_id: str | int,
+    item_id: str | int,
+    checked: bool,
+) -> dict[str, Any]:
+    try:
+        result = await service.update_shopping_list_item(
+            shopping_list_id=shopping_list_id,
+            item_id=item_id,
+            checked=checked,
+        )
+        return result
+    except CoopAPIError as e:
+        logger.error("Coop API error in toggle_shopping_list_item: %s", e)
+        return {"error": str(e)}
+    except Exception:
+        logger.exception("Unexpected error in toggle_shopping_list_item")
+        return {"error": "An unexpected error occurred while toggling shopping list item"}
+
+
+@mcp.tool(
+    name="execute_shopping_list_actions",
+    description=(
+        "Execute multiple shopping list actions in batch (add, update, delete items). "
+        "Requires session cookie authentication."
+    ),
+)
+async def execute_shopping_list_actions(
+    actions: list[dict[str, Any]],
+) -> dict[str, Any]:
+    if not actions:
+        return {"error": "At least one action must be provided"}
+
+    try:
+        result = await service.execute_shopping_list_actions(actions=actions)
+        return result
+    except CoopAPIError as e:
+        logger.error("Coop API error in execute_shopping_list_actions: %s", e)
+        return {"error": str(e)}
+    except Exception:
+        logger.exception("Unexpected error in execute_shopping_list_actions")
+        return {"error": "An unexpected error occurred while executing shopping list actions"}
+
+
+@mcp.tool(
+    name="add_offer_to_shopping_list",
+    description=(
+        "Add a personal offer to a shopping list. Requires session cookie authentication."
+    ),
+)
+async def add_offer_to_shopping_list(
+    shopping_list_id: str | int,
+    offer_identifier: str,
+) -> dict[str, Any]:
+    try:
+        result = await service.add_offer_to_shopping_list(
+            shopping_list_id=shopping_list_id,
+            offer_identifier=offer_identifier,
+        )
+        return result
+    except CoopAPIError as e:
+        logger.error("Coop API error in add_offer_to_shopping_list: %s", e)
+        return {"error": str(e)}
+    except Exception:
+        logger.exception("Unexpected error in add_offer_to_shopping_list")
+        return {"error": "An unexpected error occurred while adding offer to shopping list"}
+
+
+# ============================================================
+# PERSONAL OFFERS TOOLS
+# ============================================================
+
+
+@mcp.tool(
+    name="get_personal_offers",
+    description=(
+        "Get personal offers for the authenticated user. "
+        "Requires session cookie authentication."
+    ),
+)
+async def get_personal_offers(
+    category: str | None = None,
+    store_id: str | None = None,
+    limit: int = 50,
+) -> dict[str, Any]:
+    try:
+        result = await service.get_personal_offers(
+            category=category,
+            store_id=store_id,
+            limit=limit,
+        )
+        return result
+    except CoopAPIError as e:
+        logger.error("Coop API error in get_personal_offers: %s", e)
+        return {"error": str(e)}
+    except Exception:
+        logger.exception("Unexpected error in get_personal_offers")
+        return {"error": "An unexpected error occurred while fetching personal offers"}
+
+
+@mcp.tool(
+    name="activate_offer",
+    description=(
+        "Activate a personal offer by identifier. Requires session cookie authentication."
+    ),
+)
+async def activate_offer(identifier: str) -> dict[str, Any]:
+    if not identifier:
+        return {"error": "Offer identifier cannot be empty"}
+
+    try:
+        result = await service.activate_offer(identifier=identifier)
+        return result
+    except CoopAPIError as e:
+        logger.error("Coop API error in activate_offer: %s", e)
+        return {"error": str(e)}
+    except Exception:
+        logger.exception("Unexpected error in activate_offer")
+        return {"error": "An unexpected error occurred while activating offer"}
+
+
+@mcp.tool(
+    name="deactivate_offer",
+    description=(
+        "Deactivate a personal offer by identifier. Requires session cookie authentication."
+    ),
+)
+async def deactivate_offer(identifier: str) -> dict[str, Any]:
+    if not identifier:
+        return {"error": "Offer identifier cannot be empty"}
+
+    try:
+        result = await service.deactivate_offer(identifier=identifier)
+        return result
+    except CoopAPIError as e:
+        logger.error("Coop API error in deactivate_offer: %s", e)
+        return {"error": str(e)}
+    except Exception:
+        logger.exception("Unexpected error in deactivate_offer")
+        return {"error": "An unexpected error occurred while deactivating offer"}
+
+
+# ============================================================
+# STORE TOOLS
+# ============================================================
+
+
+@mcp.tool(
+    name="get_favorite_stores",
+    description=(
+        "Get favorite stores for the authenticated user. "
+        "Requires session cookie authentication."
+    ),
+)
+async def get_favorite_stores() -> dict[str, Any]:
+    try:
+        result = await service.get_favorite_stores()
+        return result
+    except CoopAPIError as e:
+        logger.error("Coop API error in get_favorite_stores: %s", e)
+        return {"error": str(e)}
+    except Exception:
+        logger.exception("Unexpected error in get_favorite_stores")
+        return {"error": "An unexpected error occurred while fetching favorite stores"}
+
+
+@mcp.tool(
+    name="get_stores_by_coordinates",
+    description=(
+        "Get stores near given coordinates. Returns store info with distance."
+    ),
+)
+async def get_stores_by_coordinates(
+    latitude: float,
+    longitude: float,
+    radius_km: float = 50,
+    limit: int = 20,
+) -> dict[str, Any]:
+    try:
+        result = await service.get_stores_by_coordinates(
+            latitude=latitude,
+            longitude=longitude,
+            radius_km=radius_km,
+            limit=limit,
+        )
+        return result
+    except CoopAPIError as e:
+        logger.error("Coop API error in get_stores_by_coordinates: %s", e)
+        return {"error": str(e)}
+    except Exception:
+        logger.exception("Unexpected error in get_stores_by_coordinates")
+        return {"error": "An unexpected error occurred while fetching stores by coordinates"}
+
+
+@mcp.tool(
+    name="get_store_info",
+    description=(
+        "Get detailed store information by ledger account number."
+    ),
+)
+async def get_store_info(ledger_account_number: str | int) -> dict[str, Any]:
+    try:
+        result = await service.get_store_info(ledger_account_number=ledger_account_number)
+        return result
+    except CoopAPIError as e:
+        logger.error("Coop API error in get_store_info: %s", e)
+        return {"error": str(e)}
+    except Exception:
+        logger.exception("Unexpected error in get_store_info")
+        return {"error": "An unexpected error occurred while fetching store info"}
+
+
+@mcp.tool(
+    name="get_sorting_groups",
+    description=(
+        "Get product sorting groups/categories for a store."
+    ),
+)
+async def get_sorting_groups(store_id: str | int) -> dict[str, Any]:
+    try:
+        result = await service.get_sorting_groups(store_id=store_id)
+        return result
+    except CoopAPIError as e:
+        logger.error("Coop API error in get_sorting_groups: %s", e)
+        return {"error": str(e)}
+    except Exception:
+        logger.exception("Unexpected error in get_sorting_groups")
+        return {"error": "An unexpected error occurred while fetching sorting groups"}
+
+
+# ============================================================
+# PURCHASE HISTORY TOOLS
+# ============================================================
+
+
+@mcp.tool(
+    name="get_purchase_history",
+    description=(
+        "Get purchase history for the authenticated user. "
+        "Requires session cookie authentication."
+    ),
+)
+async def get_purchase_history(
+    year: int | None = None,
+    month: int | None = None,
+) -> dict[str, Any]:
+    try:
+        result = await service.get_purchase_history(year=year, month=month)
+        return result
+    except CoopAPIError as e:
+        logger.error("Coop API error in get_purchase_history: %s", e)
+        return {"error": str(e)}
+    except Exception:
+        logger.exception("Unexpected error in get_purchase_history")
+        return {"error": "An unexpected error occurred while fetching purchase history"}
 
 
 # For backward compatibility - expose the mcp instance

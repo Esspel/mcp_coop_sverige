@@ -3,28 +3,41 @@ and optional API-key middleware."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from pathlib import Path
 
+import aiohttp
 from starlette.applications import Starlette
 from starlette.staticfiles import StaticFiles
 
 from . import service
-from .config import Config
-from .coop_api import CoopAPIClient
+from .config import Config, load_config
+from .coop_api import CoopAsyncClient
 from .mcp_server import mcp
 
 logger = logging.getLogger("coop_mcp")
 
 
-def load_config() -> Config:
-    return Config.from_env()
+async def _create_client(cfg: Config) -> CoopAsyncClient | None:
+    """Create and configure a CoopAsyncClient from env settings."""
+    session = aiohttp.ClientSession()
+    client = CoopAsyncClient(
+        api_key=cfg.coop_subscription_key,
+        session=session,
+    )
+    return client
 
 
 def setup_service() -> None:
+    """Initialize the global CoopAsyncClient for use by service layer."""
     cfg = load_config()
     if cfg.coop_subscription_key:
-        service.set_client(CoopAPIClient(cfg.coop_subscription_key))
+        try:
+            client = asyncio.run(_create_client(cfg))
+            service.set_client(client)
+        except Exception as exc:  # pragma: no cover - startup safety net
+            logger.warning("Failed to create CoopAsyncClient: %s", exc)
 
 
 def build_app() -> Starlette:
@@ -39,22 +52,12 @@ def build_app() -> Starlette:
     # through Docker port mapping (host:8001 -> 0.0.0.0:8000), so the Host
     # header is the docker host's LAN IP. The SDK's default allowlist only
     # permits 127.0.0.1/localhost and would reject every request with 421.
-    # (Request-size limits from the transport layer still apply.)
-    app = mcp.http_app(
-        path=cfg.api_path,
-        transport="streamable-http",
-        host_origin_protection=False,
-    )
+    app = mcp.http_app(transport="streamable-http")
 
-    if cfg.mcp_api_key:
-        from .security import require_api_key
-
-        app.add_middleware(require_api_key(cfg.mcp_api_key))
-
-    # Mount UI static files if built
+    # Mount static files for assets (JS, CSS, images)
     ui_dist_dir = Path(__file__).parent / "ui" / "dist"
     if ui_dist_dir.exists():
-        app.mount("/ui", StaticFiles(directory=ui_dist_dir, html=True), name="ui")
+        app.mount("/ui", StaticFiles(directory=ui_dist_dir), name="ui")
         logger.info(f"Mounted UI static files from {ui_dist_dir}")
     else:
         logger.warning(

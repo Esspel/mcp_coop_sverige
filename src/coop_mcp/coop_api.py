@@ -1,553 +1,297 @@
-"""Coop search API client."""
+"""Wrapper around coop-api library's CoopAsyncClient."""
 
 from __future__ import annotations
 
-import time
-from typing import Any, cast
+from typing import Any
 
-import httpx
-
-from .config import (
-    COOP_API_BASE_URL,
-    COOP_API_VERSION,
-    COOP_RECIPE_API_BASE_URL,
-    COOP_RECIPE_API_VERSION,
-    COOP_SEARCH_PATH,
-    HTTP_TIMEOUT,
-    MAX_RETRIES,
-    RETRY_BACKOFF_SECONDS,
+from coop_api import CoopAsyncClient as CoopAsyncClientBase
+from coop_api.config import (
+    API_BASE,
+    API_V1,
+    API_V2,
+    API_V3,
+    API_V4,
+    DEFAULT_SUB_KEY,
+    OFFERS_BASE,
+    PERSONAL_OFFERS_BASE,
+    RECEIPT_SUB_KEY,
+    RECIPE_DETAIL_BASE,
+    RECIPE_SEARCH_URL,
+    SHOPPING_LIST_BASE,
+    STORE_BASE,
+    STORE_SUB_KEY,
 )
 
 
 class CoopAPIError(Exception):
-    """Raised for HTTP errors or missing subscription key."""
+    """Custom exception for Coop API errors."""
+    pass
 
 
-class CoopAPIClient:
-    """Client for the Coop personalization search API."""
+class CoopAsyncClient:
+    """Wrapper providing the interface expected by the MCP service layer."""
 
-    def __init__(self, api_key: str) -> None:
+    def __init__(self, api_key: str, session=None, session_cookie: str = "") -> None:
+        """Initialize the wrapper.
+
+        Args:
+            api_key: Coop subscription key
+            session: Optional aiohttp session (will create one if not provided)
+            session_cookie: Session cookie for authentication
+        """
         if not api_key:
-            raise CoopAPIError("COOP_SUBSCRIPTION_KEY is not set")
+            raise CoopAPIError("Empty API key")
         self._api_key = api_key
-        self._client = httpx.Client(timeout=HTTP_TIMEOUT)
+        self._session = session
+        self._session_cookie = session_cookie
+        self._client: CoopAsyncClientBase | None = None
 
-    @property
-    def api_url(self) -> str:
-        return f"{COOP_API_BASE_URL}{COOP_SEARCH_PATH}?api-version={COOP_API_VERSION}&direct=false"
+    async def _ensure_client(self) -> CoopAsyncClientBase:
+        """Lazy-initialize the underlying CoopAsyncClient."""
+        if self._client is None:
+            import aiohttp
+            if self._session is None:
+                self._session = aiohttp.ClientSession()
+            self._client = CoopAsyncClientBase(
+                session=self._session,
+                session_cookie=self._session_cookie,
+                subscription_key=self._api_key,
+            )
+        return self._client
 
-    def search(
+    async def close(self) -> None:
+        """Close the underlying session."""
+        if self._client:
+            await self._client.close()
+        if self._session:
+            await self._session.close()
+
+    # Recipe search
+    async def search_recipes(
         self,
-        query: str | None = None,
-        ingredients: list[str] | None = None,
+        query: str = "",
+        limit: int = 20,
+        offset: int = 0,
         category: str | None = None,
         meal_type: str | None = None,
         difficulty: str | None = None,
-        max_time_minutes: int | None = None,
+        max_time: int | None = None,
         min_rating: float | None = None,
         special_diet: list[str] | None = None,
-        limit: int | None = None,
-        sort_by: str | None = None,
-        # Advanced filter model
+        ingredients: list[str] | None = None,
         must: list[dict[str, Any]] | None = None,
         should: list[dict[str, Any]] | None = None,
         must_not: list[dict[str, Any]] | None = None,
+        sort_by: str | None = None,
     ) -> dict[str, Any]:
-        """Search recipes with comprehensive filtering support.
-
-        Args:
-            query: Free text search term (max 200 chars).
-            ingredients: List of ingredient names to filter by (should match).
-            category: Recipe category name to filter by (must match).
-            meal_type: Meal type (e.g., "Middag", "Frukost", "Brunch", "Efterrätt").
-            difficulty: Difficulty level ("Enkel", "Snabb").
-            max_time_minutes: Maximum cooking time in minutes.
-            min_rating: Minimum average rating (0-5).
-            special_diet: Special diet filters (e.g., "Nötfritt", "Laktosfritt",
-                       "Glutenfritt", "Veganskt").
-            limit: Maximum number of results to return.
-            sort_by: Sort order (not directly supported by API, for future use).
-            must: All conditions must be satisfied (AND).
-            should: At least one condition must be satisfied (OR).
-            must_not: No condition must be satisfied (NOT).
-
-        Returns:
-            API response dict with results, items, facets, and metadata.
-        """
-        from .config import MAX_LIMIT, MAX_QUERY_LENGTH
-
-        # Build request body
-        body: dict[str, Any] = {
-            "session": {},
-            "user": {
-                "dyid": None,
-                "active_consent_accepted": True,
-                "dyid_server": None,
-            },
-            "resultsOptions": {
-                "facets": [
-                    {"attributeName": "categories", "type": "distinct"},
-                    {"attributeName": "ingredients", "type": "distinct"},
-                ]
-            },
-        }
-
-        # Add query if provided (respect max length)
-        if query:
-            body["query"] = (
-                query[:MAX_QUERY_LENGTH] if len(query) > MAX_QUERY_LENGTH else query
-            )
-
-        # Build filters list - Coop API uses a single filters array with AND semantics.
-        # For filters using the same attributeName (e.g., "categories"), we combine
-        # values with OR semantics. Different attributes are combined with AND.
-        filters_by_attr: dict[str, list[str]] = {}
-
-        def add_filter(attr: str, value: str) -> None:
-            if attr not in filters_by_attr:
-                filters_by_attr[attr] = []
-            if value not in filters_by_attr[attr]:
-                filters_by_attr[attr].append(value)
-
-        # Category filter
-        if category:
-            add_filter("categories", category)
-
-        # Meal type filter
-        if meal_type:
-            add_filter("categories", meal_type)
-
-        # Difficulty filter
-        if difficulty:
-            add_filter("categories", difficulty)
-
-        # Special diet filters
-        if special_diet:
-            for diet in special_diet:
-                add_filter("categories", diet)
-
-        # Convert grouped filters to API format
-        filters = [
-            {"attributeName": attr, "values": values}
-            for attr, values in filters_by_attr.items()
-        ]
-
-        # Ingredient filter: we apply locally with OR semantics (recipe must contain
-        # at least one of the requested ingredients). Don't send to API to avoid
-        # conflicting filter semantics.
-
-        # Apply advanced filter model - must (AND)
-        if must:
-            for condition in must:
-                filters.append(condition)
-
-        if filters:
-            body["filters"] = filters
-
-        result = self._post(body)
-
-        # Track original total from API before any local filtering
-        original_total = result.get("results", {}).get("count", 0)
-
-        # Post-process for must (AND), must_not (NOT), should (OR), min_rating,
-        # max_time_minutes (not supported by API)
-        local_filters_applied = []
-        if must:
-            local_filters_applied.append("must")
-            result = self._apply_must_filter(result, must)
-        if must_not:
-            local_filters_applied.append("must_not")
-            result = self._apply_must_not_filter(result, must_not)
-        if should:
-            local_filters_applied.append("should")
-            result = self._apply_should_filter(result, should)
-        # Apply ingredients filter locally with OR semantics
-        if ingredients:
-            local_filters_applied.append("ingredients")
-            result = self._apply_ingredients_filter(result, ingredients)
-        if min_rating is not None or max_time_minutes is not None:
-            local_filters_applied.append("rating_time")
-            result = self._post_filter_results(result, min_rating, max_time_minutes)
-
-        # Apply limit
-        if limit is not None:
-            limit = min(max(limit, 1), MAX_LIMIT)
-            items = result.get("results", {}).get("items", [])
-            if len(items) > limit:
-                result["results"]["items"] = items[:limit]
-                result["results"]["returned"] = limit
-
-        # Add metadata about filtering
-        result["_meta"] = {
-            "total_hits": original_total,
-            "returned": result.get("results", {}).get(
-                "returned", len(result.get("results", {}).get("items", []))
-            ),
-            "active_filters": {
-                "query": query,
-                "ingredients": ingredients,
-                "category": category,
-                "meal_type": meal_type,
-                "difficulty": difficulty,
-                "special_diet": special_diet,
-                "max_time_minutes": max_time_minutes,
-                "min_rating": min_rating,
-                "must": must,
-                "should": should,
-                "must_not": must_not,
-            },
-            "local_filtering_applied": local_filters_applied,
-            "limitations": [
-                "sort_by not supported by API",
-                "should (OR) applied locally after API call",
-                "must_not (NOT) applied locally after API call",
-                "min_rating applied locally after API call",
-                "max_time_minutes applied locally after API call",
-            ] if local_filters_applied else ["sort_by not supported by API"],
-        }
-
+        """Search recipes."""
+        client = await self._ensure_client()
+        result = await client.search_recipes(
+            query=query,
+            ingredients=ingredients,
+            category=category,
+            meal_type=meal_type,
+            difficulty=difficulty,
+            max_time_minutes=max_time,
+            min_rating=min_rating,
+            special_diet=special_diet,
+            limit=limit,
+            sort_by=sort_by,
+            must=must,
+            should=should,
+            must_not=must_not,
+        )
         return result
 
-    def _apply_must_not_filter(
-        self,
-        data: dict[str, Any],
-        must_not: list[dict[str, Any]],
-    ) -> dict[str, Any]:
-        """Apply must_not (NOT) filtering locally since API doesn't support it."""
-        results = data.get("results") or {}
-        items = results.get("items") or []
-        filtered_items = []
+    # Recipe detail
+    async def get_recipe_by_id(self, recipe_id: int | str) -> Any:
+        """Get recipe by ID."""
+        client = await self._ensure_client()
+        return await client.get_recipe_by_id(recipe_id)
 
-        for item in items:
-            exclude = False
-            for condition in must_not:
-                attr = condition.get("attributeName")
-                values = condition.get("values", [])
-                item_values = item.get(attr, [])
-                if isinstance(item_values, str):
-                    item_values = [item_values]
-                if any(v in item_values for v in values):
-                    exclude = True
-                    break
-            if not exclude:
-                filtered_items.append(item)
+    async def get_recipes_by_external_ids(self, external_ids: list[int | str]) -> list[Any]:
+        """Get multiple recipes by external IDs."""
+        client = await self._ensure_client()
+        return await client.get_recipes_by_external_ids(external_ids)
 
-        results["items"] = filtered_items
-        results["returned"] = len(filtered_items)
-        data["results"] = results
-        return data
+    # Category and filter metadata
+    async def get_all_categories(self) -> list[str]:
+        """Get all categories."""
+        client = await self._ensure_client()
+        result = await client.search_recipes(query="", limit=1)
+        categories = result.get("facets", {}).get("category", [])
+        return [c.get("value") for c in categories if c.get("value")]
 
-    def _apply_must_filter(
-        self,
-        data: dict[str, Any],
-        must: list[dict[str, Any]],
-    ) -> dict[str, Any]:
-        """Apply must (AND) filtering locally — all conditions must match.
-
-        Coop API's filters array already applies AND semantics, but this local
-        pass guarantees correct behavior for complex filter structures where
-        conditions may span multiple attribute values.
-        """
-        results = data.get("results") or {}
-        items = results.get("items") or []
-        filtered_items = []
-
-        for item in items:
-            include = True
-            for condition in must:
-                attr = condition.get("attributeName")
-                values = condition.get("values", [])
-                item_values = item.get(attr, [])
-                if isinstance(item_values, str):
-                    item_values = [item_values]
-                if not any(v in item_values for v in values):
-                    include = False
-                    break
-            if include:
-                filtered_items.append(item)
-
-        results["items"] = filtered_items
-        results["returned"] = len(filtered_items)
-        data["results"] = results
-        return data
-
-    def _apply_should_filter(
-        self,
-        data: dict[str, Any],
-        should: list[dict[str, Any]],
-    ) -> dict[str, Any]:
-        """Apply should (OR) filtering with relevance ranking.
-
-        Should uses OR semantics: at least one Should condition must match
-        when Should conditions are specified. Items matching none are excluded.
-        Items matching more conditions rank higher.
-        """
-        results = data.get("results") or {}
-        items = results.get("items") or []
-
-        if not items or not should:
-            return data
-
-        # Calculate relevance score for each item
-        scored_items = []
-        for item in items:
-            score = 0
-            for condition in should:
-                attr = condition.get("attributeName")
-                values = condition.get("values", [])
-                item_values = item.get(attr, [])
-                if isinstance(item_values, str):
-                    item_values = [item_values]
-                if any(v in item_values for v in values):
-                    score += 1
-            # Only keep items that match at least one should condition
-            if score > 0:
-                scored_items.append((score, item))
-
-        # Sort by relevance score descending (highest match count first)
-        scored_items.sort(key=lambda x: x[0], reverse=True)
-
-        # Extract sorted items
-        sorted_items = [item for score, item in scored_items]
-
-        results["items"] = sorted_items
-        results["returned"] = len(sorted_items)
-        data["results"] = results
-        return data
-
-    def _apply_ingredients_filter(
-        self,
-        data: dict[str, Any],
-        ingredients: list[str],
-    ) -> dict[str, Any]:
-        """Apply ingredients filter with OR semantics.
-
-        Recipe must contain at least one of the requested ingredients.
-        """
-        results = data.get("results") or {}
-        items = results.get("items") or []
-        filtered_items = []
-
-        for item in items:
-            item_ingredients = item.get("ingredients") or []
-            if isinstance(item_ingredients, str):
-                item_ingredients = [item_ingredients]
-            # Check if at least one requested ingredient is in the recipe
-            if any(ing.lower() in [i.lower() for i in item_ingredients] for ing in ingredients):
-                filtered_items.append(item)
-
-        results["items"] = filtered_items
-        results["returned"] = len(filtered_items)
-        data["results"] = results
-        return data
-
-    def _post_filter_results(
-        self,
-        data: dict[str, Any],
-        min_rating: float | None = None,
-        max_time_minutes: int | None = None,
-    ) -> dict[str, Any]:
-        """Post-filter results for criteria not supported by the API."""
-        results = data.get("results") or {}
-        items = results.get("items") or []
-        filtered_items = []
-
-        for item in items:
-            # Filter by rating
-            if min_rating is not None:
-                rating = item.get("average_rating")
-                if rating is None or rating < min_rating:
-                    continue
-
-            # Filter by cooking time (parse from string like "30 min" or "45 minuter")
-            if max_time_minutes is not None:
-                time_str = item.get("cooking_time") or item.get("total_time") or ""
-                if time_str:
-                    import re
-                    match = re.search(r"(\d+)", time_str)
-                    if match:
-                        time_min = int(match.group(1))
-                        if time_min > max_time_minutes:
-                            continue
-
-            filtered_items.append(item)
-
-        results["items"] = filtered_items
-        results["returned"] = len(filtered_items)
-        data["results"] = results
-        return data
-
-    def get_all_categories(self) -> list[str]:
-        """Return all distinct category names from the facets across all facet groups."""
-        data = self.search()
-        return self.extract_all_categories(data)
-
-    @staticmethod
-    def extract_all_categories(data: dict[str, Any]) -> list[str]:
-        """Extract all unique category names from all facet groups."""
-        results = data.get("results") or {}
-        names: list[str] = []
-        for facet in results.get("facets") or []:
-            for item in facet.get("values") or []:
-                if isinstance(item, dict):
-                    name = item.get("item") or item.get("name")
-                    if name and name not in names:
-                        names.append(name)
-                    # Also check nested categories
-                    for sub_cat in item.get("categories") or []:
-                        if isinstance(sub_cat, dict):
-                            sub_name = sub_cat.get("item") or sub_cat.get("name")
-                            if sub_name and sub_name not in names:
-                                names.append(sub_name)
-        return sorted(names)
-
-    @staticmethod
-    def extract_categories(data: dict[str, Any]) -> list[str]:
-        """Extract category names from the first facet group (backward compatibility)."""
-        results = data.get("results") or {}
-        names: list[str] = []
-        for facet in results.get("facets") or []:
-            for item in facet.get("values") or []:
-                name = item.get("item") or item.get("name")
-                if name and name not in names:
-                    names.append(name)
-        return names
-
-    def get_filter_metadata(self) -> dict[str, Any]:
-        """Get available filter values and metadata from the API facets."""
-        data = self.search()
-        return self._extract_filter_metadata(data)
-
-    @staticmethod
-    def _extract_filter_metadata(data: dict[str, Any]) -> dict[str, Any]:
-        """Extract filter metadata from search response facets."""
-        results = data.get("results") or {}
-        metadata: dict[str, list[dict[str, Any]]] = {
-            "categories": [],
-            "meal_types": [],
-            "difficulties": [],
-            "special_diets": [],
-            "ingredients": [],
-            "cooking_methods": [],
-            "occasions": [],
-            "world_cuisines": [],
-            "vegetarian_types": [],
+    async def get_filter_metadata(self) -> dict[str, Any]:
+        """Get filter metadata (categories, meal types, difficulties, special diets)."""
+        client = await self._ensure_client()
+        result = await client.search_recipes(query="", limit=1)
+        facets = result.get("facets", {})
+        return {
+            "categories": [c.get("value") for c in facets.get("category", []) if c.get("value")],
+            "meal_types": [c.get("value") for c in facets.get("meal_type", []) if c.get("value")],
+            "difficulties": [c.get("value") for c in facets.get("difficulty", []) if c.get("value")],
+            "special_diets": [c.get("value") for c in facets.get("special_diet", []) if c.get("value")],
         }
 
-        for facet in results.get("facets") or []:
-            facet_name = facet.get("item") or facet.get("name")
-            if not facet_name:
-                continue
+    # Loyalty
+    async def get_loyalty_balance(self) -> Any:
+        """Get loyalty balance."""
+        client = await self._ensure_client()
+        return await client.get_loyalty_balance()
 
-            values = []
-            for item in facet.get("categories") or []:
-                if isinstance(item, dict):
-                    val = {
-                        "name": item.get("item") or item.get("name"),
-                        "count": item.get("count", 0),
-                    }
-                    values.append(val)
+    async def get_loyalty_summary_yearly(self) -> Any:
+        """Get yearly loyalty summary."""
+        client = await self._ensure_client()
+        return await client.get_loyalty_summary_yearly()
 
-            # Map facet groups to metadata categories
-            if "Typ av rätt" in facet_name or "kategori" in facet_name.lower():
-                metadata["categories"].extend(values)
-            elif "Måltid" in facet_name:
-                metadata["meal_types"].extend(values)
-            elif "Svårighetsgrad" in facet_name:
-                metadata["difficulties"].extend(values)
-            elif "Specialkost" in facet_name:
-                metadata["special_diets"].extend(values)
-            elif "Ingrediens" in facet_name:
-                metadata["ingredients"].extend(values)
-            elif "Tillagningssätt" in facet_name:
-                metadata["cooking_methods"].extend(values)
-            elif "Tillfälle" in facet_name:
-                metadata["occasions"].extend(values)
-            elif "Världens mat" in facet_name:
-                metadata["world_cuisines"].extend(values)
-            elif "Vegetariskt" in facet_name:
-                metadata["vegetarian_types"].extend(values)
+    async def get_loyalty_timeline(self) -> Any:
+        """Get loyalty timeline."""
+        client = await self._ensure_client()
+        return await client.get_loyalty_timeline()
 
-        # Sort by count descending
-        for key in metadata:
-            metadata[key].sort(key=lambda x: x.get("count", 0), reverse=True)
+    # Shopping Lists
+    async def get_shopping_lists(self) -> list[Any]:
+        """Get all shopping lists."""
+        client = await self._ensure_client()
+        return await client.get_shopping_lists()
 
-        return metadata
+    async def create_shopping_list(self, name: str) -> Any:
+        """Create a new shopping list."""
+        client = await self._ensure_client()
+        return await client.create_shopping_list(name=name)
 
-    def _post(self, payload: dict[str, Any]) -> dict[str, Any]:
-        url = self.api_url
-        last_error: Exception | None = None
-        for attempt in range(MAX_RETRIES + 1):
-            try:
-                response = self._client.post(
-                    url,
-                    json=payload,
-                    headers={
-                        "Content-Type": "application/json",
-                        "Accept": "application/json",
-                        "Ocp-Apim-Subscription-Key": self._api_key,
-                    },
-                )
-                if response.status_code == 401:
-                    raise CoopAPIError("Coop API returned 401 Unauthorized")
-                response.raise_for_status()
-                return cast(dict[str, Any], response.json())
-            except httpx.HTTPStatusError as exc:
-                raise CoopAPIError(f"Coop API HTTP error {exc.response.status_code}") from exc
-            except httpx.HTTPError as exc:
-                last_error = exc
-                if attempt < MAX_RETRIES:
-                    time.sleep(RETRY_BACKOFF_SECONDS * (2**attempt))
-        raise CoopAPIError(f"Coop API request failed: {last_error}")
+    async def delete_shopping_list(self, shopping_list_id: str | int) -> dict[str, Any]:
+        """Delete a shopping list."""
+        client = await self._ensure_client()
+        return await client.delete_shopping_list(shopping_list_id=shopping_list_id)
 
-    def get_recipe_by_id(self, recipe_id: int | str) -> dict[str, Any]:
-        """Get a full recipe by its external ID (the numeric Coop recipe ID).
+    async def execute_shopping_list_actions(self, actions: list[dict[str, Any]]) -> Any:
+        """Execute batch shopping list actions."""
+        client = await self._ensure_client()
+        return await client.execute_shopping_list_actions(actions=actions)
 
-        Uses Coop's dedicated recipe detail endpoint which returns all
-        parts, ingredients, and cooking instructions.
-
-        Args:
-            recipe_id: The numeric externalId of the recipe (not the search result id).
-
-        Returns:
-            Full recipe detail dict with recipePart, ingredients, cookingInstructions, etc.
-        """
-        url = (
-            f"{COOP_RECIPE_API_BASE_URL}/recipes/{recipe_id}"
-            f"?api-version={COOP_RECIPE_API_VERSION}"
+    async def add_item_to_shopping_list(
+        self,
+        shopping_list_id: str | int,
+        product_id: str | None = None,
+        product_name: str | None = None,
+        quantity: float = 1,
+        unit: str | None = None,
+        note: str | None = None,
+        recipe_id: int | str | None = None,
+        ingredient_index: int | None = None,
+    ) -> Any:
+        """Add item to shopping list."""
+        client = await self._ensure_client()
+        return await client.add_item_to_shopping_list(
+            shopping_list_id=shopping_list_id,
+            product_id=product_id,
+            product_name=product_name,
+            quantity=quantity,
+            unit=unit,
+            note=note,
+            recipe_id=recipe_id,
+            ingredient_index=ingredient_index,
         )
-        response = self._client.get(
-            url,
-            headers={
-                "Accept": "application/json",
-                "Ocp-Apim-Subscription-Key": self._api_key,
-            },
-        )
-        response.raise_for_status()
-        return cast(dict[str, Any], response.json())
 
-    def get_recipes_by_external_ids(self, external_ids: list[int | str]) -> list[dict[str, Any]]:
-        """Get multiple recipes by their external IDs in one request.
-
-        Args:
-            external_ids: List of numeric externalIds of recipes.
-
-        Returns:
-            List of full recipe detail dicts (preserves order; missing return empty dict).
-        """
-        if not external_ids:
-            return []
-        ids_param = ",".join(str(i) for i in external_ids)
-        url = (
-            f"{COOP_RECIPE_API_BASE_URL}/recipes?recipeIds={ids_param}"
-            f"&api-version={COOP_RECIPE_API_VERSION}"
+    async def update_item_in_shopping_list(
+        self,
+        shopping_list_id: str | int,
+        item_id: str | int,
+        product_id: str | None = None,
+        product_name: str | None = None,
+        quantity: float | None = None,
+        unit: str | None = None,
+        note: str | None = None,
+        checked: bool | None = None,
+    ) -> Any:
+        """Update item in shopping list."""
+        client = await self._ensure_client()
+        return await client.update_item_in_shopping_list(
+            shopping_list_id=shopping_list_id,
+            item_id=item_id,
+            product_id=product_id,
+            product_name=product_name,
+            quantity=quantity,
+            unit=unit,
+            note=note,
+            checked=checked,
         )
-        response = self._client.get(
-            url,
-            headers={
-                "Accept": "application/json",
-                "Ocp-Apim-Subscription-Key": self._api_key,
-            },
+
+    async def delete_item_from_shopping_list(
+        self,
+        shopping_list_id: str | int,
+        item_id: str | int,
+    ) -> Any:
+        """Delete item from shopping list."""
+        client = await self._ensure_client()
+        return await client.delete_item_from_shopping_list(
+            shopping_list_id=shopping_list_id,
+            item_id=item_id,
         )
-        response.raise_for_status()
-        return cast(list[dict[str, Any]], response.json())
+
+    # Personal Offers
+    async def get_personal_offers(self) -> list[Any]:
+        """Get personal offers."""
+        client = await self._ensure_client()
+        return await client.get_personal_offers()
+
+    async def activate_offer(self, identifier: str) -> dict[str, Any]:
+        """Activate a personal offer."""
+        client = await self._ensure_client()
+        return await client.activate_offer(identifier=identifier)
+
+    async def add_offer_to_shopping_list(
+        self,
+        shopping_list_id: str | int,
+        offer_identifier: str,
+    ) -> Any:
+        """Add offer to shopping list."""
+        client = await self._ensure_client()
+        return await client.add_offer_to_shopping_list(
+            shopping_list_id=shopping_list_id,
+            offer_identifier=offer_identifier,
+        )
+
+    # Stores
+    async def get_favorite_stores(self) -> list[Any]:
+        """Get favorite stores."""
+        client = await self._ensure_client()
+        return await client.get_favorite_stores()
+
+    async def get_stores_by_coordinates(
+        self,
+        latitude: float,
+        longitude: float,
+        radius_km: float = 50,
+        limit: int = 20,
+    ) -> list[Any]:
+        """Get stores by coordinates."""
+        client = await self._ensure_client()
+        return await client.get_stores_by_coordinates(
+            latitude=latitude,
+            longitude=longitude,
+            radius_km=radius_km,
+            limit=limit,
+        )
+
+    async def get_store_info(self, ledger_account_number: str | int) -> Any:
+        """Get store info by ledger account number."""
+        client = await self._ensure_client()
+        return await client.get_store_info(ledger_account_number=ledger_account_number)
+
+    async def get_sorting_groups(self, store_id: str | int) -> list[Any]:
+        """Get sorting groups for a store."""
+        client = await self._ensure_client()
+        return await client.get_sorting_groups(store_id=store_id)
+
+    # Purchase History
+    async def get_purchase_history(
+        self,
+        year: int | None = None,
+        month: int | None = None,
+    ) -> Any:
+        """Get purchase history."""
+        client = await self._ensure_client()
+        return await client.get_purchase_history(year=year, month=month)

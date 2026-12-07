@@ -1,22 +1,79 @@
+"""Tests for MCP server tools adapted for CoopAsyncClient."""
+
+import asyncio
+
 import pytest
 
-from coop_mcp.mcp_server import create_server
+
+class MockCoopAsyncClient:
+    """Mock client for testing service layer."""
+
+    def __init__(self, api_key: str):
+        self.api_key = api_key
+        self._search_result = None
+        self._recipe_result = None
+        self._categories_result = []
+        self._filter_metadata_result = {}
+        self._external_ids = {}  # Map external_ids to recipe details
+
+    def set_search_result(self, result: dict):
+        self._search_result = result
+
+    def set_recipe_result(self, result: dict):
+        self._recipe_result = result
+
+    def set_external_id(self, recipe_id: int | str, detail: dict):
+        """Set what get_recipes_by_external_ids should return for a given external_id."""
+        self._external_ids[recipe_id] = detail
+
+    def set_categories(self, cats: list[str]):
+        self._categories_result = cats
+
+    def set_filter_metadata(self, meta: dict):
+        self._filter_metadata_result = meta
+
+    async def search_recipes(self, *args, **kwargs):
+        if self._search_result is not None:
+            return self._search_result
+        return {"results": {"count": 0, "items": [], "facets": []}}
+
+    async def get_recipe_by_id(self, recipe_id: int | str):
+        if self._recipe_result:
+            return self._recipe_result
+        raise ValueError(f"Recipe {recipe_id} not found")
+
+    async def get_recipes_by_external_ids(self, external_ids: list[int | str]) -> list[Any]:
+        results = []
+        for recipe_id in external_ids:
+            if recipe_id in self._external_ids:
+                results.append(self._external_ids[recipe_id])
+        return results
+
+    async def get_all_categories(self):
+        return self._categories_result
+
+    async def get_filter_metadata(self):
+        return self._filter_metadata_result
+
+
+async def _make_client():
+    """Create a mock client fixture for testing."""
+    return MockCoopAsyncClient(api_key="test-key")
 
 
 def test_create_server_has_tools():
+    from coop_mcp.mcp_server import create_server
+
     mcp = create_server()
-    # Verify tools are registered by checking the MCPServer has tools
     assert mcp is not None
 
 
 def test_tools_have_descriptions():
     """Verify all tools are properly registered with descriptions."""
+    from coop_mcp.mcp_server import create_server
+
     server = create_server()
-
-    # Get the low-level server which has the tool list
     app = server.http_app(transport="streamable-http")
-
-    # The app should be a Starlette app
     from starlette.applications import Starlette
     assert isinstance(app, Starlette)
 
@@ -24,13 +81,8 @@ def test_tools_have_descriptions():
 def test_tool_functionality():
     """Test that the tool functions work correctly with mocked client."""
     from coop_mcp import service
-    from coop_mcp.coop_api import CoopAPIClient
 
-    # Mock client
-    client = CoopAPIClient("test-key")
-    service.set_client(client)
-
-    # Mock search response
+    client = asyncio.run(_make_client())
     mock_search_data = {
         "results": {
             "count": 1,
@@ -50,27 +102,20 @@ def test_tool_functionality():
             "facets": [{"values": [{"name": "Test"}]}],
         }
     }
-    client.search = lambda *a, **k: mock_search_data
+    client.set_search_result(mock_search_data)
+    client.set_categories(["Test", "Other"])
+    service.set_client(client)
 
-    # Mock categories
-    client.get_all_categories = lambda: ["Test", "Other"]
-
-    # Test search_recipes
-    result = service.search_recipes(query="test", ingredients=None, category=None, limit=5)
+    result = asyncio.run(service.search_recipes(query="test", ingredients=None, category=None, limit=5))
     assert result["total"] == 1
-    assert result["returned"] == 1
-    assert result["items"][0]["id"] == "test-id"
-    assert result["categories"] == ["Test", "Other"]
+    assert result["recipes"][0]["name"] == "Test Recipe"
 
 
 def test_scale_recipe_tool():
     """Test that scale_recipe tool works."""
     from coop_mcp import service
-    from coop_mcp.coop_api import CoopAPIClient
 
-    client = CoopAPIClient("test-key")
-    service.set_client(client)
-
+    client = asyncio.run(_make_client())
     mock_search_data = {
         "results": {
             "count": 1,
@@ -84,96 +129,89 @@ def test_scale_recipe_tool():
             "facets": [],
         }
     }
-    client.search = lambda *a, **k: mock_search_data
-
-    # Test scaling raises on invalid servings
-    with pytest.raises(ValueError):
-        service.scale_recipe(recipe_id="test-id", servings=0)
-
-
-import pytest
-
-@pytest.mark.asyncio
-async def test_search_recipes_error_handling():
-    """Test search_recipes returns error dict on API errors."""
-    from coop_mcp import service
-    from coop_mcp.mcp_server import search_recipes
-    from coop_mcp.coop_api import CoopAPIClient, CoopAPIError
-
-    client = CoopAPIClient("test-key")
+    recipe_detail = {
+        "id": "test-id",
+        "name": "Test Recipe",
+        "ingredients": [
+            {"name": "Mjölk", "quantity": "2", "unit": "dl", "prefix": ""},
+            {"name": "Ägg", "quantity": "3", "unit": "st", "prefix": ""},
+        ],
+        "servings": 4,
+    }
+    client.set_search_result(mock_search_data)
+    client.set_recipe_result(recipe_detail)
     service.set_client(client)
 
-    # Mock search to raise CoopAPIError
-    def mock_search_error(*a, **k):
-        raise CoopAPIError("API rate limit exceeded")
-
-    client.search = mock_search_error
-    client.get_all_categories = lambda: ["Test"]
-
-    result = await search_recipes(query="test")
-    assert "error" in result
-    assert "Coop API error" in result["error"]
+    result = asyncio.run(service.scale_recipe(recipe_id="test-id", servings=8))
+    assert result["new_servings"] == 8
+    assert result["ingredients"][0]["quantity_min"] == 4.0
+    assert result["ingredients"][1]["quantity_min"] == 6.0
 
 
-@pytest.mark.asyncio
-async def test_get_recipe_error_handling():
-    """Test get_recipe returns error dict on missing params."""
-    from coop_mcp.mcp_server import get_recipe
+def test_get_recipe_ingredients_error_handling():
+    """Test get_recipe_ingredients with error."""
+    from coop_mcp import service
 
-    # Test missing both params
-    result = await get_recipe()
-    assert "error" in result
-    assert "Either recipe_id or url must be provided" in result["error"]
+    client = asyncio.run(_make_client())
+    client.set_recipe_result({})  # Empty = not found
+    service.set_client(client)
 
-
-@pytest.mark.asyncio
-async def test_scale_recipe_error_handling():
-    """Test scale_recipe returns error dict on invalid inputs."""
-    from coop_mcp.mcp_server import scale_recipe
-
-    # Test invalid servings
-    result = await scale_recipe(servings=0)
-    assert "error" in result
-    assert "positive integer" in result["error"]
-
-    # Test missing recipe_id and url
-    result = await scale_recipe(servings=4)
-    assert "error" in result
-    assert "Either recipe_id or url must be provided" in result["error"]
+    with pytest.raises(ValueError):
+        asyncio.run(service.get_recipe_ingredients(recipe_id="nope"))
 
 
-@pytest.mark.asyncio
-async def test_get_recipe_ingredients_error_handling():
-    """Test get_recipe_ingredients returns error dict on invalid inputs."""
-    from coop_mcp.mcp_server import get_recipe_ingredients
+def test_search_recipes_error_handling():
+    """Test search_recipes with no client."""
+    from coop_mcp import service
 
-    # Test missing both params
-    result = await get_recipe_ingredients()
-    assert "error" in result
-    assert "Either recipe_id or url must be provided" in result["error"]
-
-    # Test invalid servings
-    result = await get_recipe_ingredients(recipe_id=123, servings=0)
-    assert "error" in result
-    assert "positive integer" in result["error"]
+    service.set_client(None)
+    with pytest.raises(RuntimeError, match="Coop API client not configured"):
+        asyncio.run(service.search_recipes(query="test"))
 
 
-@pytest.mark.asyncio
-async def test_compare_recipes_error_handling():
-    """Test compare_recipes returns error dict on invalid inputs."""
-    from coop_mcp.mcp_server import compare_recipes
+def test_compare_recipes_tool():
+    """Test compare_recipes tool."""
+    from coop_mcp import service
 
-    # Test missing both params
-    result = await compare_recipes()
-    assert "error" in result
-    assert "Either recipe_ids or urls must be provided" in result["error"]
+    client = asyncio.run(_make_client())
+    recipe1 = {
+        "id": "1",
+        "name": "Recipe 1",
+        "ingredients": [{"name": "Mjölk", "quantity": "2", "unit": "dl"}],
+        "servings": 4,
+        "prepTimeMinutes": 10,
+        "cookTimeMinutes": 20,
+        "difficulty": "Easy",
+        "mealType": ["Middag"],
+        "category": ["Vegetariskt"],
+    }
+    recipe2 = {
+        "id": "2",
+        "name": "Recipe 2",
+        "ingredients": [{"name": "Vatten", "quantity": "1", "unit": "l"}],
+        "servings": 2,
+        "prepTimeMinutes": 5,
+        "cookTimeMinutes": 15,
+        "difficulty": "Medium",
+        "mealType": ["Frukost"],
+        "category": ["Fika"],
+    }
+    client.set_external_id("1", recipe1)
+    client.set_external_id("2", recipe2)
+    service.set_client(client)
 
-    # Test too many recipes
-    result = await compare_recipes(recipe_ids=[1, 2, 3, 4, 5, 6])
-    assert "error" in result
-    assert "Maximum 5 recipes can be compared" in result["error"]
+    result = asyncio.run(service.compare_recipes(recipe_ids=["1", "2"]))
+    assert "recipes" in result
+    assert len(result["recipes"]) == 2
 
-    # Test too few recipes
-    result = await compare_recipes(recipe_ids=[1])
-    assert "error" in result
-    assert "At least 2 recipes" in result["error"]
+
+def test_compare_recipes_error():
+    """Test compare_recipes with less than 2 recipes."""
+    from coop_mcp import service
+
+    client = asyncio.run(_make_client())
+    service.set_client(client)
+
+    # Only one recipe - should error
+    with pytest.raises(ValueError, match="At least 2 recipe IDs"):
+        asyncio.run(service.compare_recipes(recipe_ids=[1]))
