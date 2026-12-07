@@ -373,22 +373,29 @@ async def get_personal_offers(
     return {"offers": [_normalize_personal_offer(o) for o in filtered]}
 
 
-async def activate_personal_offer(offer_identifier: str) -> dict[str, Any]:
+async def activate_personal_offer(identifier: str) -> dict[str, Any]:
     """Activate a personal offer."""
     client = get_client()
-    result = await client.activate_offer(offer_identifier=offer_identifier)
+    result = await client.activate_offer(identifier=identifier)
+    return {"success": True, "offer": _normalize_personal_offer(result)}
+
+
+async def deactivate_offer(identifier: str) -> dict[str, Any]:
+    """Deactivate a personal offer (toggles via same API)."""
+    client = get_client()
+    result = await client.activate_offer(identifier=identifier)
     return {"success": True, "offer": _normalize_personal_offer(result)}
 
 
 async def add_offer_to_shopping_list(
     shopping_list_id: str | int,
-    offer_identifier: str,
+    offer: Any,
 ) -> dict[str, Any]:
     """Add a personal offer to shopping list."""
     client = get_client()
     result = await client.add_offer_to_shopping_list(
         shopping_list_id=shopping_list_id,
-        offer_identifier=offer_identifier,
+        offer=offer,
     )
     return {"success": True, "result": result}
 

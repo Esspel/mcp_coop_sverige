@@ -85,19 +85,13 @@ class CoopAsyncClient:
     ) -> dict[str, Any]:
         """Search recipes."""
         client = await self._ensure_client()
+        # Only pass supported params to underlying library: query and categories
+        categories = [category] if category else None
         result = await client.search_recipes(
             query=query,
-            ingredients=ingredients,
-            category=category,
-            meal_type=meal_type,
-            difficulty=difficulty,
-            max_time_minutes=max_time_minutes,
-            min_rating=min_rating,
-            special_diet=special_diet,
-            limit=limit,
-            sort_by=sort_by,
+            categories=categories,
         )
-        # Apply local filters for AND/OR/NOT semantics
+        # Apply all other filters locally
         if must:
             result = self._apply_must_filter(result, must)
         if should:
@@ -106,6 +100,21 @@ class CoopAsyncClient:
             result = self._apply_must_not_filter(result, must_not)
         if ingredients:
             result = await self._apply_ingredients_filter(result, ingredients)
+        # Apply meal_type, difficulty, max_time_minutes, min_rating, special_diet filters
+        if meal_type or difficulty or max_time_minutes or min_rating or special_diet:
+            result = self._apply_additional_filters(
+                result,
+                meal_type=meal_type,
+                difficulty=difficulty,
+                max_time_minutes=max_time_minutes,
+                min_rating=min_rating,
+                special_diet=special_diet,
+            )
+        # Apply limit
+        if limit and result.get("results", {}).get("items"):
+            items = result["results"]["items"]
+            result["results"]["items"] = items[:limit]
+            result["results"]["count"] = len(result["results"]["items"])
         return result
 
     # Recipe detail
@@ -123,15 +132,23 @@ class CoopAsyncClient:
     async def get_all_categories(self) -> list[str]:
         """Get all categories."""
         client = await self._ensure_client()
-        result = await client.search_recipes(query="", limit=1)
-        categories = result.get("facets", {}).get("category", [])
-        return [c.get("value") for c in categories if c.get("value")]
+        result = await client.search_recipes(query="")
+        raw = getattr(result, "raw", result)
+        facets = raw.get("results", {}).get("facets", []) if isinstance(raw, dict) else []
+        categories = []
+        for facet in facets:
+            for value in facet.get("values", []):
+                name = value.get("value") or value.get("name")
+                if name and name not in categories:
+                    categories.append(name)
+        return categories
 
     async def get_filter_metadata(self) -> dict[str, Any]:
         """Get filter metadata (categories, meal types, difficulties, special diets)."""
         client = await self._ensure_client()
-        result = await client.search_recipes(query="", limit=1)
-        facets = result.get("facets", {})
+        result = await client.search_recipes(query="")
+        raw = getattr(result, "raw", result)
+        facets = raw.get("results", {}).get("facets", []) if isinstance(raw, dict) else []
         return {
             "categories": [c.get("value") for c in facets.get("category", []) if c.get("value")],
             "meal_types": [c.get("value") for c in facets.get("meal_type", []) if c.get("value")],
@@ -259,6 +276,70 @@ class CoopAsyncClient:
         data["results"]["items"] = filtered_items
         data["results"]["count"] = len(filtered_items)
         return data
+
+    def _apply_additional_filters(
+        self,
+        data: dict[str, Any],
+        meal_type: list[str] | None = None,
+        difficulty: str | None = None,
+        max_time_minutes: int | None = None,
+        min_rating: float | None = None,
+        special_diet: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Apply additional filters locally (meal_type, difficulty, max_time, min_rating, special_diet)."""
+        items = data.get("results", {}).get("items", [])
+        filtered_items = []
+        for item in items:
+            if self._item_matches_additional_filters(
+                item,
+                meal_type=meal_type,
+                difficulty=difficulty,
+                max_time_minutes=max_time_minutes,
+                min_rating=min_rating,
+                special_diet=special_diet,
+            ):
+                filtered_items.append(item)
+        data["results"] = data.get("results", {})
+        data["results"]["items"] = filtered_items
+        data["results"]["count"] = len(filtered_items)
+        return data
+
+    def _item_matches_additional_filters(
+        self,
+        item: dict[str, Any],
+        meal_type: list[str] | None = None,
+        difficulty: str | None = None,
+        max_time_minutes: int | None = None,
+        min_rating: float | None = None,
+        special_diet: list[str] | None = None,
+    ) -> bool:
+        """Check if item matches additional filter criteria."""
+        # meal_type check (categories can contain meal types)
+        if meal_type:
+            item_categories = item.get("categories", [])
+            if not any(mt in item_categories for mt in meal_type):
+                return False
+        # difficulty check
+        if difficulty:
+            item_difficulty = item.get("difficulty")
+            if item_difficulty != difficulty:
+                return False
+        # max_time_minutes check
+        if max_time_minutes:
+            cooking_time = item.get("cooking_time") or item.get("cookingTime")
+            if cooking_time and cooking_time > max_time_minutes:
+                return False
+        # min_rating check
+        if min_rating:
+            rating = item.get("rating") or item.get("averageRating") or item.get("average_rating")
+            if rating and rating < min_rating:
+                return False
+        # special_diet check
+        if special_diet:
+            item_special_diets = item.get("special_diets", []) or item.get("special_diet", []) or item.get("specialDiets", [])
+            if not any(sd in item_special_diets for sd in special_diet):
+                return False
+        return True
 
     def _item_matches_any_condition(
         self, item: dict[str, Any], conditions: list[dict[str, Any]]
@@ -411,7 +492,7 @@ class CoopAsyncClient:
         client = await self._ensure_client()
         return await client.update_item_in_shopping_list(
             shopping_list_id=shopping_list_id,
-            item_id=item_id,
+            product_id=item_id,
             name=name,
             quantity=quantity,
             unit=unit,
@@ -428,7 +509,7 @@ class CoopAsyncClient:
         client = await self._ensure_client()
         return await client.delete_item_from_shopping_list(
             shopping_list_id=shopping_list_id,
-            item_id=item_id,
+            product_id=item_id,
         )
 
     async def execute_shopping_list_actions(
@@ -449,21 +530,21 @@ class CoopAsyncClient:
         client = await self._ensure_client()
         return await client.get_personal_offers()
 
-    async def activate_offer(self, offer_identifier: str) -> Any:
+    async def activate_offer(self, identifier: str) -> Any:
         """Activate an offer."""
         client = await self._ensure_client()
-        return await client.activate_offer(offer_identifier=offer_identifier)
+        return await client.activate_offer(identifier=identifier)
 
     async def add_offer_to_shopping_list(
         self,
         shopping_list_id: str | int,
-        offer_identifier: str,
+        offer: Any,
     ) -> Any:
         """Add offer to shopping list."""
         client = await self._ensure_client()
         return await client.add_offer_to_shopping_list(
             shopping_list_id=shopping_list_id,
-            offer_identifier=offer_identifier,
+            offer=offer,
         )
 
     # Stores
@@ -477,7 +558,6 @@ class CoopAsyncClient:
         latitude: float,
         longitude: float,
         radius_km: float = 50,
-        limit: int = 20,
     ) -> list[Any]:
         """Get stores by coordinates."""
         client = await self._ensure_client()
@@ -485,7 +565,6 @@ class CoopAsyncClient:
             latitude=latitude,
             longitude=longitude,
             radius_km=radius_km,
-            limit=limit,
         )
 
     async def get_store_info(self, ledger_account_number: str | int) -> Any:
@@ -493,10 +572,10 @@ class CoopAsyncClient:
         client = await self._ensure_client()
         return await client.get_store_info(ledger_account_number=ledger_account_number)
 
-    async def get_sorting_groups(self, store_id: str | int) -> list[Any]:
+    async def get_sorting_groups(self, store_ledger_account_number: str | int) -> list[Any]:
         """Get sorting groups for a store."""
         client = await self._ensure_client()
-        return await client.get_sorting_groups(store_id=store_id)
+        return await client.get_sorting_groups(store_ledger_account_number=store_ledger_account_number)
 
     # Purchase History
     async def get_purchase_history(

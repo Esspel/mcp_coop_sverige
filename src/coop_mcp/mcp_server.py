@@ -593,12 +593,12 @@ async def execute_shopping_list_actions(
 )
 async def add_offer_to_shopping_list(
     shopping_list_id: str | int,
-    offer_identifier: str,
+    offer: Any,
 ) -> dict[str, Any]:
     try:
         result = await service.add_offer_to_shopping_list(
             shopping_list_id=shopping_list_id,
-            offer_identifier=offer_identifier,
+            offer=offer,
         )
         return result
     except CoopAPIError as e:
