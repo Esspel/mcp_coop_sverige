@@ -4,7 +4,7 @@ import asyncio
 
 import pytest
 
-from coop_mcp.coop_api import CoopAsyncClient, CoopAPIError
+from coop_mcp.coop_api import CoopAPIError, CoopAsyncClient
 
 
 def make_client():

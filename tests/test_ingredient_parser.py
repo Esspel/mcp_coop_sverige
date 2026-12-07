@@ -1,12 +1,10 @@
-import pytest
 
 from coop_mcp.ingredient_parser import (
+    ParsedIngredient,
+    format_quantity,
     parse_ingredient,
     parse_ingredients,
     scale_ingredients,
-    ParsedIngredient,
-    format_quantity,
-    ingredient_to_dict,
 )
 
 

@@ -1,4 +1,3 @@
-import pytest
 
 from coop_mcp.scaling import parse_quantity, scale_ingredients
 

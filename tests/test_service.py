@@ -5,8 +5,6 @@ import asyncio
 import pytest
 
 from coop_mcp import service
-from coop_mcp.coop_api import CoopAsyncClient, CoopAPIError
-from coop_mcp.ingredient_parser import ParsedIngredient
 
 
 class MockCoopAsyncClient:

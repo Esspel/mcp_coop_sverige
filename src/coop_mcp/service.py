@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from .config import COOP_WEBSITE_BASE_URL, SHOPPING_LIST_BASE
-from .coop_api import CoopAsyncClient, CoopAPIError
+from .config import COOP_WEBSITE_BASE_URL
+from .coop_api import CoopAPIError, CoopAsyncClient
 from .ingredient_parser import (
     ingredient_to_dict,
     parse_ingredients,

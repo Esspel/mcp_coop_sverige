@@ -9,7 +9,7 @@ from typing import Any
 from fastmcp import FastMCP
 from fastmcp.apps import FastMCPApp
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, JSONResponse
+from starlette.responses import JSONResponse
 
 from . import service
 from .config import MAX_LIMIT, MIN_LIMIT
@@ -126,7 +126,6 @@ async def search_recipes(
     should: str | list[dict[str, Any]] | None = None,
     must_not: str | list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    from .config import MAX_LIMIT, MIN_LIMIT
 
     if query is not None and len(query) > 200:
         query = query[:200]

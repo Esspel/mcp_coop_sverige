@@ -1,6 +1,4 @@
-import json
 
-import pytest
 
 from coop_mcp.jsonld_parser import parse_recipe_json_ld
 
