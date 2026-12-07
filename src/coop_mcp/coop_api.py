@@ -4,18 +4,22 @@ from __future__ import annotations
 
 from typing import Any
 
-from coop_api import CoopAsyncClient as CoopAsyncClientBase
+import aiohttp
+from coop_api import CoopAsyncClient as CoopAsyncClientBase  # type: ignore[import-untyped]
 
 
 class CoopAPIError(Exception):
     """Custom exception for Coop API errors."""
+
     pass
 
 
 class CoopAsyncClient:
     """Wrapper providing the interface expected by the MCP service layer."""
 
-    def __init__(self, api_key: str, session=None, session_cookie: str = "") -> None:
+    def __init__(
+        self, api_key: str, session: aiohttp.ClientSession | None = None, session_cookie: str = ""
+    ) -> None:
         """Initialize the wrapper.
 
         Args:
@@ -34,6 +38,7 @@ class CoopAsyncClient:
         """Lazy-initialize the underlying CoopAsyncClient."""
         if self._client is None:
             import aiohttp
+
             if self._session is None:
                 self._session = aiohttp.ClientSession()
             self._client = CoopAsyncClientBase(
@@ -95,22 +100,26 @@ class CoopAsyncClient:
                 special_diet=special_diet,
             )
         # Apply limit
-        if limit and result.get("results", {}).get("items"):
+        if limit and isinstance(result, dict) and result.get("results", {}).get("items"):
             items = result["results"]["items"]
             result["results"]["items"] = items[:limit]
             result["results"]["count"] = len(result["results"]["items"])
-        return result
+        return result if isinstance(result, dict) else {}
 
     # Recipe detail
-    async def get_recipe_by_id(self, recipe_id: int | str) -> Any:
+    async def get_recipe_by_id(self, recipe_id: int | str) -> dict[str, Any]:
         """Get recipe by ID."""
         client = await self._ensure_client()
-        return await client.get_recipe_by_id(recipe_id)
+        result = await client.get_recipe_by_id(recipe_id)
+        return result if isinstance(result, dict) else {}
 
-    async def get_recipes_by_external_ids(self, external_ids: list[int | str]) -> list[Any]:
+    async def get_recipes_by_external_ids(
+        self, external_ids: list[int | str]
+    ) -> list[dict[str, Any]]:
         """Get multiple recipes by external IDs."""
         client = await self._ensure_client()
-        return await client.get_recipes_by_external_ids(external_ids)
+        result = await client.get_recipes_by_external_ids(external_ids)
+        return result if isinstance(result, list) else []
 
     # Category and filter metadata
     async def get_all_categories(self) -> list[str]:
@@ -127,17 +136,31 @@ class CoopAsyncClient:
                     categories.append(name)
         return categories
 
-    async def get_filter_metadata(self) -> dict[str, Any]:
+    async def get_filter_metadata(self) -> dict[str, list[str]]:
         """Get filter metadata (categories, meal types, difficulties, special diets)."""
         client = await self._ensure_client()
         result = await client.search_recipes(query="")
         raw = getattr(result, "raw", result)
-        facets = raw.get("results", {}).get("facets", []) if isinstance(raw, dict) else []
+        facets_dict: dict[str, list[dict[str, Any]]] = {}
+        if isinstance(raw, dict):
+            facets = raw.get("results", {}).get("facets", [])
+            for facet in facets:
+                name = facet.get("name")
+                if name:
+                    facets_dict[name] = facet.get("values", [])
         return {
-            "categories": [c.get("value") for c in facets.get("category", []) if c.get("value")],
-            "meal_types": [c.get("value") for c in facets.get("meal_type", []) if c.get("value")],
-            "difficulties": [c.get("value") for c in facets.get("difficulty", []) if c.get("value")],
-            "special_diets": [c.get("value") for c in facets.get("special_diet", []) if c.get("value")],
+            "categories": [
+                c.get("value", "") for c in facets_dict.get("category", []) if c.get("value")
+            ],
+            "meal_types": [
+                c.get("value", "") for c in facets_dict.get("meal_type", []) if c.get("value")
+            ],
+            "difficulties": [
+                c.get("value", "") for c in facets_dict.get("difficulty", []) if c.get("value")
+            ],
+            "special_diets": [
+                c.get("value", "") for c in facets_dict.get("special_diet", []) if c.get("value")
+            ],
         }
 
     # ------------------------------------------------------------------
@@ -270,7 +293,7 @@ class CoopAsyncClient:
         min_rating: float | None = None,
         special_diet: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Apply additional filters locally (meal_type, difficulty, max_time, min_rating, special_diet)."""
+        """Apply additional filters locally."""
         items = data.get("results", {}).get("items", [])
         filtered_items = []
         for item in items:
@@ -320,7 +343,11 @@ class CoopAsyncClient:
                 return False
         # special_diet check
         if special_diet:
-            item_special_diets = item.get("special_diets", []) or item.get("special_diet", []) or item.get("specialDiets", [])
+            item_special_diets = (
+                item.get("special_diets", [])
+                or item.get("special_diet", [])
+                or item.get("specialDiets", [])
+            )
             if not any(sd in item_special_diets for sd in special_diet):
                 return False
         return True
@@ -407,36 +434,42 @@ class CoopAsyncClient:
         return data
 
     # Loyalty
-    async def get_loyalty_balance(self) -> Any:
+    async def get_loyalty_balance(self) -> dict[str, Any]:
         """Get loyalty balance."""
         client = await self._ensure_client()
-        return await client.get_loyalty_balance()
+        result = await client.get_loyalty_balance()
+        return result if isinstance(result, dict) else {}
 
-    async def get_loyalty_summary_yearly(self) -> Any:
+    async def get_loyalty_summary_yearly(self) -> dict[str, Any]:
         """Get yearly loyalty summary."""
         client = await self._ensure_client()
-        return await client.get_loyalty_summary_yearly()
+        result = await client.get_loyalty_summary_yearly()
+        return result if isinstance(result, dict) else {}
 
-    async def get_loyalty_timeline(self) -> Any:
+    async def get_loyalty_timeline(self) -> list[dict[str, Any]]:
         """Get loyalty timeline."""
         client = await self._ensure_client()
-        return await client.get_loyalty_timeline()
+        result = await client.get_loyalty_timeline()
+        return result if isinstance(result, list) else []
 
     # Shopping Lists
-    async def get_shopping_lists(self) -> list[Any]:
+    async def get_shopping_lists(self) -> list[dict[str, Any]]:
         """Get all shopping lists."""
         client = await self._ensure_client()
-        return await client.get_shopping_lists()
+        result = await client.get_shopping_lists()
+        return result if isinstance(result, list) else []
 
-    async def create_shopping_list(self, name: str) -> Any:
+    async def create_shopping_list(self, name: str) -> dict[str, Any]:
         """Create a new shopping list."""
         client = await self._ensure_client()
-        return await client.create_shopping_list(name=name)
+        result = await client.create_shopping_list(name=name)
+        return result if isinstance(result, dict) else {}
 
-    async def delete_shopping_list(self, shopping_list_id: str | int) -> Any:
+    async def delete_shopping_list(self, shopping_list_id: str | int) -> dict[str, Any]:
         """Delete a shopping list."""
         client = await self._ensure_client()
-        return await client.delete_shopping_list(shopping_list_id=shopping_list_id)
+        result = await client.delete_shopping_list(shopping_list_id=shopping_list_id)
+        return result if isinstance(result, dict) else {}
 
     async def add_item_to_shopping_list(
         self,
@@ -448,10 +481,10 @@ class CoopAsyncClient:
         is_checked: bool = False,
         recipe_id: int | None = None,
         product_id: int | None = None,
-    ) -> Any:
+    ) -> dict[str, Any]:
         """Add item to shopping list."""
         client = await self._ensure_client()
-        return await client.add_item_to_shopping_list(
+        result = await client.add_item_to_shopping_list(
             shopping_list_id=shopping_list_id,
             name=name,
             quantity=quantity,
@@ -461,6 +494,7 @@ class CoopAsyncClient:
             recipe_id=recipe_id,
             product_id=product_id,
         )
+        return result if isinstance(result, dict) else {}
 
     async def update_item_in_shopping_list(
         self,
@@ -471,10 +505,10 @@ class CoopAsyncClient:
         unit: str | None = None,
         sorting_group: str | None = None,
         is_checked: bool | None = None,
-    ) -> Any:
+    ) -> dict[str, Any]:
         """Update item in shopping list."""
         client = await self._ensure_client()
-        return await client.update_item_in_shopping_list(
+        result = await client.update_item_in_shopping_list(
             shopping_list_id=shopping_list_id,
             product_id=item_id,
             name=name,
@@ -483,90 +517,105 @@ class CoopAsyncClient:
             sorting_group=sorting_group,
             is_checked=is_checked,
         )
+        return result if isinstance(result, dict) else {}
 
     async def delete_item_from_shopping_list(
         self,
         shopping_list_id: str | int,
         item_id: str | int,
-    ) -> Any:
+    ) -> dict[str, Any]:
         """Delete item from shopping list."""
         client = await self._ensure_client()
-        return await client.delete_item_from_shopping_list(
+        result = await client.delete_item_from_shopping_list(
             shopping_list_id=shopping_list_id,
             product_id=item_id,
         )
+        return result if isinstance(result, dict) else {}
 
     async def execute_shopping_list_actions(
         self,
         shopping_list_id: str | int,
         actions: list[dict[str, Any]],
-    ) -> Any:
+    ) -> dict[str, Any]:
         """Execute multiple actions on a shopping list."""
         client = await self._ensure_client()
-        return await client.execute_shopping_list_actions(
+        result = await client.execute_shopping_list_actions(
             shopping_list_id=shopping_list_id,
             actions=actions,
         )
+        return result if isinstance(result, dict) else {}
 
     # Personal Offers
-    async def get_personal_offers(self) -> list[Any]:
+    async def get_personal_offers(self) -> list[dict[str, Any]]:
         """Get personal offers."""
         client = await self._ensure_client()
-        return await client.get_personal_offers()
+        result = await client.get_personal_offers()
+        return result if isinstance(result, list) else []
 
-    async def activate_offer(self, identifier: str) -> Any:
+    async def activate_offer(self, identifier: str) -> dict[str, Any]:
         """Activate an offer."""
         client = await self._ensure_client()
-        return await client.activate_offer(identifier=identifier)
+        result = await client.activate_offer(identifier=identifier)
+        return result if isinstance(result, dict) else {}
 
     async def add_offer_to_shopping_list(
         self,
         shopping_list_id: str | int,
         offer: Any,
-    ) -> Any:
+    ) -> dict[str, Any]:
         """Add offer to shopping list."""
         client = await self._ensure_client()
-        return await client.add_offer_to_shopping_list(
+        result = await client.add_offer_to_shopping_list(
             shopping_list_id=shopping_list_id,
             offer=offer,
         )
+        return result if isinstance(result, dict) else {}
 
     # Stores
-    async def get_favorite_stores(self) -> list[Any]:
+    async def get_favorite_stores(self) -> list[dict[str, Any]]:
         """Get favorite stores."""
         client = await self._ensure_client()
-        return await client.get_favorite_stores()
+        result = await client.get_favorite_stores()
+        return result if isinstance(result, list) else []
 
     async def get_stores_by_coordinates(
         self,
         latitude: float,
         longitude: float,
         radius_km: float = 50,
-    ) -> list[Any]:
+    ) -> list[dict[str, Any]]:
         """Get stores by coordinates."""
         client = await self._ensure_client()
-        return await client.get_stores_by_coordinates(
+        result = await client.get_stores_by_coordinates(
             latitude=latitude,
             longitude=longitude,
             radius_km=radius_km,
         )
+        return result if isinstance(result, list) else []
 
-    async def get_store_info(self, ledger_account_number: str | int) -> Any:
+    async def get_store_info(self, ledger_account_number: str | int) -> dict[str, Any]:
         """Get store info by ledger account number."""
         client = await self._ensure_client()
-        return await client.get_store_info(ledger_account_number=ledger_account_number)
+        result = await client.get_store_info(ledger_account_number=ledger_account_number)
+        return result if isinstance(result, dict) else {}
 
-    async def get_sorting_groups(self, store_ledger_account_number: str | int) -> list[Any]:
+    async def get_sorting_groups(
+        self, store_ledger_account_number: str | int
+    ) -> list[dict[str, Any]]:
         """Get sorting groups for a store."""
         client = await self._ensure_client()
-        return await client.get_sorting_groups(store_ledger_account_number=store_ledger_account_number)
+        result = await client.get_sorting_groups(
+            store_ledger_account_number=store_ledger_account_number
+        )
+        return result if isinstance(result, list) else []
 
     # Purchase History
     async def get_purchase_history(
         self,
         year: int | None = None,
         month: int | None = None,
-    ) -> Any:
+    ) -> dict[str, Any]:
         """Get purchase history."""
         client = await self._ensure_client()
-        return await client.get_purchase_history(year=year, month=month)
+        result = await client.get_purchase_history(year=year, month=month)
+        return result if isinstance(result, dict) else {}

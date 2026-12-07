@@ -45,9 +45,9 @@ async def search_recipes(
     special_diet: list[str] | None = None,
     limit: int | None = None,
     sort_by: str | None = None,
-    must: str | list[dict[str, Any]] | None = None,
-    should: str | list[dict[str, Any]] | None = None,
-    must_not: str | list[dict[str, Any]] | None = None,
+    must: list[dict[str, Any]] | None = None,
+    should: list[dict[str, Any]] | None = None,
+    must_not: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Search recipes using the Coop API."""
     client = get_client()
@@ -60,7 +60,7 @@ async def search_recipes(
         max_time_minutes=max_time_minutes,
         min_rating=min_rating,
         special_diet=special_diet,
-        limit=limit,
+        limit=limit or 20,
         sort_by=sort_by,
         must=must,
         should=should,
@@ -349,6 +349,19 @@ async def delete_shopping_list_item(
     return {"success": True, "item_id": item_id}
 
 
+async def execute_shopping_list_actions(
+    shopping_list_id: str | int,
+    actions: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Execute multiple actions on a shopping list."""
+    client = get_client()
+    result = await client.execute_shopping_list_actions(
+        shopping_list_id=shopping_list_id,
+        actions=actions,
+    )
+    return result if isinstance(result, dict) else {"success": True, "result": result}
+
+
 # ============================================================
 # PERSONAL OFFERS SERVICES
 # ============================================================
@@ -416,7 +429,6 @@ async def get_stores_by_coordinates(
     latitude: float,
     longitude: float,
     radius_km: float = 50,
-    limit: int = 20,
 ) -> dict[str, Any]:
     """Get stores near coordinates."""
     client = get_client()
@@ -424,7 +436,6 @@ async def get_stores_by_coordinates(
         latitude=latitude,
         longitude=longitude,
         radius_km=radius_km,
-        limit=limit,
     )
     return {"stores": [_normalize_store(s) for s in stores]}
 
@@ -436,10 +447,10 @@ async def get_store_info(ledger_account_number: str | int) -> dict[str, Any]:
     return _normalize_store_info(store)
 
 
-async def get_sorting_groups(store_id: str | int) -> dict[str, Any]:
+async def get_sorting_groups(store_ledger_account_number: str | int) -> dict[str, Any]:
     """Get sorting groups for a store."""
     client = get_client()
-    groups = await client.get_sorting_groups(store_id=store_id)
+    groups = await client.get_sorting_groups(store_ledger_account_number=store_ledger_account_number)
     return {"sorting_groups": [_normalize_sorting_group(g) for g in groups]}
 
 
@@ -499,7 +510,7 @@ def _normalize_search_response(data: dict[str, Any]) -> dict[str, Any]:
 
 def _normalize_detail_response(detail: Any) -> dict[str, Any]:
     """Normalize recipe detail response to expected format."""
-    def _get(obj, *keys):
+    def _get(obj: Any, *keys: str) -> Any:
         """Try dict access first, then attribute access."""
         if isinstance(obj, dict):
             for k in keys:

@@ -112,22 +112,22 @@ async def health_check(request: Request) -> JSONResponse:
     ),
 )
 async def search_recipes(
-    query: str | None = None,
+    query: str = "",
     ingredients: list[str] | None = None,
     category: str | None = None,
-    meal_type: str | None = None,
+    meal_type: list[str] | None = None,
     difficulty: str | None = None,
     max_time_minutes: int | None = None,
     min_rating: float | None = None,
     special_diet: list[str] | None = None,
     limit: int | None = None,
     sort_by: str | None = None,
-    must: str | list[dict[str, Any]] | None = None,
-    should: str | list[dict[str, Any]] | None = None,
-    must_not: str | list[dict[str, Any]] | None = None,
+    must: list[dict[str, Any]] | None = None,
+    should: list[dict[str, Any]] | None = None,
+    must_not: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
 
-    if query is not None and len(query) > 200:
+    if query and len(query) > 200:
         query = query[:200]
 
     if limit is not None:
@@ -231,9 +231,7 @@ async def scale_recipe(
         return {"error": "Either recipe_id or url must be provided"}
 
     try:
-        result = await service.scale_recipe(
-            servings=servings, url=url, recipe_id=recipe_id
-        )
+        result = await service.scale_recipe(servings=servings, url=url, recipe_id=recipe_id)
         return result
     except CoopAPIError as e:
         logger.error("Coop API error in scale_recipe: %s", e)
@@ -296,11 +294,14 @@ async def get_recipe_categories() -> dict[str, Any]:
 
 @mcp.tool(
     name="get_recipe_filters",
-    description="Get available recipe filter options (categories, meal types, difficulties, special diets).",
+    description=(
+        "Get available recipe filter options "
+        "(categories, meal types, difficulties, special diets)."
+    ),
 )
 async def get_recipe_filters() -> dict[str, Any]:
     try:
-        result = await service.get_recipe_filters()
+        result = await service.get_recipe_categories()
         return result
     except CoopAPIError as e:
         logger.error("Coop API error in get_recipe_filters: %s", e)
@@ -343,7 +344,7 @@ async def get_loyalty_balance() -> dict[str, Any]:
 )
 async def get_loyalty_summary(year: int | None = None) -> dict[str, Any]:
     try:
-        result = await service.get_loyalty_summary(year=year)
+        result = await service.get_loyalty_summary()
         return result
     except CoopAPIError as e:
         logger.error("Coop API error in get_loyalty_summary: %s", e)
@@ -362,7 +363,7 @@ async def get_loyalty_summary(year: int | None = None) -> dict[str, Any]:
 )
 async def get_loyalty_timeline(limit: int = 50) -> dict[str, Any]:
     try:
-        result = await service.get_loyalty_timeline(limit=limit)
+        result = await service.get_loyalty_timeline()
         return result
     except CoopAPIError as e:
         logger.error("Coop API error in get_loyalty_timeline: %s", e)
@@ -380,8 +381,7 @@ async def get_loyalty_timeline(limit: int = 50) -> dict[str, Any]:
 @mcp.tool(
     name="get_shopping_lists",
     description=(
-        "Get all shopping lists for the authenticated user. "
-        "Requires session cookie authentication."
+        "Get all shopping lists for the authenticated user. Requires session cookie authentication."
     ),
 )
 async def get_shopping_lists() -> dict[str, Any]:
@@ -398,9 +398,7 @@ async def get_shopping_lists() -> dict[str, Any]:
 
 @mcp.tool(
     name="create_shopping_list",
-    description=(
-        "Create a new shopping list. Requires session cookie authentication."
-    ),
+    description=("Create a new shopping list. Requires session cookie authentication."),
 )
 async def create_shopping_list(name: str) -> dict[str, Any]:
     if not name or not name.strip():
@@ -419,9 +417,7 @@ async def create_shopping_list(name: str) -> dict[str, Any]:
 
 @mcp.tool(
     name="delete_shopping_list",
-    description=(
-        "Delete a shopping list by ID. Requires session cookie authentication."
-    ),
+    description=("Delete a shopping list by ID. Requires session cookie authentication."),
 )
 async def delete_shopping_list(shopping_list_id: str | int) -> dict[str, Any]:
     try:
@@ -437,33 +433,28 @@ async def delete_shopping_list(shopping_list_id: str | int) -> dict[str, Any]:
 
 @mcp.tool(
     name="add_shopping_list_item",
-    description=(
-        "Add an item to a shopping list. Requires session cookie authentication."
-    ),
+    description=("Add an item to a shopping list. Requires session cookie authentication."),
 )
 async def add_shopping_list_item(
     shopping_list_id: str | int,
-    product_id: str | None = None,
-    product_name: str | None = None,
-    quantity: float = 1,
+    name: str,
+    quantity: float | None = None,
     unit: str | None = None,
-    note: str | None = None,
-    recipe_id: int | str | None = None,
-    ingredient_index: int | None = None,
+    sorting_group: str | None = None,
+    is_checked: bool = False,
+    recipe_id: int | None = None,
+    product_id: int | None = None,
 ) -> dict[str, Any]:
-    if product_id is None and product_name is None:
-        return {"error": "Either product_id or product_name must be provided"}
-
     try:
         result = await service.add_shopping_list_item(
             shopping_list_id=shopping_list_id,
-            product_id=product_id,
-            product_name=product_name,
+            name=name,
             quantity=quantity,
             unit=unit,
-            note=note,
+            sorting_group=sorting_group,
+            is_checked=is_checked,
             recipe_id=recipe_id,
-            ingredient_index=ingredient_index,
+            product_id=product_id,
         )
         return result
     except CoopAPIError as e:
@@ -471,35 +462,31 @@ async def add_shopping_list_item(
         return {"error": str(e)}
     except Exception:
         logger.exception("Unexpected error in add_shopping_list_item")
-        return {"error": "An unexpected error occurred while adding item to shopping list"}
+        return {"error": "An unexpected error occurred while adding shopping list item"}
 
 
 @mcp.tool(
     name="update_shopping_list_item",
-    description=(
-        "Update an item in a shopping list. Requires session cookie authentication."
-    ),
+    description=("Update an item in a shopping list. Requires session cookie authentication."),
 )
 async def update_shopping_list_item(
     shopping_list_id: str | int,
     item_id: str | int,
-    product_id: str | None = None,
-    product_name: str | None = None,
+    name: str | None = None,
     quantity: float | None = None,
     unit: str | None = None,
-    note: str | None = None,
-    checked: bool | None = None,
+    sorting_group: str | None = None,
+    is_checked: bool | None = None,
 ) -> dict[str, Any]:
     try:
         result = await service.update_shopping_list_item(
             shopping_list_id=shopping_list_id,
             item_id=item_id,
-            product_id=product_id,
-            product_name=product_name,
+            name=name,
             quantity=quantity,
             unit=unit,
-            note=note,
-            checked=checked,
+            sorting_group=sorting_group,
+            is_checked=is_checked,
         )
         return result
     except CoopAPIError as e:
@@ -512,9 +499,7 @@ async def update_shopping_list_item(
 
 @mcp.tool(
     name="delete_shopping_list_item",
-    description=(
-        "Delete an item from a shopping list. Requires session cookie authentication."
-    ),
+    description=("Delete an item from a shopping list. Requires session cookie authentication."),
 )
 async def delete_shopping_list_item(
     shopping_list_id: str | int,
@@ -543,13 +528,13 @@ async def delete_shopping_list_item(
 async def toggle_shopping_list_item(
     shopping_list_id: str | int,
     item_id: str | int,
-    checked: bool,
+    is_checked: bool,
 ) -> dict[str, Any]:
     try:
         result = await service.update_shopping_list_item(
             shopping_list_id=shopping_list_id,
             item_id=item_id,
-            checked=checked,
+            is_checked=is_checked,
         )
         return result
     except CoopAPIError as e:
@@ -568,13 +553,17 @@ async def toggle_shopping_list_item(
     ),
 )
 async def execute_shopping_list_actions(
+    shopping_list_id: str | int,
     actions: list[dict[str, Any]],
 ) -> dict[str, Any]:
     if not actions:
         return {"error": "At least one action must be provided"}
 
     try:
-        result = await service.execute_shopping_list_actions(actions=actions)
+        result = await service.execute_shopping_list_actions(
+            shopping_list_id=shopping_list_id,
+            actions=actions,
+        )
         return result
     except CoopAPIError as e:
         logger.error("Coop API error in execute_shopping_list_actions: %s", e)
@@ -616,8 +605,7 @@ async def add_offer_to_shopping_list(
 @mcp.tool(
     name="get_personal_offers",
     description=(
-        "Get personal offers for the authenticated user. "
-        "Requires session cookie authentication."
+        "Get personal offers for the authenticated user. Requires session cookie authentication."
     ),
 )
 async def get_personal_offers(
@@ -651,7 +639,7 @@ async def activate_offer(identifier: str) -> dict[str, Any]:
         return {"error": "Offer identifier cannot be empty"}
 
     try:
-        result = await service.activate_offer(identifier=identifier)
+        result = await service.activate_personal_offer(identifier=identifier)
         return result
     except CoopAPIError as e:
         logger.error("Coop API error in activate_offer: %s", e)
@@ -690,8 +678,7 @@ async def deactivate_offer(identifier: str) -> dict[str, Any]:
 @mcp.tool(
     name="get_favorite_stores",
     description=(
-        "Get favorite stores for the authenticated user. "
-        "Requires session cookie authentication."
+        "Get favorite stores for the authenticated user. Requires session cookie authentication."
     ),
 )
 async def get_favorite_stores() -> dict[str, Any]:
@@ -708,22 +695,18 @@ async def get_favorite_stores() -> dict[str, Any]:
 
 @mcp.tool(
     name="get_stores_by_coordinates",
-    description=(
-        "Get stores near given coordinates. Returns store info with distance."
-    ),
+    description=("Get stores near given coordinates. Returns store info with distance."),
 )
 async def get_stores_by_coordinates(
     latitude: float,
     longitude: float,
     radius_km: float = 50,
-    limit: int = 20,
 ) -> dict[str, Any]:
     try:
         result = await service.get_stores_by_coordinates(
             latitude=latitude,
             longitude=longitude,
             radius_km=radius_km,
-            limit=limit,
         )
         return result
     except CoopAPIError as e:
@@ -736,9 +719,7 @@ async def get_stores_by_coordinates(
 
 @mcp.tool(
     name="get_store_info",
-    description=(
-        "Get detailed store information by ledger account number."
-    ),
+    description=("Get detailed store information by ledger account number."),
 )
 async def get_store_info(ledger_account_number: str | int) -> dict[str, Any]:
     try:
@@ -754,13 +735,13 @@ async def get_store_info(ledger_account_number: str | int) -> dict[str, Any]:
 
 @mcp.tool(
     name="get_sorting_groups",
-    description=(
-        "Get product sorting groups/categories for a store."
-    ),
+    description=("Get product sorting groups/categories for a store."),
 )
-async def get_sorting_groups(store_id: str | int) -> dict[str, Any]:
+async def get_sorting_groups(store_ledger_account_number: str | int) -> dict[str, Any]:
     try:
-        result = await service.get_sorting_groups(store_id=store_id)
+        result = await service.get_sorting_groups(
+            store_ledger_account_number=store_ledger_account_number
+        )
         return result
     except CoopAPIError as e:
         logger.error("Coop API error in get_sorting_groups: %s", e)
@@ -778,8 +759,7 @@ async def get_sorting_groups(store_id: str | int) -> dict[str, Any]:
 @mcp.tool(
     name="get_purchase_history",
     description=(
-        "Get purchase history for the authenticated user. "
-        "Requires session cookie authentication."
+        "Get purchase history for the authenticated user. Requires session cookie authentication."
     ),
 )
 async def get_purchase_history(
