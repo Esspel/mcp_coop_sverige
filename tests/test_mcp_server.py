@@ -1,6 +1,7 @@
 """Tests for MCP server tools adapted for CoopAsyncClient."""
 
 import asyncio
+from typing import Any
 
 import pytest
 
