@@ -7,6 +7,7 @@ dependencies = [
     "fastmcp>=4.0.0,<5",
     "beautifulsoup4>=4.12",
     "httpx>=0.27",
+    "coop-api @ git+https://github.com/Esspel/coop-api",
 ]
 
 [project.optional-dependencies]
