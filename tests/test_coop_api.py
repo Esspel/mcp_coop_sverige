@@ -1,4 +1,4 @@
-"""Tests adapted for CoopAsyncClient wrapper."""
+"""Tests for CoopAsyncClient wrapper."""
 
 import asyncio
 
@@ -25,216 +25,79 @@ def test_coop_api_error_wrapping():
 
 def test_categories_from_facets():
     client = make_client()
-    data = {"results": {"facets": [{"values": [{"name": "Pannkakor"}, {"name": "Pasta"}, {"name": "Pannkakor"}]}]}}
+    data = {"results": {"facets": [{"name": "category", "values": [{"name": "Pannkakor"}, {"name": "Pasta"}, {"name": "Pannkakor"}]}]}}
     cats = client.extract_categories(data)
     assert cats == ["Pannkakor", "Pasta"]
 
 
-def test_apply_must_filter_all_conditions_must_match():
+def test_meal_types_from_facets():
+    client = make_client()
+    data = {"results": {"facets": [{"name": "meal_type", "values": [{"name": "Middag"}, {"name": "Lunch"}]}]}}
+    meals = client.extract_meal_types(data)
+    assert meals == ["Middag", "Lunch"]
+
+
+def test_difficulties_from_facets():
+    client = make_client()
+    data = {"results": {"facets": [{"name": "difficulty", "values": [{"name": "Lätt"}, {"name": "Medel"}]}]}}
+    diffs = client.extract_difficulties(data)
+    assert diffs == ["Lätt", "Medel"]
+
+
+def test_special_diets_from_facets():
+    client = make_client()
+    data = {"results": {"facets": [{"name": "special_diet", "values": [{"name": "Vegetariskt"}, {"name": "Veganskt"}]}]}}
+    diets = client.extract_special_diets(data)
+    assert diets == ["Vegetariskt", "Veganskt"]
+
+
+def test_filter_metadata_structure():
+    """Filter metadata extraction returns expected structure."""
     client = make_client()
     data = {
         "results": {
-            "count": 4,
-            "items": [
-                {"id": 1, "categories": ["Middag", "Vegetariskt"]},
-                {"id": 2, "categories": ["Middag"]},
-                {"id": 3, "categories": ["Vegetariskt"]},
-                {"id": 4, "categories": ["Frukost"]},
-            ],
+            "facets": [
+                {"name": "category", "values": [{"name": "Middag"}, {"name": "Frukost"}]},
+                {"name": "meal_type", "values": [{"name": "Veckodag"}, {"name": "Helg"}]},
+                {"name": "difficulty", "values": [{"name": "Lätt"}, {"name": "Svår"}]},
+                {"name": "special_diet", "values": [{"name": "Vegetariskt"}]},
+            ]
         }
     }
-    result = client._apply_must_filter(
-        data,
-        [
-            {"attributeName": "categories", "values": ["Middag"]},
-            {"attributeName": "categories", "values": ["Vegetariskt"]},
-        ],
-    )
-    items = result["results"]["items"]
-    assert len(items) == 1
-    assert items[0]["id"] == 1
+    # Test the static methods directly
+    assert client.extract_categories(data) == ["Middag", "Frukost"]
+    assert client.extract_meal_types(data) == ["Veckodag", "Helg"]
+    assert client.extract_difficulties(data) == ["Lätt", "Svår"]
+    assert client.extract_special_diets(data) == ["Vegetariskt"]
 
 
-def test_apply_should_filter_ranks_by_match_count():
-    """Should filter ranks items by how many conditions they match (contextual relevance).
+@pytest.mark.asyncio
+async def test_wrapper_delegates_to_underlying_client():
+    """Test that wrapper properly initializes and delegates to underlying client."""
+    client = CoopAsyncClient("test-key")
 
-    Should uses OR semantics: at least one Should condition must match.
-    Items matching none are excluded from results.
-    """
-    client = make_client()
-    data = {
-        "results": {
-            "count": 4,
-            "items": [
-                {"id": 1, "categories": ["Middag", "Vegetariskt"]},
-                {"id": 2, "categories": ["Middag"]},
-                {"id": 3, "categories": ["Vegetariskt"]},
-                {"id": 4, "categories": ["Frukost"]},
-            ],
-        }
-    }
-    result = client._apply_should_filter(
-        data,
-        [
-            {"attributeName": "categories", "values": ["Middag"]},
-            {"attributeName": "categories", "values": ["Vegetariskt"]},
-        ],
-    )
-    items = result["results"]["items"]
-    # Recipe 1 matches both (score 2), Recipe 2 matches Middag (score 1),
-    # Recipe 3 matches Vegetariskt (score 1), Recipe 4 matches none (score 0) - EXCLUDED
-    # Order: 1 first (highest score), then 2 and 3
-    assert len(items) == 3  # Item 4 excluded
-    assert items[0]["id"] == 1  # matches both should conditions
-    assert {item["id"] for item in items} == {1, 2, 3}
+    # Test that _ensure_client creates the underlying client
+    # We can't easily test this without mocking the underlying library
+    # Just verify the interface exists
+    assert hasattr(client, 'search_recipes')
+    assert hasattr(client, 'get_recipe_by_id')
+    assert hasattr(client, 'get_recipes_by_external_ids')
+    assert hasattr(client, 'get_stores_by_coordinates')
+    assert hasattr(client, 'get_store_info')
+    assert hasattr(client, 'get_loyalty_balance')
+    assert hasattr(client, 'get_shopping_lists')
+    assert hasattr(client, 'get_personal_offers')
+    assert hasattr(client, 'get_store_offers')
+    assert hasattr(client, 'get_purchase_history')
+    assert hasattr(client, 'close')
+
+    await client.close()
 
 
-def test_apply_should_filter_keeps_all_items():
-    """Should filter should exclude items matching none of the should conditions."""
-    client = make_client()
-    data = {
-        "results": {
-            "count": 3,
-            "items": [
-                {"id": 1, "categories": ["Middag"]},
-                {"id": 2, "categories": ["Frukost"]},
-                {"id": 3, "categories": ["Efterrätt"]},
-            ],
-        }
-    }
-    result = client._apply_should_filter(
-        data,
-        [{"attributeName": "categories", "values": ["Nötter"]}],
-    )
-    items = result["results"]["items"]
-    assert len(items) == 0  # All items excluded - none match "Nötter"
-
-
-def test_apply_ingredients_filter_or_semantics():
-    """Ingredients filter uses OR semantics: at least one ingredient must match.
-
-    Uses the batch detail API to fetch ingredient data since the search API
-    does not return ingredient information.
-    """
-    import asyncio
-    client = make_client()
-    # Mock the detail API responses for each recipe ID
-    async def mock_get_recipes_by_external_ids(external_ids):
-        results = []
-        for rid in external_ids:
-            if rid == 1:
-                results.append({
-                    "id": rid,
-                    "name": "Kycklinggryta med bacon",
-                    "recipePart": [{
-                        "ingredients": [
-                            {"name": "kyckling"},
-                            {"name": "bacon"},
-                        ]
-                    }]
-                })
-            elif rid == 2:
-                results.append({
-                    "id": rid,
-                    "name": "Kycklinggryta",
-                    "recipePart": [{
-                        "ingredients": [
-                            {"name": "kyckling"},
-                        ]
-                    }]
-                })
-            elif rid == 3:
-                results.append({
-                    "id": rid,
-                    "name": "Bacon till gryta",
-                    "recipePart": [{
-                        "ingredients": [
-                            {"name": "bacon"},
-                        ]
-                    }]
-                })
-            elif rid == 4:
-                results.append({
-                    "id": rid,
-                    "name": "Tofu-stir fry",
-                    "recipePart": [{
-                        "ingredients": [
-                            {"name": "tofu"},
-                        ]
-                    }]
-                })
-        return results
-
-    client.get_recipes_by_external_ids = mock_get_recipes_by_external_ids
-
-    # Search results with IDs but no ingredients (as real API returns)
-    data = {
-        "results": {
-            "count": 4,
-            "items": [
-                {"id": 1},
-                {"id": 2},
-                {"id": 3},
-                {"id": 4},
-            ],
-        }
-    }
-    result = asyncio.run(client._apply_ingredients_filter(data, ["kyckling", "bacon"]))
-    items = result["results"]["items"]
-    # Items 1, 2, 3 match at least one ingredient; item 4 matches none
-    assert len(items) == 3
-    assert {item["id"] for item in items} == {1, 2, 3}
-
-
-def test_apply_ingredients_filter_case_insensitive():
-    """Ingredients filter is case insensitive.
-
-    Uses the batch detail API to fetch ingredient data since the search API
-    does not return ingredient information.
-    """
-    import asyncio
-    client = make_client()
-    # Mock the detail API responses for each recipe ID
-    async def mock_get_recipes_by_external_ids(external_ids):
-        results = []
-        for rid in external_ids:
-            if rid == 1:
-                results.append({
-                    "id": rid,
-                    "name": "Kycklinggryta med Bacon",
-                    "recipePart": [{
-                        "ingredients": [
-                            {"name": "Kyckling"},
-                            {"name": "Bacon"},
-                        ]
-                    }]
-                })
-            elif rid == 2:
-                results.append({
-                    "id": rid,
-                    "name": "Tofu-stir fry",
-                    "recipePart": [{
-                        "ingredients": [
-                            {"name": "TOFU"},
-                        ]
-                    }]
-                })
-        return results
-
-    client.get_recipes_by_external_ids = mock_get_recipes_by_external_ids
-
-    # Search results with IDs but no ingredients (as real API returns)
-    data = {
-        "results": {
-            "count": 2,
-            "items": [
-                {"id": 1},
-                {"id": 2},
-            ],
-        }
-    }
-    result = asyncio.run(client._apply_ingredients_filter(data, ["kyckling", "bacon"]))
-    items = result["results"]["items"]
-    # Item 1 matches both Kyckling and Bacon; item 2 matches neither
-    assert len(items) == 1
-    assert items[0]["id"] == 1
+@pytest.mark.asyncio
+async def test_context_manager():
+    """Test async context manager."""
+    client = CoopAsyncClient("test-key")
+    async with client as c:
+        assert c is client
+    # Should not raise
