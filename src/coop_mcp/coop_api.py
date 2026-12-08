@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import aiohttp
-from coop_api import CoopAsyncClient as CoopAsyncClientBase  # type: ignore[import-untyped]
+from coop_api import CoopAsyncClient as CoopAsyncClientBase
 
 
 class CoopAPIError(Exception):
@@ -96,7 +96,6 @@ class CoopAsyncClient:
         result = await client.search_recipes(
             query=query,
             categories=categories,
-            limit=limit,
         )
         return result if isinstance(result, dict) else {}
 
@@ -113,7 +112,12 @@ class CoopAsyncClient:
         """Get multiple recipes by external IDs using public endpoint."""
         client = await self._ensure_client()
         result = await client.get_recipes_by_external_ids(external_ids)
-        return result if isinstance(result, list) else []
+        if isinstance(result, list):
+            return [
+                r.model_dump() if hasattr(r, "model_dump") else {}
+                for r in result
+            ]
+        return []
 
     # Category and filter metadata - uses public endpoint
     async def get_all_categories(self) -> list[str]:
@@ -237,7 +241,9 @@ class CoopAsyncClient:
         """Get stores by coordinates using public endpoint."""
         client = await self._ensure_client()
         result = await client.get_stores_by_coordinates(latitude, longitude)
-        return result if isinstance(result, list) else []
+        if isinstance(result, list):
+            return [item.model_dump() if hasattr(item, "model_dump") else item for item in result]  # type: ignore
+        return []
 
     async def get_store_info(self, ledger_account_number: str | int) -> dict[str, Any]:
         """Get store info using public endpoint."""
@@ -264,18 +270,22 @@ class CoopAsyncClient:
         result = await client.get_loyalty_summary_yearly()
         return result if isinstance(result, dict) else {}
 
-    async def get_loyalty_timeline(self) -> list[dict[str, Any]]:
+    async def get_loyalty_timeline(self) -> dict[str, Any]:
         """Get loyalty timeline (requires session cookie)."""
         client = await self._ensure_client()
         result = await client.get_loyalty_timeline()
-        return result if isinstance(result, list) else []
+        if hasattr(result, "model_dump"):
+            return result.model_dump()  # type: ignore[no-any-return]
+        return {}
 
     # Shopping list - requires authentication
     async def get_shopping_lists(self) -> list[dict[str, Any]]:
         """Get shopping lists (requires session cookie)."""
         client = await self._ensure_client()
         result = await client.get_shopping_lists()
-        return result if isinstance(result, list) else []
+        if isinstance(result, list):
+            return [item.model_dump() if hasattr(item, "model_dump") else item for item in result]  # type: ignore
+        return []
 
     async def create_shopping_list(self, name: str) -> dict[str, Any]:
         """Create shopping list (requires session cookie)."""
@@ -353,7 +363,9 @@ class CoopAsyncClient:
         """Get personal offers (requires session cookie)."""
         client = await self._ensure_client()
         result = await client.get_personal_offers(store_ledger=store_ledger)
-        return result if isinstance(result, list) else []
+        if isinstance(result, list):
+            return [item.model_dump() if hasattr(item, "model_dump") else item for item in result]  # type: ignore
+        return []
 
     async def activate_offer(self, identifier: str) -> dict[str, Any]:
         """Activate an offer (requires session cookie)."""
@@ -381,18 +393,25 @@ class CoopAsyncClient:
         """Get store offers (public endpoint)."""
         client = await self._ensure_client()
         result = await client.get_sorting_groups("")  # This may need a store ID
-        return result if isinstance(result, list) else []
+        if isinstance(result, list):
+            return [item if isinstance(item, dict) else item.model_dump() for item in result]
+        return []
 
     # Purchase history - requires authentication
     async def get_purchase_history(self, year: int, month: int) -> list[dict[str, Any]]:
         """Get purchase history (requires session cookie)."""
         client = await self._ensure_client()
         result = await client.get_purchase_history(year=year, month=month)
-        return result if isinstance(result, list) else []
+        # PurchaseHistory has entries which are PurchaseHistoryEntry objects
+        if hasattr(result, "entries"):
+            return [entry.raw for entry in result.entries]
+        return []
 
     # Favorite stores - requires authentication
     async def get_favorite_stores(self) -> list[dict[str, Any]]:
         """Get favorite stores (requires session cookie)."""
         client = await self._ensure_client()
         result = await client.get_favorite_stores()
-        return result if isinstance(result, list) else []
+        if isinstance(result, list):
+            return [item.model_dump() if hasattr(item, "model_dump") else item for item in result]  # type: ignore
+        return []

@@ -573,23 +573,30 @@ def _normalize_loyalty_summary(summary: Any) -> dict[str, Any]:
 
 def _normalize_loyalty_timeline(timeline: Any) -> dict[str, Any]:
     """Normalize loyalty timeline."""
-    items = []
-    for item in getattr(timeline, "items", []) or (
-        timeline.get("items", []) if isinstance(timeline, dict) else []
-    ):
-        items.append(
+    # LoyaltyTimeline has 'levels' (list of BonusLevel) and other fields
+    if hasattr(timeline, "levels"):
+        # It's a LoyaltyTimeline object
+        levels = [
             {
-                "date": getattr(item, "date", None)
-                or (item.get("date") if isinstance(item, dict) else None),
-                "points": getattr(item, "points", None)
-                or (item.get("points") if isinstance(item, dict) else None),
-                "type": getattr(item, "type", None)
-                or (item.get("type") if isinstance(item, dict) else None),
-                "description": getattr(item, "description", None)
-                or (item.get("description") if isinstance(item, dict) else None),
+                "id": getattr(lvl, "id", None),
+                "label": getattr(lvl, "label", ""),
+                "current": getattr(lvl, "current", False),
+                "amount_required": getattr(lvl, "amount_required", 0.0),
+                "amount_remaining": getattr(lvl, "amount_remaining", 0.0),
+                "percentage": getattr(lvl, "percentage", 0.0),
+                "monetary_earnings": getattr(lvl, "monetary_earnings", 0.0),
             }
-        )
-    return {"timeline": items}
+            for lvl in timeline.levels
+        ]
+        return {
+            "bonus_progress_monetary": getattr(timeline, "bonus_progress_monetary", ""),
+            "bonus_progress_points": getattr(timeline, "bonus_progress_points", ""),
+            "levels": levels,
+        }
+    elif isinstance(timeline, dict):
+        # Already a dict
+        return timeline
+    return {"levels": []}
 
 
 def _normalize_shopping_list(lst: Any) -> dict[str, Any]:
