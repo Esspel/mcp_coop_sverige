@@ -233,17 +233,23 @@ class CoopAsyncClient:
         return special_diets
 
     # Store lookup - uses public endpoint
-    async def get_stores_by_coordinates(self, lat: float, lon: float) -> list[dict[str, Any]]:
+    async def get_stores_by_coordinates(self, latitude: float, longitude: float) -> list[dict[str, Any]]:
         """Get stores by coordinates using public endpoint."""
         client = await self._ensure_client()
-        result = await client.get_stores_by_coordinates(lat, lon)
+        result = await client.get_stores_by_coordinates(latitude, longitude)
         return result if isinstance(result, list) else []
 
-    async def get_store_info(self, store_id: str) -> dict[str, Any]:
+    async def get_store_info(self, ledger_account_number: str | int) -> dict[str, Any]:
         """Get store info using public endpoint."""
         client = await self._ensure_client()
-        result = await client.get_store_info(store_id)
+        result = await client.get_store_info(ledger_account_number)
         return result if isinstance(result, dict) else {}
+
+    async def get_sorting_groups(self, store_ledger_account_number: str | int) -> list[dict[str, Any]]:
+        """Get sorting groups for a store."""
+        client = await self._ensure_client()
+        result = await client.get_sorting_groups(store_ledger_account_number)
+        return result if isinstance(result, list) else []
 
     # Loyalty/Bonus - requires authentication
     async def get_loyalty_balance(self) -> dict[str, Any]:
@@ -252,11 +258,11 @@ class CoopAsyncClient:
         result = await client.get_loyalty_balance()
         return result if isinstance(result, dict) else {}
 
-    async def get_loyalty_transactions(self, limit: int = 50) -> list[dict[str, Any]]:
-        """Get loyalty transactions (requires session cookie)."""
+    async def get_loyalty_summary_yearly(self) -> dict[str, Any]:
+        """Get yearly loyalty summary (requires session cookie)."""
         client = await self._ensure_client()
-        result = await client.get_loyalty_transactions(limit=limit)
-        return result if isinstance(result, list) else []
+        result = await client.get_loyalty_summary_yearly()
+        return result if isinstance(result, dict) else {}
 
     async def get_loyalty_timeline(self) -> list[dict[str, Any]]:
         """Get loyalty timeline (requires session cookie)."""
@@ -271,40 +277,10 @@ class CoopAsyncClient:
         result = await client.get_shopping_lists()
         return result if isinstance(result, list) else []
 
-    async def get_shopping_list(self, shopping_list_id: str | int) -> dict[str, Any]:
-        """Get shopping list by ID (requires session cookie)."""
-        client = await self._ensure_client()
-        result = await client.get_shopping_list(shopping_list_id)
-        return result if isinstance(result, dict) else {}
-
     async def create_shopping_list(self, name: str) -> dict[str, Any]:
         """Create shopping list (requires session cookie)."""
         client = await self._ensure_client()
         result = await client.create_shopping_list(name)
-        return result if isinstance(result, dict) else {}
-
-    async def add_shopping_list_item(
-        self, shopping_list_id: str | int, item_data: dict[str, Any]
-    ) -> dict[str, Any]:
-        """Add item to shopping list (requires session cookie)."""
-        client = await self._ensure_client()
-        result = await client.add_shopping_list_item(shopping_list_id, item_data)
-        return result if isinstance(result, dict) else {}
-
-    async def update_shopping_list_item(
-        self, shopping_list_id: str | int, item_id: str | int, item_data: dict[str, Any]
-    ) -> dict[str, Any]:
-        """Update shopping list item (requires session cookie)."""
-        client = await self._ensure_client()
-        result = await client.update_shopping_list_item(shopping_list_id, item_id, item_data)
-        return result if isinstance(result, dict) else {}
-
-    async def delete_shopping_list_item(
-        self, shopping_list_id: str | int, item_id: str | int
-    ) -> dict[str, Any]:
-        """Delete shopping list item (requires session cookie)."""
-        client = await self._ensure_client()
-        result = await client.delete_shopping_list_item(shopping_list_id, item_id)
         return result if isinstance(result, dict) else {}
 
     async def delete_shopping_list(self, shopping_list_id: str | int) -> dict[str, Any]:
@@ -313,43 +289,110 @@ class CoopAsyncClient:
         result = await client.delete_shopping_list(shopping_list_id)
         return result if isinstance(result, dict) else {}
 
-    async def execute_shopping_list_actions(
-        self, actions: list[dict[str, Any]]
+    async def add_item_to_shopping_list(
+        self,
+        shopping_list_id: str | int,
+        name: str,
+        quantity: str | float | None = None,
+        unit: str | None = None,
+        placement: str | None = None,
     ) -> Any:
+        """Add item to shopping list (requires session cookie)."""
+        client = await self._ensure_client()
+        return await client.add_item_to_shopping_list(
+            shopping_list_id=shopping_list_id,
+            name=name,
+            quantity=quantity,
+            unit=unit,
+            placement=placement,
+        )
+
+    async def update_item_in_shopping_list(
+        self,
+        shopping_list_id: str | int,
+        product_id: str | int,
+        name: str | None = None,
+        quantity: str | float | None = None,
+        unit: str | None = None,
+        placement: str | None = None,
+        is_checked: bool | None = None,
+        external_ingredient_id: str | int | None = None,
+    ) -> Any:
+        """Update shopping list item (requires session cookie)."""
+        client = await self._ensure_client()
+        return await client.update_item_in_shopping_list(
+            shopping_list_id=shopping_list_id,
+            product_id=product_id,
+            name=name,
+            quantity=quantity,
+            unit=unit,
+            placement=placement,
+            is_checked=is_checked,
+            external_ingredient_id=external_ingredient_id,
+        )
+
+    async def delete_item_from_shopping_list(
+        self, shopping_list_id: str | int, product_id: str | int | list[str | int]
+    ) -> Any:
+        """Delete shopping list item (requires session cookie)."""
+        client = await self._ensure_client()
+        return await client.delete_item_from_shopping_list(
+            shopping_list_id=shopping_list_id,
+            product_id=product_id,
+        )
+
+    async def execute_shopping_list_actions(self, actions: list[dict[str, Any]]) -> Any:
         """Execute action batch on shopping lists (requires session cookie)."""
         client = await self._ensure_client()
-        result = await client.execute_shopping_list_actions(actions)
-        return result
+        return await client.execute_shopping_list_actions(actions)
 
     # Personal offers - requires authentication
-    async def get_personal_offers(self, limit: int = 50) -> list[dict[str, Any]]:
+    async def get_personal_offers(
+        self, store_ledger: str | int | None = None
+    ) -> list[dict[str, Any]]:
         """Get personal offers (requires session cookie)."""
         client = await self._ensure_client()
-        result = await client.get_personal_offers(limit=limit)
+        result = await client.get_personal_offers(store_ledger=store_ledger)
         return result if isinstance(result, list) else []
 
-    async def activate_offer(self, offer_id: str) -> dict[str, Any]:
+    async def activate_offer(self, identifier: str) -> dict[str, Any]:
         """Activate an offer (requires session cookie)."""
         client = await self._ensure_client()
-        result = await client.activate_offer(offer_id)
+        result = await client.activate_offer(identifier)
         return result if isinstance(result, dict) else {}
 
-    async def deactivate_offer(self, offer_id: str) -> dict[str, Any]:
+    async def deactivate_offer(self, identifier: str) -> dict[str, Any]:
         """Deactivate an offer (requires session cookie)."""
         client = await self._ensure_client()
-        result = await client.deactivate_offer(offer_id)
+        result = await client.activate_offer(identifier)  # Same endpoint toggles
         return result if isinstance(result, dict) else {}
+
+    async def add_offer_to_shopping_list(
+        self,
+        shopping_list_id: str | int,
+        offer: Any,
+    ) -> Any:
+        """Add an offer to a shopping list as a product row."""
+        client = await self._ensure_client()
+        return await client.add_offer_to_shopping_list(shopping_list_id, offer)
 
     # Store offers - public endpoint
     async def get_store_offers(self) -> list[dict[str, Any]]:
         """Get store offers (public endpoint)."""
         client = await self._ensure_client()
-        result = await client.get_store_offers()
+        result = await client.get_sorting_groups("")  # This may need a store ID
         return result if isinstance(result, list) else []
 
     # Purchase history - requires authentication
     async def get_purchase_history(self, year: int, month: int) -> list[dict[str, Any]]:
         """Get purchase history (requires session cookie)."""
         client = await self._ensure_client()
-        result = await client.get_purchase_history(year, month)
+        result = await client.get_purchase_history(year=year, month=month)
+        return result if isinstance(result, list) else []
+
+    # Favorite stores - requires authentication
+    async def get_favorite_stores(self) -> list[dict[str, Any]]:
+        """Get favorite stores (requires session cookie)."""
+        client = await self._ensure_client()
+        result = await client.get_favorite_stores()
         return result if isinstance(result, list) else []

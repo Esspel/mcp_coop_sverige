@@ -295,10 +295,7 @@ async def add_shopping_list_item(
     name: str,
     quantity: float | None = None,
     unit: str | None = None,
-    sorting_group: str | None = None,
-    is_checked: bool = False,
-    recipe_id: int | None = None,
-    product_id: int | None = None,
+    placement: str | None = None,
 ) -> dict[str, Any]:
     """Add item to shopping list."""
     client = get_client()
@@ -307,60 +304,55 @@ async def add_shopping_list_item(
         name=name,
         quantity=quantity,
         unit=unit,
-        sorting_group=sorting_group,
-        is_checked=is_checked,
-        recipe_id=recipe_id,
-        product_id=product_id,
+        placement=placement,
     )
     return _normalize_shopping_list_item(result)
 
 
 async def update_shopping_list_item(
     shopping_list_id: str | int,
-    item_id: str | int,
+    product_id: str | int,
     name: str | None = None,
     quantity: float | None = None,
     unit: str | None = None,
-    sorting_group: str | None = None,
+    placement: str | None = None,
     is_checked: bool | None = None,
+    external_ingredient_id: str | int | None = None,
 ) -> dict[str, Any]:
     """Update item in shopping list."""
     client = get_client()
     result = await client.update_item_in_shopping_list(
         shopping_list_id=shopping_list_id,
-        item_id=item_id,
+        product_id=product_id,
         name=name,
         quantity=quantity,
         unit=unit,
-        sorting_group=sorting_group,
+        placement=placement,
         is_checked=is_checked,
+        external_ingredient_id=external_ingredient_id,
     )
     return _normalize_shopping_list_item(result)
 
 
 async def delete_shopping_list_item(
     shopping_list_id: str | int,
-    item_id: str | int,
+    product_id: str | int | list[str | int],
 ) -> dict[str, Any]:
     """Delete item from shopping list."""
     client = get_client()
     await client.delete_item_from_shopping_list(
         shopping_list_id=shopping_list_id,
-        item_id=item_id,
+        product_id=product_id,
     )
-    return {"success": True, "item_id": item_id}
+    return {"success": True, "item_id": product_id}
 
 
 async def execute_shopping_list_actions(
-    shopping_list_id: str | int,
     actions: list[dict[str, Any]],
 ) -> dict[str, Any]:
     """Execute multiple actions on a shopping list."""
     client = get_client()
-    result = await client.execute_shopping_list_actions(
-        shopping_list_id=shopping_list_id,
-        actions=actions,
-    )
+    result = await client.execute_shopping_list_actions(actions)
     return result if isinstance(result, dict) else {"success": True, "result": result}
 
 
@@ -430,14 +422,12 @@ async def get_favorite_stores() -> dict[str, Any]:
 async def get_stores_by_coordinates(
     latitude: float,
     longitude: float,
-    radius_km: float = 50,
 ) -> dict[str, Any]:
     """Get stores near coordinates."""
     client = get_client()
     stores = await client.get_stores_by_coordinates(
         latitude=latitude,
         longitude=longitude,
-        radius_km=radius_km,
     )
     return {"stores": [_normalize_store(s) for s in stores]}
 
@@ -464,8 +454,8 @@ async def get_sorting_groups(store_ledger_account_number: str | int) -> dict[str
 
 
 async def get_purchase_history(
-    year: int | None = None,
-    month: int | None = None,
+    year: int,
+    month: int,
 ) -> dict[str, Any]:
     """Get purchase history."""
     client = get_client()

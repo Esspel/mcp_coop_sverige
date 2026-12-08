@@ -46,6 +46,7 @@ async def lifespan(server: FastMCP) -> AsyncIterator[None]:
             client = CoopAsyncClient(
                 api_key=cfg.coop_subscription_key,
                 session=session,
+                session_cookie=cfg.session_cookie or "",
             )
             service.set_client(client)
         except Exception as exc:
@@ -469,10 +470,7 @@ async def add_shopping_list_item(
     name: str,
     quantity: float | None = None,
     unit: str | None = None,
-    sorting_group: str | None = None,
-    is_checked: bool = False,
-    recipe_id: int | None = None,
-    product_id: int | None = None,
+    placement: str | None = None,
 ) -> dict[str, Any]:
     try:
         result = await service.add_shopping_list_item(
@@ -480,10 +478,7 @@ async def add_shopping_list_item(
             name=name,
             quantity=quantity,
             unit=unit,
-            sorting_group=sorting_group,
-            is_checked=is_checked,
-            recipe_id=recipe_id,
-            product_id=product_id,
+            placement=placement,
         )
         return result
     except CoopAPIError as e:
@@ -500,22 +495,24 @@ async def add_shopping_list_item(
 )
 async def update_shopping_list_item(
     shopping_list_id: str | int,
-    item_id: str | int,
+    product_id: str | int,
     name: str | None = None,
     quantity: float | None = None,
     unit: str | None = None,
-    sorting_group: str | None = None,
+    placement: str | None = None,
     is_checked: bool | None = None,
+    external_ingredient_id: str | int | None = None,
 ) -> dict[str, Any]:
     try:
         result = await service.update_shopping_list_item(
             shopping_list_id=shopping_list_id,
-            item_id=item_id,
+            product_id=product_id,
             name=name,
             quantity=quantity,
             unit=unit,
-            sorting_group=sorting_group,
+            placement=placement,
             is_checked=is_checked,
+            external_ingredient_id=external_ingredient_id,
         )
         return result
     except CoopAPIError as e:
@@ -532,12 +529,12 @@ async def update_shopping_list_item(
 )
 async def delete_shopping_list_item(
     shopping_list_id: str | int,
-    item_id: str | int,
+    product_id: str | int | list[str | int],
 ) -> dict[str, Any]:
     try:
         result = await service.delete_shopping_list_item(
             shopping_list_id=shopping_list_id,
-            item_id=item_id,
+            product_id=product_id,
         )
         return result
     except CoopAPIError as e:
@@ -556,13 +553,13 @@ async def delete_shopping_list_item(
 )
 async def toggle_shopping_list_item(
     shopping_list_id: str | int,
-    item_id: str | int,
+    product_id: str | int,
     is_checked: bool,
 ) -> dict[str, Any]:
     try:
         result = await service.update_shopping_list_item(
             shopping_list_id=shopping_list_id,
-            item_id=item_id,
+            product_id=product_id,
             is_checked=is_checked,
         )
         return result
@@ -582,17 +579,13 @@ async def toggle_shopping_list_item(
     ),
 )
 async def execute_shopping_list_actions(
-    shopping_list_id: str | int,
     actions: list[dict[str, Any]],
 ) -> dict[str, Any]:
     if not actions:
         return {"error": "At least one action must be provided"}
 
     try:
-        result = await service.execute_shopping_list_actions(
-            shopping_list_id=shopping_list_id,
-            actions=actions,
-        )
+        result = await service.execute_shopping_list_actions(actions)
         return result
     except CoopAPIError as e:
         logger.error("Coop API error in execute_shopping_list_actions: %s", e)
@@ -729,13 +722,11 @@ async def get_favorite_stores() -> dict[str, Any]:
 async def get_stores_by_coordinates(
     latitude: float,
     longitude: float,
-    radius_km: float = 50,
 ) -> dict[str, Any]:
     try:
         result = await service.get_stores_by_coordinates(
             latitude=latitude,
             longitude=longitude,
-            radius_km=radius_km,
         )
         return result
     except CoopAPIError as e:
@@ -792,8 +783,8 @@ async def get_sorting_groups(store_ledger_account_number: str | int) -> dict[str
     ),
 )
 async def get_purchase_history(
-    year: int | None = None,
-    month: int | None = None,
+    year: int,
+    month: int,
 ) -> dict[str, Any]:
     try:
         result = await service.get_purchase_history(year=year, month=month)
