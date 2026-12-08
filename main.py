@@ -10,9 +10,9 @@ from starlette.middleware import Middleware
 from starlette.staticfiles import StaticFiles
 
 from . import service
+from .config import Config
 from .coop_api import CoopAPIClient
 from .mcp_server import mcp
-from .config import Config
 
 logger = logging.getLogger("coop_mcp")
 

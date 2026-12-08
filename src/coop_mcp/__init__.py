@@ -1,4 +1,5 @@
 """Coop Recept MCP server package."""
+
 from .config import Config, load_config
 from .coop_api import CoopAPIError, CoopAsyncClient
 from .mcp_server import create_server, mcp

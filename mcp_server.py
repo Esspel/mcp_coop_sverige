@@ -3,17 +3,17 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
 from pathlib import Path
+from typing import Any
 
-from starlette.requests import Request
-from starlette.responses import JSONResponse, HTMLResponse, FileResponse
-from mcp.server.mcpserver import MCPServer
 from mcp.server.apps import Apps
+from mcp.server.mcpserver import MCPServer
+from starlette.requests import Request
+from starlette.responses import FileResponse, HTMLResponse, JSONResponse
 
 from . import service
-from .coop_api import CoopAPIError
 from .config import MAX_LIMIT, MIN_LIMIT
+from .coop_api import CoopAPIError
 
 # MCP Apps UI constants - using correct MIME type per MCP Apps spec
 RESOURCE_MIME_TYPE = "text/html;profile=mcp-app"
@@ -112,7 +112,6 @@ async def ui_assets(request: Request) -> Any:
 # Register HTML resources with the Apps extension
 def _register_ui_resources() -> None:
     """Register the built HTML files as MCP Apps resources."""
-    import json
 
     # Read and register each widget's HTML
     for widget_name, uri in [
@@ -212,7 +211,7 @@ def _search_recipes(
     except ValueError as e:
         logger.warning(f"Invalid input to search_recipes: {e}")
         return {"error": str(e)}
-    except Exception as e:
+    except Exception:
         logger.exception("Unexpected error in search_recipes")
         return {"error": "An unexpected error occurred while searching recipes"}
 
@@ -254,7 +253,7 @@ def _get_recipe(recipe_id: int | str | None = None, url: str | None = None) -> d
     except ValueError as e:
         logger.warning(f"Invalid input to get_recipe: {e}")
         return {"error": str(e)}
-    except Exception as e:
+    except Exception:
         logger.exception("Unexpected error in get_recipe")
         return {"error": "An unexpected error occurred while fetching the recipe"}
 
@@ -301,7 +300,7 @@ def _scale_recipe(
     except ValueError as e:
         logger.warning(f"Invalid input to scale_recipe: {e}")
         return {"error": str(e)}
-    except Exception as e:
+    except Exception:
         logger.exception("Unexpected error in scale_recipe")
         return {"error": "An unexpected error occurred while scaling the recipe"}
 
@@ -315,7 +314,7 @@ def _get_recipe_categories() -> dict[str, Any]:
     except CoopAPIError as e:
         logger.error(f"Coop API error in get_recipe_categories: {e}")
         return {"error": f"Coop API error: {str(e)}"}
-    except Exception as e:
+    except Exception:
         logger.exception("Unexpected error in get_recipe_categories")
         return {"error": "An unexpected error occurred while fetching categories"}
 
@@ -329,7 +328,7 @@ def _get_recipe_filters() -> dict[str, Any]:
     except CoopAPIError as e:
         logger.error(f"Coop API error in get_recipe_filters: {e}")
         return {"error": f"Coop API error: {str(e)}"}
-    except Exception as e:
+    except Exception:
         logger.exception("Unexpected error in get_recipe_filters")
         return {"error": "An unexpected error occurred while fetching filters"}
 
@@ -378,7 +377,7 @@ def _compare_recipes(recipe_ids: list[int | str] | None = None, urls: list[str] 
     except ValueError as e:
         logger.warning(f"Invalid input to compare_recipes: {e}")
         return {"error": str(e)}
-    except Exception as e:
+    except Exception:
         logger.exception("Unexpected error in compare_recipes")
         return {"error": "An unexpected error occurred while comparing recipes"}
 
@@ -417,6 +416,6 @@ def _get_recipe_ingredients(
     except ValueError as e:
         logger.warning(f"Invalid input to get_recipe_ingredients: {e}")
         return {"error": str(e)}
-    except Exception as e:
+    except Exception:
         logger.exception("Unexpected error in get_recipe_ingredients")
         return {"error": "An unexpected error occurred while fetching ingredients"}

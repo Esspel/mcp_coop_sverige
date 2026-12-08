@@ -95,8 +95,6 @@ def _clean_text(value: Any) -> str | None:
     return None
 
 
-
-
 def _step_texts(node: dict[str, Any]) -> list[str]:
     """Extract instruction texts in order (HowToSection / HowToStep, and bare step lists)."""
     steps: list[str] = []

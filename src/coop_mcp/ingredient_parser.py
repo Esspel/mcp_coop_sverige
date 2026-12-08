@@ -15,6 +15,7 @@ from typing import Any
 @dataclass
 class ParsedIngredient:
     """Structured ingredient with parsed quantity information."""
+
     original_text: str
     name: str
     quantity_min: float | None = None
@@ -28,14 +29,17 @@ class ParsedIngredient:
 
 # Swedish number words to numeric values
 SWEDISH_NUMBERS = {
-    "en": 1, "ett": 1,
-    "två": 2, "tva": 2,
+    "en": 1,
+    "ett": 1,
+    "två": 2,
+    "tva": 2,
     "tre": 3,
     "fyra": 4,
     "fem": 5,
     "sex": 6,
     "sju": 7,
-    "åtta": 8, "atta": 8,
+    "åtta": 8,
+    "atta": 8,
     "nio": 9,
     "tio": 10,
     "elva": 11,
@@ -53,7 +57,8 @@ SWEDISH_NUMBERS = {
     "femtio": 50,
     "sextio": 60,
     "sjuttio": 70,
-    "åttio": 80, "attio": 80,
+    "åttio": 80,
+    "attio": 80,
     "nittio": 90,
     "hundra": 100,
     "ett par": 2,
@@ -65,23 +70,47 @@ SWEDISH_NUMBERS = {
 # Common Swedish units
 SWEDISH_UNITS = {
     # Volume
-    "dl", "cl", "ml", "l", "liter",
-    "tsk", "tsp", "msk", "tbsp",
-    "kopp", "koppar",
-    "glas", "glas",
+    "dl",
+    "cl",
+    "ml",
+    "l",
+    "liter",
+    "tsk",
+    "tsp",
+    "msk",
+    "tbsp",
+    "kopp",
+    "koppar",
+    "glas",
+    "glas",
     # Weight
-    "g", "gram", "kg", "kilogram", "hg", "hektogram",
+    "g",
+    "gram",
+    "kg",
+    "kilogram",
+    "hg",
+    "hektogram",
     # Count
-    "st", "styck", "stycken",
-    "paket", "pak",
-    "burk", "burkar",
-    "påse", "påsar",
-    "flaska", "flaskor",
+    "st",
+    "styck",
+    "stycken",
+    "paket",
+    "pak",
+    "burk",
+    "burkar",
+    "påse",
+    "påsar",
+    "flaska",
+    "flaskor",
     # Other
-    "knippe", "knippor",
-    "skiva", "skivor",
-    "bit", "bitar",
-    "portion", "portioner",
+    "knippe",
+    "knippor",
+    "skiva",
+    "skivor",
+    "bit",
+    "bitar",
+    "portion",
+    "portioner",
 }
 
 
@@ -117,9 +146,7 @@ def _parse_number_word(text: str) -> float | None:
 
 def _parse_quantity(
     text: str,
-) -> tuple[
-    float | None, float | None, str | None, str | None, str | None
-]:
+) -> tuple[float | None, float | None, str | None, str | None, str | None]:
     """Parse quantity from ingredient text.
 
     Returns (min_qty, max_qty, unit, prefix, name) where:
@@ -143,7 +170,7 @@ def _parse_quantity(
     # Pattern for range: "1-2", "1–2", "1 till 2", "1- 2"
     range_match = re.match(
         r"^(\d+(?:[,.]\d+)?|\d+/\d+|\d+\s+\d+/\d+)\s*[-–—]\s*(\d+(?:[,.]\d+)?|\d+/\d+|\d+\s+\d+/\d+)\s*(.*)$",
-        text
+        text,
     )
     if range_match:
         min_str, max_str, rest = range_match.groups()
@@ -161,7 +188,8 @@ def _parse_quantity(
     # Pattern for "1 till 2" range
     range_match2 = re.match(
         r"^(\d+(?:[,.]\d+)?|\d+/\d+|\d+\s+\d+/\d+)\s+till\s+(\d+(?:[,.]\d+)?|\d+/\d+|\d+\s+\d+/\d+)\s*(.*)$",
-        text, re.IGNORECASE
+        text,
+        re.IGNORECASE,
     )
     if range_match2:
         min_str, max_str, rest = range_match2.groups()
@@ -182,9 +210,7 @@ def _parse_quantity(
 
 def _parse_single_quantity_with_unit(
     text: str, prefix: str | None
-) -> tuple[
-    float | None, float | None, str | None, str | None, str | None
-]:
+) -> tuple[float | None, float | None, str | None, str | None, str | None]:
     """Parse single quantity with unit from text."""
     text = text.strip()
     if not text:
@@ -437,8 +463,7 @@ def _parse_structured_ingredient(obj: dict[str, Any]) -> ParsedIngredient:
             if re.search(r"[-–—]", qty_str):
                 # Try to parse as range
                 range_match = re.match(
-                    r"^(\d+(?:[,.]\d+)?|\d+/\d+)\s*[-–—]\s*(\d+(?:[,.]\d+)?|\d+/\d+)$",
-                    qty_str
+                    r"^(\d+(?:[,.]\d+)?|\d+/\d+)\s*[-–—]\s*(\d+(?:[,.]\d+)?|\d+/\d+)$", qty_str
                 )
                 if range_match:
                     min_str, max_str = range_match.groups()

@@ -28,6 +28,7 @@ def is_allowed_coop_url(url: str) -> bool:
 if TYPE_CHECKING:
     from starlette.middleware.base import BaseHTTPMiddleware
 
+
 def require_api_key(expected_key: str) -> type[BaseHTTPMiddleware]:
     """Create a Starlette BaseHTTPMiddleware enforcing the API key header."""
     from typing import Awaitable, Callable

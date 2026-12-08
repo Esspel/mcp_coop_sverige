@@ -6,8 +6,6 @@ from typing import Any
 
 import aiohttp
 from coop_api import CoopAsyncClient as CoopAsyncClientBase  # type: ignore[import-untyped]
-from coop_api.exceptions import CoopAPIError as CoopAPIErrorBase
-from coop_api.exceptions import CoopAuthError, CoopNotFoundError, CoopConnectionError
 
 
 class CoopAPIError(Exception):
