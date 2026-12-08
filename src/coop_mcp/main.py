@@ -3,41 +3,16 @@ and optional API-key middleware."""
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from pathlib import Path
 
-import aiohttp
 from starlette.applications import Starlette
 from starlette.staticfiles import StaticFiles
 
-from . import service
-from .config import Config, load_config
-from .coop_api import CoopAsyncClient
+from .config import load_config
 from .mcp_server import mcp
 
 logger = logging.getLogger("coop_mcp")
-
-
-async def _create_client(cfg: Config) -> CoopAsyncClient:
-    """Create and configure a CoopAsyncClient from env settings."""
-    session = aiohttp.ClientSession()
-    client = CoopAsyncClient(
-        api_key=cfg.coop_subscription_key,
-        session=session,
-    )
-    return client
-
-
-def setup_service() -> None:
-    """Initialize the global CoopAsyncClient for use by service layer."""
-    cfg = load_config()
-    if cfg.coop_subscription_key:
-        try:
-            client = asyncio.run(_create_client(cfg))
-            service.set_client(client)
-        except Exception as exc:  # pragma: no cover - startup safety net
-            logger.warning("Failed to create CoopAsyncClient: %s", exc)
 
 
 def build_app() -> Starlette:
@@ -67,7 +42,6 @@ def build_app() -> Starlette:
     return app
 
 
-setup_service()
 app = build_app()
 
 

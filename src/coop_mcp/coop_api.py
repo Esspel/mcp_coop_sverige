@@ -49,11 +49,24 @@ class CoopAsyncClient:
         return self._client
 
     async def close(self) -> None:
-        """Close the underlying session."""
+        """Close the underlying client and session."""
         if self._client:
             await self._client.close()
+            self._client = None
         if self._session:
             await self._session.close()
+            self._session = None
+
+    async def __aenter__(self) -> CoopAsyncClient:
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: object | None,
+    ) -> None:
+        await self.close()
 
     # Recipe search
     async def search_recipes(

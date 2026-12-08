@@ -18,7 +18,7 @@ from .security import is_allowed_coop_url
 _client: CoopAsyncClient | None = None
 
 
-def set_client(client: CoopAsyncClient) -> None:
+def set_client(client: CoopAsyncClient | None) -> None:
     global _client
     _client = client
 
@@ -212,19 +212,21 @@ async def compare_recipes(
         if ingredients_list is None and isinstance(detail, dict):
             ingredients_list = detail.get("ingredients")
         ingredients = parse_ingredients(ingredients_list or [])
-        recipes.append({
-            "recipe_id": getattr(detail, "recipe_id", None) or getattr(detail, "id", None),
-            "name": getattr(detail, "name", ""),
-            "description": getattr(detail, "description", ""),
-            "image_url": getattr(detail, "image_url", None),
-            "servings": getattr(detail, "servings", None),
-            "cooking_time_minutes": getattr(detail, "cooking_time_minutes", None),
-            "prep_time_minutes": getattr(detail, "prep_time_minutes", None),
-            "difficulty": getattr(detail, "difficulty", None),
-            "rating": getattr(detail, "rating", None),
-            "calories_per_serving": getattr(detail, "calories_per_serving", None),
-            "ingredients": [ingredient_to_dict(ing) for ing in ingredients],
-        })
+        recipes.append(
+            {
+                "recipe_id": getattr(detail, "recipe_id", None) or getattr(detail, "id", None),
+                "name": getattr(detail, "name", ""),
+                "description": getattr(detail, "description", ""),
+                "image_url": getattr(detail, "image_url", None),
+                "servings": getattr(detail, "servings", None),
+                "cooking_time_minutes": getattr(detail, "cooking_time_minutes", None),
+                "prep_time_minutes": getattr(detail, "prep_time_minutes", None),
+                "difficulty": getattr(detail, "difficulty", None),
+                "rating": getattr(detail, "rating", None),
+                "calories_per_serving": getattr(detail, "calories_per_serving", None),
+                "ingredients": [ingredient_to_dict(ing) for ing in ingredients],
+            }
+        )
 
     return {"recipes": recipes, "count": len(recipes)}
 
@@ -450,7 +452,9 @@ async def get_store_info(ledger_account_number: str | int) -> dict[str, Any]:
 async def get_sorting_groups(store_ledger_account_number: str | int) -> dict[str, Any]:
     """Get sorting groups for a store."""
     client = get_client()
-    groups = await client.get_sorting_groups(store_ledger_account_number=store_ledger_account_number)
+    groups = await client.get_sorting_groups(
+        store_ledger_account_number=store_ledger_account_number
+    )
     return {"sorting_groups": [_normalize_sorting_group(g) for g in groups]}
 
 
@@ -483,23 +487,26 @@ def _normalize_search_response(data: dict[str, Any]) -> dict[str, Any]:
 
     recipes = []
     for item in items:
-        recipes.append({
-            "id": item.get("id"),
-            "id": item.get("id"),
-            "recipe_id": item.get("id"),
-            "name": item.get("name"),
-            "description": item.get("description") or item.get("shortDescription"),
-            "url": f"{COOP_WEBSITE_BASE_URL}/recept/{item.get('id')}",
-            "image_url": item.get("imageUrl") or item.get("image") or item.get("image_url"),
-            "rating": item.get("averageRating") or item.get("average_rating"),
-            "cooking_time": item.get("cookingTime") or item.get("cooking_time"),
-            "servings": item.get("yieldValue") or item.get("servings") or item.get("yield_value"),
-            "categories": [
-                c.get("value") if isinstance(c, dict) else c
-                for c in item.get("categories", [])
-                if (c.get("value") if isinstance(c, dict) else c)
-            ],
-        })
+        recipes.append(
+            {
+                "id": item.get("id"),
+                "recipe_id": item.get("id"),
+                "name": item.get("name"),
+                "description": item.get("description") or item.get("shortDescription"),
+                "url": f"{COOP_WEBSITE_BASE_URL}/recept/{item.get('id')}",
+                "image_url": item.get("imageUrl") or item.get("image") or item.get("image_url"),
+                "rating": item.get("averageRating") or item.get("average_rating"),
+                "cooking_time": item.get("cookingTime") or item.get("cooking_time"),
+                "servings": item.get("yieldValue")
+                or item.get("servings")
+                or item.get("yield_value"),
+                "categories": [
+                    c.get("value") if isinstance(c, dict) else c
+                    for c in item.get("categories", [])
+                    if (c.get("value") if isinstance(c, dict) else c)
+                ],
+            }
+        )
 
     return {
         "recipes": recipes,
@@ -510,6 +517,7 @@ def _normalize_search_response(data: dict[str, Any]) -> dict[str, Any]:
 
 def _normalize_detail_response(detail: Any) -> dict[str, Any]:
     """Normalize recipe detail response to expected format."""
+
     def _get(obj: Any, *keys: str) -> Any:
         """Try dict access first, then attribute access."""
         if isinstance(obj, dict):
@@ -548,33 +556,49 @@ def _normalize_detail_response(detail: Any) -> dict[str, Any]:
 def _normalize_loyalty_balance(balance: Any) -> dict[str, Any]:
     """Normalize loyalty balance."""
     return {
-        "total_points": getattr(balance, "total_points", None) or (balance.get("totalPoints") if isinstance(balance, dict) else None),
-        "available_points": getattr(balance, "available_points", None) or (balance.get("availablePoints") if isinstance(balance, dict) else None),
-        "expiring_points": getattr(balance, "expiring_points", None) or (balance.get("expiringPoints") if isinstance(balance, dict) else None),
-        "expiry_date": getattr(balance, "expiry_date", None) or (balance.get("expiryDate") if isinstance(balance, dict) else None),
+        "total_points": getattr(balance, "total_points", None)
+        or (balance.get("totalPoints") if isinstance(balance, dict) else None),
+        "available_points": getattr(balance, "available_points", None)
+        or (balance.get("availablePoints") if isinstance(balance, dict) else None),
+        "expiring_points": getattr(balance, "expiring_points", None)
+        or (balance.get("expiringPoints") if isinstance(balance, dict) else None),
+        "expiry_date": getattr(balance, "expiry_date", None)
+        or (balance.get("expiryDate") if isinstance(balance, dict) else None),
     }
 
 
 def _normalize_loyalty_summary(summary: Any) -> dict[str, Any]:
     """Normalize yearly loyalty summary."""
     return {
-        "year": getattr(summary, "year", None) or (summary.get("year") if isinstance(summary, dict) else None),
-        "total_points_earned": getattr(summary, "total_points_earned", None) or (summary.get("totalPointsEarned") if isinstance(summary, dict) else None),
-        "total_points_redeemed": getattr(summary, "total_points_redeemed", None) or (summary.get("totalPointsRedeemed") if isinstance(summary, dict) else None),
-        "total_savings_sek": getattr(summary, "total_savings_sek", None) or (summary.get("totalSavingsSEK") if isinstance(summary, dict) else None),
+        "year": getattr(summary, "year", None)
+        or (summary.get("year") if isinstance(summary, dict) else None),
+        "total_points_earned": getattr(summary, "total_points_earned", None)
+        or (summary.get("totalPointsEarned") if isinstance(summary, dict) else None),
+        "total_points_redeemed": getattr(summary, "total_points_redeemed", None)
+        or (summary.get("totalPointsRedeemed") if isinstance(summary, dict) else None),
+        "total_savings_sek": getattr(summary, "total_savings_sek", None)
+        or (summary.get("totalSavingsSEK") if isinstance(summary, dict) else None),
     }
 
 
 def _normalize_loyalty_timeline(timeline: Any) -> dict[str, Any]:
     """Normalize loyalty timeline."""
     items = []
-    for item in getattr(timeline, "items", []) or (timeline.get("items", []) if isinstance(timeline, dict) else []):
-        items.append({
-            "date": getattr(item, "date", None) or (item.get("date") if isinstance(item, dict) else None),
-            "points": getattr(item, "points", None) or (item.get("points") if isinstance(item, dict) else None),
-            "type": getattr(item, "type", None) or (item.get("type") if isinstance(item, dict) else None),
-            "description": getattr(item, "description", None) or (item.get("description") if isinstance(item, dict) else None),
-        })
+    for item in getattr(timeline, "items", []) or (
+        timeline.get("items", []) if isinstance(timeline, dict) else []
+    ):
+        items.append(
+            {
+                "date": getattr(item, "date", None)
+                or (item.get("date") if isinstance(item, dict) else None),
+                "points": getattr(item, "points", None)
+                or (item.get("points") if isinstance(item, dict) else None),
+                "type": getattr(item, "type", None)
+                or (item.get("type") if isinstance(item, dict) else None),
+                "description": getattr(item, "description", None)
+                or (item.get("description") if isinstance(item, dict) else None),
+            }
+        )
     return {"timeline": items}
 
 
@@ -595,13 +619,20 @@ def _normalize_shopping_list_item(item: Any) -> dict[str, Any]:
     """Normalize shopping list item."""
     return {
         "id": getattr(item, "id", None) or (item.get("id") if isinstance(item, dict) else None),
-        "name": getattr(item, "name", None) or (item.get("name") if isinstance(item, dict) else None),
-        "quantity": getattr(item, "quantity", None) or (item.get("quantity") if isinstance(item, dict) else None),
-        "unit": getattr(item, "unit", None) or (item.get("unit") if isinstance(item, dict) else None),
-        "sorting_group": getattr(item, "sorting_group", None) or (item.get("sortingGroup") if isinstance(item, dict) else None),
-        "is_checked": getattr(item, "is_checked", None) or (item.get("isChecked") if isinstance(item, dict) else None),
-        "recipe_id": getattr(item, "recipe_id", None) or (item.get("recipeId") if isinstance(item, dict) else None),
-        "product_id": getattr(item, "product_id", None) or (item.get("productId") if isinstance(item, dict) else None),
+        "name": getattr(item, "name", None)
+        or (item.get("name") if isinstance(item, dict) else None),
+        "quantity": getattr(item, "quantity", None)
+        or (item.get("quantity") if isinstance(item, dict) else None),
+        "unit": getattr(item, "unit", None)
+        or (item.get("unit") if isinstance(item, dict) else None),
+        "sorting_group": getattr(item, "sorting_group", None)
+        or (item.get("sortingGroup") if isinstance(item, dict) else None),
+        "is_checked": getattr(item, "is_checked", None)
+        or (item.get("isChecked") if isinstance(item, dict) else None),
+        "recipe_id": getattr(item, "recipe_id", None)
+        or (item.get("recipeId") if isinstance(item, dict) else None),
+        "product_id": getattr(item, "product_id", None)
+        or (item.get("productId") if isinstance(item, dict) else None),
     }
 
 
@@ -609,15 +640,24 @@ def _normalize_personal_offer(offer: Any) -> dict[str, Any]:
     """Normalize personal offer."""
     return {
         "id": getattr(offer, "id", None) or (offer.get("id") if isinstance(offer, dict) else None),
-        "identifier": getattr(offer, "identifier", None) or (offer.get("identifier") if isinstance(offer, dict) else None),
-        "name": getattr(offer, "name", None) or (offer.get("name") if isinstance(offer, dict) else None),
-        "description": getattr(offer, "description", None) or (offer.get("description") if isinstance(offer, dict) else None),
-        "category": getattr(offer, "category", None) or (offer.get("category") if isinstance(offer, dict) else None),
-        "store_id": getattr(offer, "store_id", None) or (offer.get("storeId") if isinstance(offer, dict) else None),
-        "valid_from": getattr(offer, "valid_from", None) or (offer.get("validFrom") if isinstance(offer, dict) else None),
-        "valid_to": getattr(offer, "valid_to", None) or (offer.get("validTo") if isinstance(offer, dict) else None),
-        "discount_percent": getattr(offer, "discount_percent", None) or (offer.get("discountPercent") if isinstance(offer, dict) else None),
-        "discount_type": getattr(offer, "discount_type", None) or (offer.get("discountType") if isinstance(offer, dict) else None),
+        "identifier": getattr(offer, "identifier", None)
+        or (offer.get("identifier") if isinstance(offer, dict) else None),
+        "name": getattr(offer, "name", None)
+        or (offer.get("name") if isinstance(offer, dict) else None),
+        "description": getattr(offer, "description", None)
+        or (offer.get("description") if isinstance(offer, dict) else None),
+        "category": getattr(offer, "category", None)
+        or (offer.get("category") if isinstance(offer, dict) else None),
+        "store_id": getattr(offer, "store_id", None)
+        or (offer.get("storeId") if isinstance(offer, dict) else None),
+        "valid_from": getattr(offer, "valid_from", None)
+        or (offer.get("validFrom") if isinstance(offer, dict) else None),
+        "valid_to": getattr(offer, "valid_to", None)
+        or (offer.get("validTo") if isinstance(offer, dict) else None),
+        "discount_percent": getattr(offer, "discount_percent", None)
+        or (offer.get("discountPercent") if isinstance(offer, dict) else None),
+        "discount_type": getattr(offer, "discount_type", None)
+        or (offer.get("discountType") if isinstance(offer, dict) else None),
     }
 
 
@@ -625,10 +665,14 @@ def _normalize_store(store: Any) -> dict[str, Any]:
     """Normalize store."""
     return {
         "id": getattr(store, "id", None) or (store.get("id") if isinstance(store, dict) else None),
-        "name": getattr(store, "name", None) or (store.get("name") if isinstance(store, dict) else None),
-        "address": getattr(store, "address", None) or (store.get("address") if isinstance(store, dict) else None),
-        "city": getattr(store, "city", None) or (store.get("city") if isinstance(store, dict) else None),
-        "distance_km": getattr(store, "distance_km", None) or (store.get("distanceKm") if isinstance(store, dict) else None),
+        "name": getattr(store, "name", None)
+        or (store.get("name") if isinstance(store, dict) else None),
+        "address": getattr(store, "address", None)
+        or (store.get("address") if isinstance(store, dict) else None),
+        "city": getattr(store, "city", None)
+        or (store.get("city") if isinstance(store, dict) else None),
+        "distance_km": getattr(store, "distance_km", None)
+        or (store.get("distanceKm") if isinstance(store, dict) else None),
     }
 
 
@@ -636,14 +680,22 @@ def _normalize_store_info(info: Any) -> dict[str, Any]:
     """Normalize store info."""
     return {
         "id": getattr(info, "id", None) or (info.get("id") if isinstance(info, dict) else None),
-        "name": getattr(info, "name", None) or (info.get("name") if isinstance(info, dict) else None),
-        "address": getattr(info, "address", None) or (info.get("address") if isinstance(info, dict) else None),
-        "city": getattr(info, "city", None) or (info.get("city") if isinstance(info, dict) else None),
-        "postal_code": getattr(info, "postal_code", None) or (info.get("postalCode") if isinstance(info, dict) else None),
-        "latitude": getattr(info, "latitude", None) or (info.get("latitude") if isinstance(info, dict) else None),
-        "longitude": getattr(info, "longitude", None) or (info.get("longitude") if isinstance(info, dict) else None),
-        "opening_hours": getattr(info, "opening_hours", None) or (info.get("openingHours") if isinstance(info, dict) else None),
-        "services": getattr(info, "services", None) or (info.get("services") if isinstance(info, dict) else None),
+        "name": getattr(info, "name", None)
+        or (info.get("name") if isinstance(info, dict) else None),
+        "address": getattr(info, "address", None)
+        or (info.get("address") if isinstance(info, dict) else None),
+        "city": getattr(info, "city", None)
+        or (info.get("city") if isinstance(info, dict) else None),
+        "postal_code": getattr(info, "postal_code", None)
+        or (info.get("postalCode") if isinstance(info, dict) else None),
+        "latitude": getattr(info, "latitude", None)
+        or (info.get("latitude") if isinstance(info, dict) else None),
+        "longitude": getattr(info, "longitude", None)
+        or (info.get("longitude") if isinstance(info, dict) else None),
+        "opening_hours": getattr(info, "opening_hours", None)
+        or (info.get("openingHours") if isinstance(info, dict) else None),
+        "services": getattr(info, "services", None)
+        or (info.get("services") if isinstance(info, dict) else None),
     }
 
 
@@ -651,23 +703,33 @@ def _normalize_sorting_group(group: Any) -> dict[str, Any]:
     """Normalize sorting group."""
     return {
         "id": getattr(group, "id", None) or (group.get("id") if isinstance(group, dict) else None),
-        "name": getattr(group, "name", None) or (group.get("name") if isinstance(group, dict) else None),
-        "parent_id": getattr(group, "parent_id", None) or (group.get("parentId") if isinstance(group, dict) else None),
-        "sort_order": getattr(group, "sort_order", None) or (group.get("sortOrder") if isinstance(group, dict) else None),
+        "name": getattr(group, "name", None)
+        or (group.get("name") if isinstance(group, dict) else None),
+        "parent_id": getattr(group, "parent_id", None)
+        or (group.get("parentId") if isinstance(group, dict) else None),
+        "sort_order": getattr(group, "sort_order", None)
+        or (group.get("sortOrder") if isinstance(group, dict) else None),
     }
 
 
 def _normalize_purchase_history(history: Any) -> dict[str, Any]:
     """Normalize purchase history."""
-    purchases = getattr(history, "purchases", None) or (history.get("purchases", []) if isinstance(history, dict) else [])
+    purchases = getattr(history, "purchases", None) or (
+        history.get("purchases", []) if isinstance(history, dict) else []
+    )
     return {
         "purchases": [
             {
-                "date": getattr(p, "date", None) or (p.get("date") if isinstance(p, dict) else None),
-                "store_id": getattr(p, "store_id", None) or (p.get("storeId") if isinstance(p, dict) else None),
-                "store_name": getattr(p, "store_name", None) or (p.get("storeName") if isinstance(p, dict) else None),
-                "total_amount": getattr(p, "total_amount", None) or (p.get("totalAmount") if isinstance(p, dict) else None),
-                "items": getattr(p, "items", None) or (p.get("items", []) if isinstance(p, dict) else []),
+                "date": getattr(p, "date", None)
+                or (p.get("date") if isinstance(p, dict) else None),
+                "store_id": getattr(p, "store_id", None)
+                or (p.get("storeId") if isinstance(p, dict) else None),
+                "store_name": getattr(p, "store_name", None)
+                or (p.get("storeName") if isinstance(p, dict) else None),
+                "total_amount": getattr(p, "total_amount", None)
+                or (p.get("totalAmount") if isinstance(p, dict) else None),
+                "items": getattr(p, "items", None)
+                or (p.get("items", []) if isinstance(p, dict) else []),
             }
             for p in purchases
         ],

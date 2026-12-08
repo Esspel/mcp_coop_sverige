@@ -3,17 +3,20 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
+import aiohttp
 from fastmcp import FastMCP
 from fastmcp.apps import FastMCPApp
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from . import service
-from .config import MAX_LIMIT, MIN_LIMIT
-from .coop_api import CoopAPIError
+from .config import MAX_LIMIT, MIN_LIMIT, load_config
+from .coop_api import CoopAPIError, CoopAsyncClient
 
 # MCP Apps UI constants - using correct MIME type per MCP Apps spec
 RESOURCE_MIME_TYPE = "text/html;profile=mcp-app"
@@ -31,6 +34,31 @@ _UI_DIST_DIR = Path(__file__).parent / "ui" / "dist"
 app = FastMCPApp("Coop Recept")
 
 
+@asynccontextmanager
+async def lifespan(server: FastMCP) -> AsyncIterator[None]:
+    """Lifespan to create and close the CoopAsyncClient in the correct event loop."""
+    cfg = load_config()
+    client: CoopAsyncClient | None = None
+
+    if cfg.coop_subscription_key:
+        try:
+            session = aiohttp.ClientSession()
+            client = CoopAsyncClient(
+                api_key=cfg.coop_subscription_key,
+                session=session,
+            )
+            service.set_client(client)
+        except Exception as exc:
+            logger.warning("Failed to create CoopAsyncClient: %s", exc)
+
+    try:
+        yield
+    finally:
+        if client:
+            await client.close()
+            service.set_client(None)
+
+
 def create_server() -> FastMCP:
     """Factory function to create a fresh MCP server instance.
 
@@ -42,6 +70,7 @@ def create_server() -> FastMCP:
 # Create FastMCP server instance with FastMCPApp provider
 mcp = FastMCP(
     name="Coop Recept",
+    lifespan=lifespan,
     instructions=(
         "Coop Sverige recipe tools. "
         "Search recipes, get details, scale ingredients, compare recipes, "

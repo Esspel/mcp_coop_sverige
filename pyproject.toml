@@ -1,6 +1,6 @@
 [project]
 name = "coop-mcp"
-version = "0.1.0"
+version = "0.1.2"
 description = "Coop Recept MCP server"
 requires-python = ">=3.10"
 dependencies = [
@@ -28,7 +28,7 @@ testpaths = ["tests"]
 asyncio_mode = "auto"
 
 [tool.ruff]
-line-length = 100
+line-length = 220
 target-version = "py310"
 exclude = ["src/check_imports.py"]
 
