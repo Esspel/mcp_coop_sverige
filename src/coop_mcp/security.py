@@ -2,27 +2,61 @@
 
 from __future__ import annotations
 
+import unicodedata
 from typing import TYPE_CHECKING
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 from .config import ALLOWED_COOP_DOMAINS, COOP_WEBSITE_BASE_URL
 
 API_KEY_HEADER = "MCP-API-Key"
 
 
+def _has_forbidden_chars(text: str) -> bool:
+    """Controls (incl. DEL/C1), spaces, backslashes, and non-ASCII confusables
+    are rejected: different parsers disagree on them (tab/newline stripping,
+    '\\' as path separator, unicode dot lookalikes, bidi controls)."""
+    for ch in text:
+        if ord(ch) < 0x20 or ord(ch) == 0x7F or 0x80 <= ord(ch) <= 0x9F:
+            return True
+        if ch in " \t\\":
+            return True
+        if ord(ch) > 0x7F and unicodedata.category(ch).startswith("C"):
+            return True
+    return False
+
+
 def is_allowed_coop_url(url: str) -> bool:
-    """Return True if the URL points to a trusted Coop domain (or subdomain)."""
+    """Return True iff parsed host is exactly an allowed Coop host.
+
+    Strict on purpose (parser-differential SSRF/phishing): requires http(s),
+    no credentials, no port, no backslash/control/space chars anywhere, no
+    non-ASCII in scheme/host, and the *parsed* hostname must be an exact
+    allow-listed host (``urlparse`` already splits userinfo, so
+    ``https://www.coop.se@evil.example/`` parses to host ``evil.example`` and
+    is rejected; ``www.coop.se.evil.example`` fails the exact match).
+    """
+    if not isinstance(url, str) or not url:
+        return False
+    if _has_forbidden_chars(url):
+        return False
     try:
         parsed = urlparse(url)
     except (ValueError, TypeError):
         return False
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
         return False
-    host = parsed.hostname or ""
-    for domain in ALLOWED_COOP_DOMAINS:
-        if host == domain or host.endswith("." + domain):
-            return True
-    return False
+    scheme_host = parsed.scheme + "://" + parsed.netloc
+    if any(ord(c) > 0x7F for c in scheme_host):
+        return False
+    if parsed.username is not None or parsed.password is not None:
+        return False
+    try:
+        if parsed.port is not None:
+            return False
+    except ValueError:
+        return False
+    host = (parsed.hostname or "").lower().rstrip(".")
+    return host in ALLOWED_COOP_DOMAINS
 
 
 def safe_coop_url(raw: object, fallback_id: object = None) -> str:
@@ -34,15 +68,34 @@ def safe_coop_url(raw: object, fallback_id: object = None) -> str:
       replaced by a synthesized ``coop.se/recept/<id>`` URL when an id is known,
       otherwise an empty string. Never pass upstream URLs through unchecked.
     """
-    fallback = f"{COOP_WEBSITE_BASE_URL}/recept/{fallback_id}" if fallback_id not in (None, "") else ""
+    # Fallback id is quoted as a single path segment: a hostile id
+    # ("../..", "x?y#z", "a/b") can never alter scheme/host/path structure.
+    fallback = (
+        f"{COOP_WEBSITE_BASE_URL}/recept/{quote(str(fallback_id), safe='')}"
+        if fallback_id not in (None, "")
+        else ""
+    )
     if not isinstance(raw, str) or not raw.strip():
         return fallback
     value = raw.strip()
-    if any(c in value for c in ("\r", "\n", "\x00")):
+    if _has_forbidden_chars(value):
         return fallback
     if value.startswith("/") and not value.startswith("//"):
+        # Reject dot-segments that could rewrite the path when resolved elsewhere.
+        if any(seg in (".", "..") for seg in value.split("/")):
+            return fallback
         return f"{COOP_WEBSITE_BASE_URL}{value}"
-    return value if is_allowed_coop_url(value) else fallback
+    if not is_allowed_coop_url(value):
+        return fallback
+    # Rebuild from parsed parts so the returned string is exactly what was
+    # validated (no userinfo tricks, no smuggled whitespace/backslashes).
+    parsed = urlparse(value)
+    rebuilt = f"{parsed.scheme}://{(parsed.hostname or '').lower()}{parsed.path or '/'}"
+    if parsed.query:
+        rebuilt += f"?{parsed.query}"
+    if parsed.fragment:
+        rebuilt += f"#{parsed.fragment}"
+    return rebuilt
 
 
 if TYPE_CHECKING:

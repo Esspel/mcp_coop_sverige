@@ -174,3 +174,47 @@ def test_loyalty_balance_has_no_member_number():
     _use(DictClient())
     out = asyncio.run(service.get_loyalty_balance())
     assert "member_number" not in out
+
+
+# --- security-review round 2 regressions ---
+def test_url_allowlist_against_parser_differentials():
+    from coop_mcp.security import is_allowed_coop_url
+
+    # userinfo trick: real host is evil.example
+    assert not is_allowed_coop_url("https://www.coop.se@evil.example/x")
+    # suffix trick
+    assert not is_allowed_coop_url("https://www.coop.se.evil.example/x")
+    # credentials / port smuggling
+    assert not is_allowed_coop_url("https://user:pass@www.coop.se/x")
+    assert not is_allowed_coop_url("https://www.coop.se:8443/x")
+    # whitespace/control/backslash differentials
+    assert not is_allowed_coop_url(r"https://www.coop.se\@evil.example/x")
+    assert not is_allowed_coop_url("https://www.coop.se%09@evil.example/x".replace("%09", chr(9)))
+    assert not is_allowed_coop_url("https://www.coop.se/x" + chr(10))
+    assert not is_allowed_coop_url(" https://www.coop.se/x")
+    # trailing dot is normalized; exact hosts pass
+    assert is_allowed_coop_url("https://www.coop.se./recept/x/")
+    assert is_allowed_coop_url("https://external.api.coop.se/x")
+
+
+def test_fallback_id_cannot_inject_url_structure():
+    from coop_mcp.security import safe_coop_url
+
+    out = safe_coop_url("https://evil.example/x", "../../admin?x=1#frag")
+    assert out == "https://www.coop.se/recept/..%2F..%2Fadmin%3Fx%3D1%23frag"
+    assert "/admin" not in out.split("/recept/")[1].replace("%2F", "")
+
+
+def test_safe_coop_url_rejects_dot_segments_and_rebuilds():
+    from coop_mcp.security import safe_coop_url
+
+    assert safe_coop_url("/recept/../secret", 7).endswith("/recept/7")
+    assert safe_coop_url("https://WWW.COOP.SE/recept/x/?a=1", 7) == "https://www.coop.se/recept/x/?a=1"
+
+
+def test_log_safe_strips_all_control_chars():
+    bad = "ok" + chr(27) + "[31mred" + chr(0x85) + "next" + chr(0x202e) + "line" + chr(10) + "forged"
+    out = service._log_safe(bad)
+    assert chr(27) not in out and chr(0x85) not in out and chr(0x202e) not in out and chr(10) not in out
+    assert "[31mred" in out and "forged" in out
+    assert len(service._log_safe("x" * 500)) <= 200

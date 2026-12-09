@@ -22,8 +22,32 @@ logger = logging.getLogger(__name__)
 
 
 def _log_safe(value: Any) -> str:
-    """Single-line, bounded rendering for logs (prevents log forging via newlines)."""
-    return str(value).replace(chr(13), " ").replace(chr(10), " ")[:200]
+    """Bounded, single-line rendering for logs (prevents log forging).
+
+    Strips *all* C0/C1 control characters (not just CR/LF), DEL, tab and
+    bidi/zero-width format characters, then encodes any remaining
+    non-printable unicode as ``\\xNN``/``\\uNNNN`` so the log line can never
+    forge entries or smuggle terminal escapes.
+    """
+    import unicodedata
+
+    text = unicodedata.normalize("NFKC", str(value))[:200]
+    out: list[str] = []
+    for ch in text:
+        cp = ord(ch)
+        cat = unicodedata.category(ch)
+        if cp < 0x20 or cp == 0x7F or 0x80 <= cp <= 0x9F or cat.startswith("C") or cat == "Cf":
+            if ch in "\r\n\t":
+                out.append(" ")
+            elif ch.isprintable():
+                out.append(ch)
+            else:
+                out.append(f"\\x{cp:02x}" if cp <= 0xFF else f"\\u{cp:04x}")
+        elif not ch.isprintable():
+            out.append(f"\\x{cp:02x}" if cp <= 0xFF else f"\\u{cp:04x}")
+        else:
+            out.append(ch)
+    return "".join(out)[:200]
 
 
 def _validated_recipe_id(recipe_id: Any) -> int | str:
