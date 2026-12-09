@@ -149,3 +149,28 @@ def test_normalize_search_preserves_zero_rating():
     data = {"results": {"count": 1, "items": [{"id": "1", "name": "A", "average_rating": 0, "yield_value": 4}], "facets": []}}
     out = service._normalize_search_response(data)
     assert out["recipes"][0]["rating"] == 0
+
+
+# --- security-review regressions ---
+def test_safe_coop_url_blocks_foreign_and_scheme_payloads():
+    from coop_mcp.security import safe_coop_url
+
+    assert safe_coop_url("https://evil.example/x", 42).endswith("/recept/42")
+    assert safe_coop_url("javascript:alert(1)", 42).endswith("/recept/42")
+    assert safe_coop_url("/recept/pannkakor/", 42) == "https://www.coop.se/recept/pannkakor/"
+    assert safe_coop_url("https://www.coop.se/recept/x/", 42) == "https://www.coop.se/recept/x/"
+    assert safe_coop_url("//evil.example/x", 42).endswith("/recept/42")
+
+
+def test_invalid_recipe_id_rejected_before_upstream():
+    client = DictClient(DETAIL)
+    _use(client)
+    with pytest.raises(ValueError):
+        asyncio.run(service.scale_recipe(recipe_id="1" + chr(10) + "FAKE LOG", servings=2))
+    assert client.requested == []
+
+
+def test_loyalty_balance_has_no_member_number():
+    _use(DictClient())
+    out = asyncio.run(service.get_loyalty_balance())
+    assert "member_number" not in out

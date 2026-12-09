@@ -8,7 +8,6 @@ from typing import Any
 
 from coop_api.exceptions import CoopAPIError
 
-from .config import COOP_WEBSITE_BASE_URL
 from .coop_api import CoopAsyncClient
 from .ingredient_parser import (
     ingredient_to_dict,
@@ -17,9 +16,22 @@ from .ingredient_parser import (
 from .ingredient_parser import (
     scale_ingredients as scale_parsed_ingredients,
 )
-from .security import is_allowed_coop_url
+from .security import is_allowed_coop_url, safe_coop_url
 
 logger = logging.getLogger(__name__)
+
+
+def _log_safe(value: Any) -> str:
+    """Single-line, bounded rendering for logs (prevents log forging via newlines)."""
+    return str(value).replace(chr(13), " ").replace(chr(10), " ")[:200]
+
+
+def _validated_recipe_id(recipe_id: Any) -> int | str:
+    """Reject ids that could break the upstream URL or need quoting (path traversal / CRLF / commas)."""
+    text = str(recipe_id).strip()
+    if not text or not text.isdigit():
+        raise ValueError(f"Invalid recipe id: {_log_safe(recipe_id)!r}")
+    return int(text)
 
 
 def parse_servings(value: int | float | str | None) -> int:
@@ -143,7 +155,7 @@ def _original_servings(detail_dict: dict[str, Any]) -> int:
 async def _fetch_detail(recipe_id: Any = None, url: str | None = None) -> dict[str, Any]:
     client = get_client()
     if recipe_id is not None:
-        return _plain(await client.get_recipe_by_id(recipe_id))
+        return _plain(await client.get_recipe_by_id(_validated_recipe_id(recipe_id)))
     if url is not None:
         if not is_allowed_coop_url(url):
             raise CoopAPIError("URL must be a valid Coop recipe URL")
@@ -156,10 +168,10 @@ async def _fetch_detail(recipe_id: Any = None, url: str | None = None) -> dict[s
 
 def _recipe_id_from_url(url: str) -> int:
     if not is_allowed_coop_url(url):
-        raise CoopAPIError(f"URL must be a valid Coop recipe URL: {url}")
+        raise CoopAPIError(f"URL must be a valid Coop recipe URL: {_log_safe(url)}")
     match = re.search(r"/recept/(\d+)", url) or re.search(r"/(\d+)(?:-|$)", url)
     if not match:
-        raise CoopAPIError(f"Could not extract recipe ID from URL: {url}")
+        raise CoopAPIError(f"Could not extract recipe ID from URL: {_log_safe(url)}")
     return int(match.group(1))
 
 
@@ -310,9 +322,7 @@ async def compare_recipes(
     """Compare multiple recipes. Fetches individually (bulk comma param is rejected by Coop)."""
     ids: list[int | str] = []
     for rid in recipe_ids or []:
-        if str(rid).strip() == "" or "," in str(rid):
-            raise ValueError(f"Invalid recipe id: {rid!r}")
-        ids.append(rid)
+        ids.append(_validated_recipe_id(rid))
     for url in urls or []:
         ids.append(_recipe_id_from_url(url))
     if len(ids) < 2:
@@ -324,8 +334,8 @@ async def compare_recipes(
         try:
             detail_dict = await _fetch_detail(rid)
         except Exception as exc:
-            logger.warning("compare_recipes: recipe %s failed: %s", rid, exc)
-            errors.append({"recipe_id": rid, "error": str(exc)})
+            logger.warning("compare_recipes: recipe %s failed: %s", _log_safe(rid), _log_safe(exc))
+            errors.append({"recipe_id": rid, "error": _log_safe(exc)})
             continue
         norm = _normalize_detail_response(detail_dict)
         ext = detail_dict.get("externalId") or detail_dict.get("external_id")
@@ -628,7 +638,7 @@ def _normalize_search_response(data: dict[str, Any]) -> dict[str, Any]:
                 "recipe_id": item.get("id"),
                 "name": item.get("name"),
                 "description": item.get("description") or item.get("shortDescription"),
-                "url": item.get("url") or f"{COOP_WEBSITE_BASE_URL}/recept/{item.get('id')}",
+                "url": safe_coop_url(item.get("url"), item.get("id")),
                 "image_url": item.get("imageUrl") or item.get("image") or item.get("image_url"),
                 "rating": item.get("averageRating") if item.get("averageRating") is not None else item.get("average_rating"),
                 "cooking_time": item.get("cookingTime") or item.get("cooking_time"),
@@ -698,7 +708,6 @@ def _normalize_loyalty_balance(balance: Any) -> dict[str, Any]:
         "monetary_earnings": _get(d, "monetaryEarnings", "monetary_earnings"),
         "expiring_points": _get(d, "expiring_points", "expiringPoints"),
         "expiry_date": _get(d, "expiry_date", "expiryDate"),
-        "member_number": _get(d, "member_number", "memberNumber"),
         "point_groupings": groupings,
     }
 
@@ -876,7 +885,7 @@ def _normalize_global_search_response(data: dict[str, Any]) -> dict[str, Any]:
                 "time": item.get("cookingTime"),
                 "servings": item.get("servings"),
                 "rating": item.get("averageRating"),
-                "url": item.get("url"),
+                "url": safe_coop_url(item.get("url"), item.get("id")),
                 "ingredients": [
                     ing.get("name") for ing in item.get("ingredients", []) if ing.get("name")
                 ],
@@ -889,7 +898,7 @@ def _normalize_global_search_response(data: dict[str, Any]) -> dict[str, Any]:
                 "title": item.get("title"),
                 "date": item.get("publishedDate"),
                 "ingress": item.get("description"),
-                "url": item.get("url"),
+                "url": safe_coop_url(item.get("url"), item.get("id")),
             }
             for item in data.get("editorialContentResults", {}).get("items", [])
         ],

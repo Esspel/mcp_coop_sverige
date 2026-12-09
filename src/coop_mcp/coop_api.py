@@ -213,8 +213,8 @@ class CoopAsyncClient:
             try:
                 detail = _to_dict(await client.get_recipe_by_id(external_id))
             except CoopAPIError as exc:
-                logger.warning("get_recipe_by_id(%s) failed: %s", external_id, exc)
-                errors.append(f"{external_id}: {exc}")
+                logger.warning("get_recipe_by_id(%s) failed: %s", str(external_id).replace(chr(13), " ").replace(chr(10), " ")[:50], str(exc).replace(chr(13), " ").replace(chr(10), " ")[:200])
+                errors.append(f"{str(external_id)[:50]}: {str(exc)[:200]}")
                 continue
             if detail:
                 # Surface external id so service doesn't confuse internal/external.

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from urllib.parse import urlparse
 
-from .config import ALLOWED_COOP_DOMAINS
+from .config import ALLOWED_COOP_DOMAINS, COOP_WEBSITE_BASE_URL
 
 API_KEY_HEADER = "MCP-API-Key"
 
@@ -23,6 +23,26 @@ def is_allowed_coop_url(url: str) -> bool:
         if host == domain or host.endswith("." + domain):
             return True
     return False
+
+
+def safe_coop_url(raw: object, fallback_id: object = None) -> str:
+    """Validate an upstream-supplied URL before returning it to callers.
+
+    - Relative paths (the common Coop shape, e.g. ``/recept/x/``) are joined to coop.se.
+    - Absolute URLs are kept only if ``is_allowed_coop_url`` passes.
+    - Anything else (foreign host, ``javascript:``/``data:`` schemes, CRLF) is
+      replaced by a synthesized ``coop.se/recept/<id>`` URL when an id is known,
+      otherwise an empty string. Never pass upstream URLs through unchecked.
+    """
+    fallback = f"{COOP_WEBSITE_BASE_URL}/recept/{fallback_id}" if fallback_id not in (None, "") else ""
+    if not isinstance(raw, str) or not raw.strip():
+        return fallback
+    value = raw.strip()
+    if any(c in value for c in ("\r", "\n", "\x00")):
+        return fallback
+    if value.startswith("/") and not value.startswith("//"):
+        return f"{COOP_WEBSITE_BASE_URL}{value}"
+    return value if is_allowed_coop_url(value) else fallback
 
 
 if TYPE_CHECKING:
