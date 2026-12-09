@@ -94,8 +94,21 @@ async def search_recipes(
 ) -> dict[str, Any]:
     """Search recipes using the Coop API."""
     client = get_client()
-    # Underlying library only supports query and category server-side
-    result = await client.search_recipes(query=query, category=category)
+    result = await client.search_recipes(
+        query=query,
+        category=category,
+        meal_type=meal_type,
+        difficulty=difficulty,
+        max_time_minutes=max_time_minutes,
+        min_rating=min_rating,
+        special_diet=special_diet,
+        limit=limit,
+        sort_by=sort_by,
+        ingredients=ingredients,
+        must=must,
+        should=should,
+        must_not=must_not,
+    )
     return _normalize_search_response(result)
 
 
