@@ -128,9 +128,9 @@ async def search_results_ui() -> str:
 async def recipe_detail_ui() -> str:
     """Return the recipe detail interactive UI."""
     if _UI_DIST_DIR.exists():
-        index_file = _UI_DIST_DIR / "index.html"
-        if index_file.exists():
-            return index_file.read_text(encoding="utf-8")
+        detail_file = _UI_DIST_DIR / "detail.html"
+        if detail_file.exists():
+            return detail_file.read_text(encoding="utf-8")
     return "<html><body>UI not built. Run 'npm run build' in src/coop_mcp/ui</body></html>"
 
 
@@ -138,9 +138,9 @@ async def recipe_detail_ui() -> str:
 async def recipe_comparison_ui() -> str:
     """Return the recipe comparison interactive UI."""
     if _UI_DIST_DIR.exists():
-        index_file = _UI_DIST_DIR / "index.html"
-        if index_file.exists():
-            return index_file.read_text(encoding="utf-8")
+        compare_file = _UI_DIST_DIR / "compare.html"
+        if compare_file.exists():
+            return compare_file.read_text(encoding="utf-8")
     return "<html><body>UI not built. Run 'npm run build' in src/coop_mcp/ui</body></html>"
 
 
