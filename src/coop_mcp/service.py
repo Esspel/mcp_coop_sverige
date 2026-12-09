@@ -370,6 +370,12 @@ async def get_cooking_time_bins() -> dict[str, Any]:
     return {"cooking_time_bins": metadata.get("cooking_time_bins", [])}
 
 
+async def get_filter_metadata() -> dict[str, Any]:
+    """Get filter metadata (categories, meal types, difficulties, special diets)."""
+    client = get_client()
+    return await client.get_filter_metadata()
+
+
 # ============================================================
 # LOYALTY SERVICES
 # ============================================================

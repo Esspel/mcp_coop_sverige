@@ -364,7 +364,7 @@ async def get_recipe_categories() -> dict[str, Any]:
 )
 async def get_recipe_filters() -> dict[str, Any]:
     try:
-        result = await service.get_recipe_categories()
+        result = await service.get_filter_metadata()
         return result
     except CoopAPIError as e:
         logger.error("Coop API error in get_recipe_filters: %s", e)
