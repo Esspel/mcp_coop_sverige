@@ -11,6 +11,7 @@ from typing import Any
 import aiohttp
 from fastmcp import FastMCP
 from fastmcp.apps import FastMCPApp
+from fastmcp.apps.config import AppConfig
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
@@ -23,6 +24,26 @@ RESOURCE_MIME_TYPE = "text/html;profile=mcp-app"
 SEARCH_RESULTS_URI = "ui://coop/search"
 RECIPE_DETAIL_URI = "ui://coop/detail"
 RECIPE_COMPARISON_URI = "ui://coop/compare"
+
+# UI metadata for tools - links tools to their UI resources
+SEARCH_UI_META = {
+    "ui": AppConfig(
+        resource_uri=SEARCH_RESULTS_URI,
+        visibility=["model", "app"],
+    ).model_dump(by_alias=True, exclude_none=True)
+}
+RECIPE_DETAIL_UI_META = {
+    "ui": AppConfig(
+        resource_uri=RECIPE_DETAIL_URI,
+        visibility=["model", "app"],
+    ).model_dump(by_alias=True, exclude_none=True)
+}
+RECIPE_COMPARISON_UI_META = {
+    "ui": AppConfig(
+        resource_uri=RECIPE_COMPARISON_URI,
+        visibility=["model", "app"],
+    ).model_dump(by_alias=True, exclude_none=True)
+}
 
 logger = logging.getLogger("coop_mcp")
 
@@ -85,6 +106,9 @@ mcp = FastMCP(
     ),
 )
 
+# Add FastMCPApp as a provider so its tools/resources are available
+mcp.add_provider(app)
+
 
 # ============================================================
 # RESOURCES (MCP Apps UI)
@@ -146,6 +170,7 @@ async def health_check(request: Request) -> JSONResponse:
         "images, ratings, cooking times, servings, and URLs. "
         "Also displays an interactive search results UI in MCP Apps-compatible hosts."
     ),
+    meta=SEARCH_UI_META,
 )
 async def search_recipes(
     query: str = "",
@@ -202,6 +227,7 @@ async def search_recipes(
         "with ingredients, instructions, nutrition info, images, and metadata. "
         "Also displays an interactive recipe detail UI in MCP Apps-compatible hosts."
     ),
+    meta=RECIPE_DETAIL_UI_META,
 )
 async def get_recipe(
     recipe_id: int | str | None = None,
@@ -254,6 +280,7 @@ async def get_recipe_ingredients(
         "Returns scaled ingredient quantities and measurements. "
         "Also updates the interactive recipe detail UI in MCP Apps-compatible hosts."
     ),
+    meta=RECIPE_DETAIL_UI_META,
 )
 async def scale_recipe(
     servings: int,
@@ -285,6 +312,7 @@ async def scale_recipe(
         "cooking times, and ratings. "
         "Also displays an interactive comparison UI in MCP Apps-compatible hosts."
     ),
+    meta=RECIPE_COMPARISON_UI_META,
 )
 async def compare_recipes(
     recipe_ids: list[int | str] | None = None,
