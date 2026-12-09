@@ -11,7 +11,7 @@ from starlette.staticfiles import StaticFiles
 
 from . import service
 from .config import Config
-from .coop_api import CoopAPIClient
+from .coop_api import CoopAsyncClient
 from .mcp_server import mcp
 
 logger = logging.getLogger("coop_mcp")
@@ -22,9 +22,8 @@ def load_config() -> Config:
 
 
 def setup_service() -> None:
-    cfg = load_config()
-    if cfg.coop_subscription_key:
-        service.set_client(CoopAPIClient(cfg.coop_subscription_key))
+    # Client is now initialized in mcp_server lifespan
+    pass
 
 
 def build_app():

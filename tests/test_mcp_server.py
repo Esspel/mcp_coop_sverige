@@ -7,8 +7,7 @@ from typing import Any
 class MockCoopAsyncClient:
     """Mock client for testing service layer (matches wrapper interface)."""
 
-    def __init__(self, api_key: str):
-        self.api_key = api_key
+    def __init__(self):
         self._search_result = None
         self._recipe_result = None
         self._categories_result = []
@@ -267,7 +266,7 @@ class MockCoopAsyncClient:
 
 async def _make_client():
     """Create and return a mock client."""
-    return MockCoopAsyncClient("test-key")
+    return MockCoopAsyncClient()
 
 
 def test_search_recipes_tool():
@@ -298,20 +297,20 @@ def test_get_recipe_tool():
     assert result["name"] == "Pancakes"
 
 
-def test_get_recipe_ingredients_tool():
-    """Test get_recipe_ingredients tool."""
+def test_get_recipe_scaled_ingredients_tool():
+    """Test get_recipe_scaled_ingredients tool."""
     from coop_mcp.mcp_server import mcp
     from coop_mcp import service
 
     client = asyncio.run(_make_client())
     client.set_recipe_result(
-        {"id": "1", "name": "Test", "ingredients": [{"name": "flour", "quantity": 2, "unit": "dl"}]}
+        {"id": "1", "name": "Test", "scaled_ingredients": [{"name": "flour", "quantity": 2, "unit": "dl"}]}
     )
     mcp.coop_client = client
 
-    result = asyncio.run(service.get_recipe_ingredients(recipe_id=1))
-    assert len(result["ingredients"]) == 1
-    assert result["ingredients"][0]["name"] == "flour"
+    result = asyncio.run(service.get_recipe_scaled_ingredients(recipe_id=1))
+    assert len(result["scaled_ingredients"]) == 1
+    assert result["scaled_ingredients"][0]["name"] == "flour"
 
 
 def test_scale_recipe_tool():
@@ -321,12 +320,12 @@ def test_scale_recipe_tool():
 
     client = asyncio.run(_make_client())
     client.set_recipe_result(
-        {"id": "1", "name": "Test", "servings": 4, "ingredients": [{"name": "flour", "quantity": 2, "unit": "dl"}]}
+        {"id": "1", "name": "Test", "servings": 4, "scaled_ingredients": [{"name": "flour", "quantity": 2, "unit": "dl"}]}
     )
     mcp.coop_client = client
 
     result = asyncio.run(service.scale_recipe(servings=8, recipe_id=1))
-    assert result["new_servings"] == 8
+    assert result["target_servings"] == 8
 
 
 def test_compare_recipes_tool():
@@ -335,8 +334,8 @@ def test_compare_recipes_tool():
     from coop_mcp import service
 
     client = asyncio.run(_make_client())
-    recipe1 = {"id": "1", "name": "Recipe 1", "ingredients": [{"name": "salt", "quantity": 1, "unit": "tsk"}]}
-    recipe2 = {"id": "2", "name": "Recipe 2", "ingredients": [{"name": "sugar", "quantity": 2, "unit": "dl"}]}
+    recipe1 = {"id": "1", "name": "Recipe 1", "scaled_ingredients": [{"name": "salt", "quantity": 1, "unit": "tsk"}]}
+    recipe2 = {"id": "2", "name": "Recipe 2", "scaled_ingredients": [{"name": "sugar", "quantity": 2, "unit": "dl"}]}
     client.set_external_id("1", recipe1)
     client.set_external_id("2", recipe2)
     mcp.coop_client = client

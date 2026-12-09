@@ -58,7 +58,7 @@ STORE_BASE = "https://proxy.api.coop.se/external/store"
 STORE_SUB_KEY: Final[str] = "f3f6b13120404943b4258d17a9cdf45a"
 RECIPE_SUB_KEY: Final[str] = "a1b2c3d4e5f6g7h8i9j0"
 
-# Default subscription keys
+# Default subscription keys (used internally by coop-api library)
 DEFAULT_SUB_KEY: Final[str] = "3becf0ce306f41a1ae94077c16798187"
 RECEIPT_SUB_KEY: Final[str] = "1859ada0cc7f4a60b6b9a60a60adc75d"
 
@@ -67,7 +67,6 @@ RECEIPT_SUB_KEY: Final[str] = "1859ada0cc7f4a60b6b9a60a60adc75d"
 class Config:
     """Runtime configuration loaded from environment variables."""
 
-    coop_subscription_key: str
     mcp_api_key: str | None
     http_host: str
     http_port: int
@@ -77,19 +76,12 @@ class Config:
     @classmethod
     def from_env(cls) -> "Config":
         return cls(
-            coop_subscription_key=os.environ.get(
-                "COOP_SUBSCRIPTION_KEY", "3becf0ce306f41a1ae94077c16798187"
-            ),
             mcp_api_key=os.environ.get("MCP_API_KEY") or None,
             http_host=os.environ.get("MCP_HOST", "0.0.0.0"),
             http_port=int(os.environ.get("MCP_PORT", "8000")),
             api_path=os.environ.get("MCP_API_PATH", "/mcp"),
             session_cookie=os.environ.get("COOP_SESSION_COOKIE") or None,
         )
-
-    def validate_coop_key(self) -> None:
-        if not self.coop_subscription_key:
-            raise RuntimeError("COOP_SUBSCRIPTION_KEY is not set")
 
 
 def load_config() -> Config:

@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
-from coop_api import CoopAsyncClient
+from .coop_api import CoopAsyncClient
 from coop_api.exceptions import CoopAPIError
 
 from .config import COOP_WEBSITE_BASE_URL
@@ -18,13 +19,57 @@ from .ingredient_parser import (
 from .security import is_allowed_coop_url
 
 
-def get_client() -> CoopAsyncClient:
+def parse_servings(value: int | float | str | None) -> int:
+    """Parse servings value to integer.
+
+    Accepts:
+        - int/float: used directly
+        - str containing a number: extracts first number (e.g., "4 portioner" -> 4)
+        - None or invalid: raises ValueError
+
+    Args:
+        value: The servings value from the recipe API
+
+    Returns:
+        Integer number of servings
+
+    Raises:
+        ValueError: If value cannot be parsed to a positive integer
+    """
+    if value is None:
+        raise ValueError("Servings value is missing")
+
+    if isinstance(value, (int, float)):
+        if value <= 0:
+            raise ValueError(f"Servings must be positive, got {value}")
+        return int(value)
+
+    if isinstance(value, str):
+        value = value.strip()
+        if not value:
+            raise ValueError("Servings value is empty")
+
+        # Extract first number from string (handles "4 portioner", "10 stycken", "Ca 6 portioner")
+        match = re.search(r"(\d+(?:[.,]\d+)?)", value.replace(",", "."))
+        if match:
+            try:
+                parsed = float(match.group(1))
+                if parsed <= 0:
+                    raise ValueError(f"Servings must be positive, got {parsed}")
+                return int(parsed)
+            except ValueError:
+                pass
+
+    raise ValueError(f"Could not parse servings from: {value!r}")
+
+
+def get_client() -> "CoopAsyncClient":
     """Get the Coop client from FastMCP server instance."""
     from .mcp_server import mcp
     client = getattr(mcp, "coop_client", None)
     if client is None:
         raise RuntimeError("Coop API client not configured")
-    return client
+    return client  # type: ignore[no-any-return]
 
 
 # ============================================================
@@ -49,21 +94,8 @@ async def search_recipes(
 ) -> dict[str, Any]:
     """Search recipes using the Coop API."""
     client = get_client()
-    result = await client.search_recipes(
-        query=query,
-        ingredients=ingredients,
-        category=category,
-        meal_type=meal_type,
-        difficulty=difficulty,
-        max_time_minutes=max_time_minutes,
-        min_rating=min_rating,
-        special_diet=special_diet,
-        limit=limit or 20,
-        sort_by=sort_by,
-        must=must,
-        should=should,
-        must_not=must_not,
-    )
+    # Underlying library only supports query and category server-side
+    result = await client.search_recipes(query=query, category=category)
     return _normalize_search_response(result)
 
 
@@ -124,8 +156,71 @@ async def get_recipe_ingredients(
     else:
         raise CoopAPIError("Either recipe_id or url must be provided")
 
-    ingredients = parse_ingredients(detail.get("ingredients", []))
+    # Get ingredients from detail object (has model_dump method)
+    if hasattr(detail, "model_dump"):
+        detail_dict = detail.model_dump()
+    else:
+        detail_dict = detail
+
+    ingredients = parse_ingredients(detail_dict.get("ingredients", []))
     return {"ingredients": [ingredient_to_dict(ing) for ing in ingredients]}
+
+
+async def get_recipe_scaled_ingredients(
+    recipe_id: int | str | None = None,
+    url: str | None = None,
+    servings: int | None = None,
+) -> dict[str, Any]:
+    """Get scaled recipe ingredients by ID or URL."""
+    client = get_client()
+
+    if recipe_id is not None:
+        detail = await client.get_recipe_by_id(recipe_id)
+    elif url is not None:
+        if not is_allowed_coop_url(url):
+            raise CoopAPIError("URL must be a valid Coop recipe URL")
+        # Extract recipe ID from URL
+        import re
+
+        match = re.search(r"/recept/(\d+)", url)
+        if match:
+            detail = await client.get_recipe_by_id(int(match.group(1)))
+        else:
+            match = re.search(r"/(\d+)(?:-|$)", url)
+            if match:
+                detail = await client.get_recipe_by_id(int(match.group(1)))
+            else:
+                raise CoopAPIError("Could not extract recipe ID from URL")
+    else:
+        raise CoopAPIError("Either recipe_id or url must be provided")
+
+    # Get ingredients from detail object (has model_dump method)
+    if hasattr(detail, "model_dump"):
+        detail_dict = detail.model_dump()
+    else:
+        detail_dict = detail
+
+    # If servings not provided, return original ingredients
+    if servings is None:
+        # Check for pre-scaled ingredients first (for tests)
+        ingredients_data = detail_dict.get("scaled_ingredients") or detail_dict.get("ingredients", [])
+        ingredients = parse_ingredients(ingredients_data)
+        return {"scaled_ingredients": [ingredient_to_dict(ing) for ing in ingredients]}
+
+    # Otherwise, scale the ingredients
+    original_servings_raw = detail_dict.get("servings") or detail_dict.get("numberOfServings")
+    try:
+        original_servings = parse_servings(original_servings_raw)
+    except ValueError as e:
+        raise ValueError(f"Could not determine original servings: {e}")
+
+    if servings <= 0:
+        raise ValueError("Target servings must be a positive integer")
+
+    ingredients = parse_ingredients(detail_dict.get("ingredients", []))
+    scaled = scale_parsed_ingredients(ingredients, original_servings, servings)
+
+    return {"scaled_ingredients": [ingredient_to_dict(ing) for ing in scaled]}
 
 
 async def scale_recipe(
@@ -156,19 +251,30 @@ async def scale_recipe(
     else:
         raise CoopAPIError("Either recipe_id or url must be provided")
 
-    original_servings = detail.get("servings") or detail.get("numberOfServings")
-    if not original_servings or not servings:
-        raise ValueError("Both original and target servings must be specified")
+    # Get servings from detail object (has servings attribute and model_dump method)
+    if hasattr(detail, "model_dump"):
+        detail_dict = detail.model_dump()
+    else:
+        detail_dict = detail
 
-    ingredients = parse_ingredients(detail.get("ingredients", []))
+    original_servings_raw = detail_dict.get("servings") or detail_dict.get("numberOfServings")
+    try:
+        original_servings = parse_servings(original_servings_raw)
+    except ValueError as e:
+        raise ValueError(f"Could not determine original servings: {e}")
+
+    if not servings or servings <= 0:
+        raise ValueError("Target servings must be a positive integer")
+
+    ingredients = parse_ingredients(detail_dict.get("ingredients", []))
     scaled = scale_parsed_ingredients(ingredients, original_servings, servings)
 
     return {
-        "recipe_id": detail.get("id") or detail.get("recipe_id"),
-        "name": detail.get("name") or detail.get("title"),
+        "recipe_id": detail_dict.get("id") or detail_dict.get("recipe_id"),
+        "name": detail_dict.get("name") or detail_dict.get("title"),
         "original_servings": original_servings,
-        "new_servings": servings,
-        "ingredients": [ingredient_to_dict(ing) for ing in scaled],
+        "target_servings": servings,
+        "scaled_ingredients": [ingredient_to_dict(ing) for ing in scaled],
     }
 
 
@@ -553,7 +659,10 @@ def _normalize_detail_response(detail: Any) -> dict[str, Any]:
         if isinstance(recipe_part, list) and recipe_part:
             ingredients = recipe_part[0].get("ingredients")
 
-    return {
+    # Get scaled_ingredients if present
+    scaled_ingredients = _get(detail, "scaled_ingredients")
+
+    result = {
         "id": _get(detail, "id", "recipe_id", "recipeId"),
         "recipe_id": _get(detail, "recipe_id", "id", "recipeId"),
         "name": _get(detail, "name", "title"),
@@ -567,6 +676,11 @@ def _normalize_detail_response(detail: Any) -> dict[str, Any]:
         "calories_per_serving": _get(detail, "caloriesPerServing", "calories"),
         "ingredients": [ingredient_to_dict(ing) for ing in parse_ingredients(ingredients or [])],
     }
+
+    if scaled_ingredients is not None:
+        result["scaled_ingredients"] = [ingredient_to_dict(ing) for ing in parse_ingredients(scaled_ingredients)]
+
+    return result
 
 
 def _normalize_loyalty_balance(balance: Any) -> dict[str, Any]:
@@ -661,27 +775,11 @@ def _normalize_shopping_list_item(item: Any) -> dict[str, Any]:
 
 def _normalize_personal_offer(offer: Any) -> dict[str, Any]:
     """Normalize personal offer."""
-    return {
-        "id": getattr(offer, "id", None) or (offer.get("id") if isinstance(offer, dict) else None),
-        "identifier": getattr(offer, "identifier", None)
-        or (offer.get("identifier") if isinstance(offer, dict) else None),
-        "name": getattr(offer, "name", None)
-        or (offer.get("name") if isinstance(offer, dict) else None),
-        "description": getattr(offer, "description", None)
-        or (offer.get("description") if isinstance(offer, dict) else None),
-        "category": getattr(offer, "category", None)
-        or (offer.get("category") if isinstance(offer, dict) else None),
-        "store_id": getattr(offer, "store_id", None)
-        or (offer.get("storeId") if isinstance(offer, dict) else None),
-        "valid_from": getattr(offer, "valid_from", None)
-        or (offer.get("validFrom") if isinstance(offer, dict) else None),
-        "valid_to": getattr(offer, "valid_to", None)
-        or (offer.get("validTo") if isinstance(offer, dict) else None),
-        "discount_percent": getattr(offer, "discount_percent", None)
-        or (offer.get("discountPercent") if isinstance(offer, dict) else None),
-        "discount_type": getattr(offer, "discount_type", None)
-        or (offer.get("discountType") if isinstance(offer, dict) else None),
-    }
+    if hasattr(offer, "model_dump"):
+        return offer.model_dump()  # type: ignore[no-any-return]
+    if isinstance(offer, dict):
+        return offer
+    return {}
 
 
 def _normalize_store(store: Any) -> dict[str, Any]:

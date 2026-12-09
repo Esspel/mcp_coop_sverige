@@ -151,7 +151,7 @@ jobs:
 
       - name: Test Docker image starts
         run: |
-          docker run -d --name test-container -p 8000:8000 -e COOP_SUBSCRIPTION_KEY=test coop-mcp:test
+          docker run -d --name test-container -p 8000:8000 coop-mcp:test
           sleep 10
           curl -f http://localhost:8000/healthz || (docker logs test-container && exit 1)
           docker stop test-container

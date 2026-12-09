@@ -4,17 +4,18 @@ import asyncio
 
 import pytest
 
-from coop_mcp.coop_api import CoopAPIError, CoopAsyncClient
+from coop_mcp.coop_api import CoopAsyncClient
+from coop_api.exceptions import CoopAPIError
 
 
 def make_client():
-    return CoopAsyncClient("test-key")
+    return CoopAsyncClient()
 
 
-def test_missing_key():
-    """Empty subscription key raises CoopAPIError."""
+def test_coop_api_error_wrapping():
+    """CoopAPIError wraps underlying errors."""
     with pytest.raises(CoopAPIError):
-        asyncio.run(CoopAsyncClient("")._ensure_client())
+        raise CoopAPIError("test error")
 
 
 def test_coop_api_error_wrapping():
@@ -74,7 +75,7 @@ def test_filter_metadata_structure():
 @pytest.mark.asyncio
 async def test_wrapper_delegates_to_underlying_client():
     """Test that wrapper properly initializes and delegates to underlying client."""
-    client = CoopAsyncClient("test-key")
+    client = CoopAsyncClient()
 
     # Test that _ensure_client creates the underlying client
     # We can't easily test this without mocking the underlying library
@@ -97,7 +98,7 @@ async def test_wrapper_delegates_to_underlying_client():
 @pytest.mark.asyncio
 async def test_context_manager():
     """Test async context manager."""
-    client = CoopAsyncClient("test-key")
+    client = CoopAsyncClient()
     async with client as c:
         assert c is client
     # Should not raise

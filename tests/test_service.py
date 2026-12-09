@@ -13,8 +13,7 @@ from coop_mcp.mcp_server import mcp
 class MockCoopAsyncClient:
     """Mock client for testing service layer."""
 
-    def __init__(self, api_key: str):
-        self.api_key = api_key
+    def __init__(self):
         self._search_result = None
         self._recipe_result = None
         self._categories_result = []
@@ -51,7 +50,7 @@ class MockCoopAsyncClient:
 
 async def _make_client():
     """Create a mock client fixture for testing."""
-    return MockCoopAsyncClient(api_key="test-key")
+    return MockCoopAsyncClient()
 
 
 def test_set_client_and_search():
@@ -81,12 +80,12 @@ def test_scale_recipe_invalid_servings():
         asyncio.run(service.scale_recipe(recipe_id="x", servings=0))
 
 
-def test_get_recipe_ingredients_structured():
+def test_get_recipe_scaled_ingredients_structured():
     client = asyncio.run(_make_client())
     recipe_data = {
         "id": "123",
         "name": "Test Recipe",
-        "ingredients": [
+        "scaled_ingredients": [
             {"name": "Mjölk", "quantity": "2", "unit": "dl", "prefix": ""},
             {"name": "Ägg", "quantity": "3", "unit": "st", "prefix": ""},
         ],
@@ -94,20 +93,20 @@ def test_get_recipe_ingredients_structured():
     client.set_recipe_result(recipe_data)
     from coop_mcp.mcp_server import mcp
     mcp.coop_client = client
-    result = asyncio.run(service.get_recipe_ingredients(recipe_id="123"))
-    assert len(result["ingredients"]) == 2
-    assert result["ingredients"][0]["name"] == "Mjölk"
-    assert result["ingredients"][1]["name"] == "Ägg"
+    result = asyncio.run(service.get_recipe_scaled_ingredients(recipe_id="123"))
+    assert len(result["scaled_ingredients"]) == 2
+    assert result["scaled_ingredients"][0]["name"] == "Mjölk"
+    assert result["scaled_ingredients"][1]["name"] == "Ägg"
 
 
-def test_get_recipe_ingredients_fallback_search():
-    """get_recipe_ingredients raises ValueError when recipe not found."""
+def test_get_recipe_scaled_ingredients_fallback_search():
+    """get_recipe_scaled_ingredients raises ValueError when recipe not found."""
     client = asyncio.run(_make_client())
     client.set_recipe_result({})  # Empty = not found
     from coop_mcp.mcp_server import mcp
     mcp.coop_client = client
     with pytest.raises(ValueError):
-        asyncio.run(service.get_recipe_ingredients(recipe_id="999"))
+        asyncio.run(service.get_recipe_scaled_ingredients(recipe_id="999"))
 
 
 def test_scale_recipe_structured():
@@ -127,9 +126,9 @@ def test_scale_recipe_structured():
     result = asyncio.run(service.scale_recipe(recipe_id="1", servings=8))
     # Mjölk: 2 * 8/4 = 4 dl
     # Ägg: 2 * 8/4 = 4 st
-    assert result["new_servings"] == 8
-    assert result["ingredients"][0]["quantity_min"] == 4.0
-    assert result["ingredients"][1]["quantity_min"] == 4.0
+    assert result["target_servings"] == 8
+    assert result["scaled_ingredients"][0]["quantity_min"] == 4.0
+    assert result["scaled_ingredients"][1]["quantity_min"] == 4.0
 
 
 def test_get_recipe():
@@ -138,7 +137,7 @@ def test_get_recipe():
         "id": "1",
         "name": "Pancakes",
         "description": "Fluffy pancakes",
-        "ingredients": [{"name": "Mjölk", "quantity": "2", "unit": "dl", "prefix": ""}],
+        "scaled_ingredients": [{"name": "Mjölk", "quantity": "2", "unit": "dl", "prefix": ""}],
         "instructions": "Mix and fry",
         "servings": 4,
         "prepTimeMinutes": 10,
@@ -154,7 +153,7 @@ def test_get_recipe():
     result = asyncio.run(service.get_recipe(recipe_id="1"))
     assert result["recipe_id"] == "1"
     assert result["name"] == "Pancakes"
-    assert "ingredients" in result
+    assert "scaled_ingredients" in result
 
 
 def test_search_recipes_no_client():

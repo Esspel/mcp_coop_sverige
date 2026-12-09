@@ -5,7 +5,7 @@ services:
     container_name: mcp-coop
     restart: unless-stopped
     environment:
-      - COOP_SUBSCRIPTION_KEY=${COOP_SUBSCRIPTION_KEY}
+      - COOP_SESSION_COOKIE=${COOP_SESSION_COOKIE}
       - MCP_API_KEY=${MCP_API_KEY:-}
       - MCP_HOST=0.0.0.0
       - MCP_PORT=8000

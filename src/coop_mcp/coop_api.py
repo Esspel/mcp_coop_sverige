@@ -6,7 +6,6 @@ from typing import Any
 
 import aiohttp
 from coop_api import CoopAsyncClient as CoopAsyncClientBase
-from coop_api.exceptions import CoopAPIError
 
 
 class CoopAsyncClient:
@@ -14,21 +13,18 @@ class CoopAsyncClient:
 
     This is a thin wrapper that delegates all API calls to the coop-api library.
     Local filtering logic has been removed - filtering should be done server-side.
+    The underlying coop-api library handles subscription keys internally based on the API endpoint.
     """
 
     def __init__(
-        self, api_key: str, session: aiohttp.ClientSession | None = None, session_cookie: str = ""
+        self, session: aiohttp.ClientSession | None = None, session_cookie: str = ""
     ) -> None:
         """Initialize the wrapper.
 
         Args:
-            api_key: Coop subscription key
             session: Optional aiohttp session (will create one if not provided)
             session_cookie: Session cookie for authentication (optional, for member features)
         """
-        if not api_key:
-            raise CoopAPIError("Empty API key")
-        self._api_key = api_key
         self._session = session
         self._session_cookie = session_cookie
         self._client: CoopAsyncClientBase | None = None
@@ -43,7 +39,6 @@ class CoopAsyncClient:
             self._client = CoopAsyncClientBase(
                 session=self._session,
                 session_cookie=self._session_cookie,
-                subscription_key=self._api_key,
             )
         return self._client
 
@@ -328,7 +323,7 @@ class CoopAsyncClient:
         client = await self._ensure_client()
         result = await client.get_loyalty_timeline()
         if hasattr(result, "model_dump"):
-            return result.model_dump()  # type: ignore[no-any-return]
+            return result.model_dump()
         return {}
 
     # Shopping list - requires authentication

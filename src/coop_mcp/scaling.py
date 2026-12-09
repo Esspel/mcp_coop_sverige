@@ -68,21 +68,65 @@ def parse_quantity(text: str) -> tuple[float | None, bool]:
     return None, False
 
 
+def parse_servings(value: int | float | str | None) -> int | None:
+    """Parse servings value to integer.
+
+    Accepts:
+        - int/float: used directly
+        - str containing a number: extracts first number (e.g., "4 portioner" -> 4)
+        - None or invalid: returns None
+
+    Args:
+        value: The servings value from the recipe API
+
+    Returns:
+        Integer number of servings, or None if cannot be parsed
+    """
+    if value is None:
+        return None
+
+    if isinstance(value, (int, float)):
+        if value <= 0:
+            return None
+        return int(value)
+
+    if isinstance(value, str):
+        value = value.strip()
+        if not value:
+            return None
+
+        # Extract first number from string (handles "4 portioner", "10 stycken", "Ca 6 portioner")
+        match = re.search(r"(\d+(?:[.,]\d+)?)", value.replace(",", "."))
+        if match:
+            try:
+                parsed = float(match.group(1))
+                if parsed <= 0:
+                    return None
+                return int(parsed)
+            except ValueError:
+                pass
+
+    return None
+
+
 def scale_ingredients(
-    ingredients: list[str], original_servings: int | None, target_servings: int
+    ingredients: list[str], original_servings: int | float | str | None, target_servings: int
 ) -> list[dict[str, Any]]:
     """Scale ingredient list.
 
     Returns a list of dicts: {"original": str, "scaled": str, "scalable": bool}.
-    When original_servings is None, the ingredients are returned unchanged.
+    When original_servings is None or cannot be parsed, the ingredients are returned unchanged.
     """
+    # Parse servings if it's a string or other type
+    parsed_servings = parse_servings(original_servings)
+
     result: list[dict[str, Any]] = []
-    if original_servings is None or original_servings <= 0:
+    if parsed_servings is None or parsed_servings <= 0:
         for ing in ingredients:
             result.append({"original": ing, "scaled": ing, "scalable": False})
         return result
 
-    factor = target_servings / original_servings
+    factor = target_servings / parsed_servings
     for ing in ingredients:
         value, scalable = parse_quantity(ing)
         if scalable and value is not None:

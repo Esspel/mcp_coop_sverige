@@ -1,10 +1,75 @@
 
 from coop_mcp.scaling import parse_quantity, scale_ingredients
+from coop_mcp.service import parse_servings
+import pytest
 
 
 def test_parse_whole():
     value, scalable = parse_quantity("6 dl havredryck")
     assert value == 6.0 and scalable
+
+
+def test_parse_servings_int():
+    assert parse_servings(4) == 4
+
+
+def test_parse_servings_float():
+    assert parse_servings(4.0) == 4
+
+
+def test_parse_servings_string_number():
+    assert parse_servings("4") == 4
+
+
+def test_parse_servings_string_with_text():
+    assert parse_servings("4 portioner") == 4
+
+
+def test_parse_servings_stycken():
+    assert parse_servings("10 stycken") == 10
+
+
+def test_parse_servings_ca_format():
+    assert parse_servings("Ca 6 portioner") == 6
+
+
+def test_parse_servings_none_raises():
+    with pytest.raises(ValueError, match="missing"):
+        parse_servings(None)
+
+
+def test_parse_servings_empty_string_raises():
+    with pytest.raises(ValueError, match="empty"):
+        parse_servings("")
+
+
+def test_parse_servings_unknown_text_raises():
+    with pytest.raises(ValueError, match="Could not parse"):
+        parse_servings("okänt")
+
+
+def test_parse_servings_zero_raises():
+    with pytest.raises(ValueError, match="positive"):
+        parse_servings(0)
+
+
+def test_parse_servings_negative_raises():
+    with pytest.raises(ValueError, match="positive"):
+        parse_servings(-2)
+
+
+def test_scale_with_string_servings():
+    """Test scaling with string-based original servings."""
+    result = scale_ingredients(["6 dl havredryck"], "4 portioner", 8)
+    assert result[0]["scaled"] == "12 dl havredryck"
+    assert result[0]["scalable"] is True
+
+
+def test_scale_with_stycken_servings():
+    """Test scaling with 'stycken' format."""
+    result = scale_ingredients(["2 dl mjölk"], "10 stycken", 20)
+    assert result[0]["scaled"] == "4 dl mjölk"
+    assert result[0]["scalable"] is True
 
 
 def test_parse_fraction():

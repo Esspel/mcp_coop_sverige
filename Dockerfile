@@ -26,7 +26,7 @@ COPY pyproject.toml uv.lock ./
 COPY src ./src
 
 # Install Python dependencies
-RUN uv sync --frozen --no-dev
+RUN uv sync --no-dev
 
 # Build UI assets
 WORKDIR /app/src/coop_mcp/ui

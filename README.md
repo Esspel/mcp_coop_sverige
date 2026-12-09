@@ -1,19 +1,48 @@
 # Coop Sverige MCP Server
 
-A Model Context Protocol (MCP) server that provides tools for searching, fetching, scaling, and comparing Coop Sverige recipes.
+A Model Context Protocol (MCP) server that provides tools for searching, fetching, scaling, and comparing Coop Sverige recipes, plus loyalty, shopping lists, personal offers, stores, and purchase history.
 
 ## Overview
 
-This server wraps the Coop API and exposes tools for recipe management.
+This server wraps the Coop API and exposes tools for recipe management, loyalty program, shopping lists, personal offers, store information, and purchase history.
+
+## Configuration
+
+| Variable | Description | Required |
+|----------|-------------|----------|
+| `COOP_SESSION_COOKIE` | Session cookie for authenticated Coop features (loyalty, shopping lists, offers, purchase history) | No |
+| `MCP_API_KEY` | API key to protect the MCP endpoint (leave empty to disable) | No |
+| `MCP_HOST` | Server host (default: 0.0.0.0) | No |
+| `MCP_PORT` | Server port (default: 8000) | No |
+| `MCP_API_PATH` | MCP endpoint path (default: /mcp) | No |
+
+**Note:** Coop subscription keys are handled internally by the `coop-api` library based on the API endpoint being called. No `COOP_SUBSCRIPTION_KEY` configuration is needed.
 
 ## Running the Server
+
+### With Docker Compose (Recommended)
 
 ```bash
 docker compose build
 docker compose up -d
 ```
 
-This is the recommended way to run the server. The MCP endpoint will be available at `http://localhost:8001/mcp`.
+The MCP endpoint will be available at `http://localhost:8001/mcp`.
+
+### With Environment Variables
+
+Create a `.env` file:
+
+```env
+COOP_SESSION_COOKIE=your_session_cookie_here
+MCP_API_KEY=your_mcp_api_key_here
+```
+
+Then run:
+
+```bash
+docker compose up -d
+```
 
 ## Development
 
@@ -46,21 +75,78 @@ Server runs on `0.0.0.0:8000` with MCP endpoint at `/mcp`.
 
 ## MCP Tools
 
+### Recipe Tools
+
 | Tool | Swedish | Description |
 |------|---------|-------------|
 | `search_recipes` | Sök recept | Search recipes |
 | `get_recipe` | Hämta recept | Get full recipe details |
 | `get_recipe_ingredients` | Hämta receptingredienser | Get structured ingredients |
-| `scale_recipe` | Skalera recept | Scale ingredients |
-| `compare_recipes` | Jämför recept | Compare recipes |
-| `get_recipe_categories` | Hämta receptkategorier | Get categories |
-| `get_recipe_filters` | Hämta receptfilter | Get filter values |
+| `scale_recipe` | Skalera recept | Scale ingredients to different servings |
+| `compare_recipes` | Jämför recept | Compare multiple recipes side by side |
+| `get_recipe_categories` | Hämta receptkategorier | Get available recipe categories |
+| `get_recipe_filters` | Hämta receptfilter | Get available filter values |
 
-## Filter Semantics
+### Loyalty Tools (require `COOP_SESSION_COOKIE`)
+
+| Tool | Swedish | Description |
+|------|---------|-------------|
+| `get_loyalty_balance` | Hämta lojalitetssaldo | Get current bonus balance |
+| `get_loyalty_summary` | Hämta lojalitetssammanfattning | Get loyalty summary with tier info |
+| `get_loyalty_timeline` | Hämta lojalitetstidslinje | Get timeline of bonus transactions |
+
+### Shopping List Tools (require `COOP_SESSION_COOKIE`)
+
+| Tool | Swedish | Description |
+|------|---------|-------------|
+| `get_shopping_lists` | Hämta inköpslistor | List all shopping lists |
+| `create_shopping_list` | Skapa inköpslista | Create a new shopping list |
+| `delete_shopping_list` | Ta bort inköpslista | Delete a shopping list |
+| `add_shopping_list_item` | Lägg till i inköpslista | Add item to shopping list |
+| `update_shopping_list_item` | Uppdatera inköpslista | Update item in shopping list |
+| `delete_shopping_list_item` | Ta bort från inköpslista | Delete item from shopping list |
+| `toggle_shopping_list_item` | Markera/avmarkera artikel | Toggle item checked status |
+| `execute_shopping_list_actions` | Utför inköpslista-aktioner | Execute multiple actions at once |
+| `add_offer_to_shopping_list` | Lägg till erbjudande i lista | Add personal offer to shopping list |
+
+### Personal Offers Tools (require `COOP_SESSION_COOKIE`)
+
+| Tool | Swedish | Description |
+|------|---------|-------------|
+| `get_personal_offers` | Hämta personliga erbjudanden | Get personal offers |
+| `activate_offer` | Aktivera erbjudande | Activate a personal offer |
+| `deactivate_offer` | Inaktivera erbjudande | Deactivate a personal offer |
+
+### Store Tools
+
+| Tool | Swedish | Description |
+|------|---------|-------------|
+| `get_favorite_stores` | Hämta favoritbutiker | Get user's favorite stores |
+| `get_stores_by_coordinates` | Hitta butiker nära koordinater | Find stores near coordinates |
+| `get_store_info` | Hämta butiksinfo | Get detailed store information |
+| `get_sorting_groups` | Hämta sorteringsgrupper | Get store sorting groups (aisles) |
+
+### Purchase History Tools (require `COOP_SESSION_COOKIE`)
+
+| Tool | Swedish | Description |
+|------|---------|-------------|
+| `get_purchase_history` | Hämta köphistorik | Get purchase history |
+
+## Filter Semantics (Recipe Search)
 
 - **ingredients**: OR — recipe must contain at least one listed ingredient
 - **category / meal_type / difficulty / special_diet**: Combined with OR within same attribute, AND across different attributes
 - **must**: AND — all conditions must match
 - **should**: OR — at least one must match (excludes none-matching)
 - **must_not**: NOT — exclude matches
+
+## Scale Recipe
+
+The `scale_recipe` tool handles various formats for the original servings value:
+
+- Numeric: `4`, `4.0`
+- String numbers: `"4"`
+- Swedish text: `"4 portioner"`, `"10 stycken"`, `"Ca 6 portioner"`
+
+If the original servings cannot be determined, the tool returns a clear error message instead of failing with a TypeError.
 

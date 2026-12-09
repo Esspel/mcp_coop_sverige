@@ -17,7 +17,8 @@ from starlette.responses import JSONResponse
 
 from . import service
 from .config import MAX_LIMIT, MIN_LIMIT, load_config
-from .coop_api import CoopAPIError, CoopAsyncClient
+from .coop_api import CoopAsyncClient
+from coop_api.exceptions import CoopAPIError
 
 # MCP Apps UI constants - using correct MIME type per MCP Apps spec
 RESOURCE_MIME_TYPE = "text/html;profile=mcp-app"
@@ -62,26 +63,24 @@ async def lifespan(server: FastMCP) -> AsyncIterator[None]:
     client: CoopAsyncClient | None = None
     session: aiohttp.ClientSession | None = None
 
-    if cfg.coop_subscription_key:
-        try:
-            session = aiohttp.ClientSession()
-            client = CoopAsyncClient(
-                api_key=cfg.coop_subscription_key,
-                session=session,
-                session_cookie=cfg.session_cookie or "",
-            )
-            server.coop_client = client
-        except Exception as exc:
-            logger.warning("Failed to create CoopAsyncClient: %s", exc)
-            if session:
-                await session.close()
+    try:
+        session = aiohttp.ClientSession()
+        client = CoopAsyncClient(
+            session=session,
+            session_cookie=cfg.session_cookie or "",
+        )
+        server.coop_client = client  # type: ignore[attr-defined]
+    except Exception as exc:
+        logger.warning("Failed to create CoopAsyncClient: %s", exc)
+        if session:
+            await session.close()
 
     try:
         yield
     finally:
         if client:
             await client.close()
-            server.coop_client = None
+            server.coop_client = None  # type: ignore[attr-defined]
         elif session:
             await session.close()
 
