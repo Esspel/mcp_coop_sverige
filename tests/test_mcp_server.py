@@ -106,6 +106,10 @@ class MockCoopAsyncClient:
     async def get_recipe_by_id(self, recipe_id: int | str):
         if self._recipe_result:
             return self._recipe_result
+        if recipe_id in self._external_ids:
+            return self._external_ids[recipe_id]
+        if str(recipe_id) in self._external_ids:
+            return self._external_ids[str(recipe_id)]
         raise ValueError(f"Recipe {recipe_id} not found")
 
     async def get_all_categories(self):
@@ -690,7 +694,7 @@ def test_get_store_info_tool():
     client.set_store_info({"id": "1", "name": "Store 1", "address": "Addr", "city": "City", "postalCode": "12345", "country": "SE", "latitude": 59.3, "longitude": 18.1, "services": []})
     mcp.coop_client = client
 
-    result = asyncio.run(service.get_store_info(ledger_account_number="12345"))
+    result = asyncio.run(service.get_store_info(ledger_account_number="123456"))
     assert result["name"] == "Store 1"
 
 
@@ -704,7 +708,7 @@ def test_get_sorting_groups_tool():
     client.set_sorting_groups([{"id": "1", "name": "Group 1", "parent_id": None, "sort_order": 1}])
     mcp.coop_client = client
 
-    result = asyncio.run(service.get_sorting_groups(store_ledger_account_number="123"))
+    result = asyncio.run(service.get_sorting_groups(store_ledger_account_number="123456"))
     assert len(result["sorting_groups"]) == 1
     assert result["sorting_groups"][0]["name"] == "Group 1"
 

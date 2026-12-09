@@ -298,6 +298,8 @@ async def scale_recipe(
     except CoopAPIError as e:
         logger.error("Coop API error in scale_recipe: %s", e)
         return {"error": str(e)}
+    except ValueError as e:
+        return {"error": str(e)}
     except Exception:
         logger.exception("Unexpected error in scale_recipe")
         return {"error": "An unexpected error occurred while scaling the recipe"}
@@ -407,10 +409,12 @@ async def get_loyalty_balance() -> dict[str, Any]:
 )
 async def get_loyalty_summary(year: int | None = None) -> dict[str, Any]:
     try:
-        result = await service.get_loyalty_summary()
+        result = await service.get_loyalty_summary(year=year)
         return result
     except CoopAPIError as e:
         logger.error("Coop API error in get_loyalty_summary: %s", e)
+        return {"error": str(e)}
+    except ValueError as e:
         return {"error": str(e)}
     except Exception:
         logger.exception("Unexpected error in get_loyalty_summary")
@@ -426,10 +430,12 @@ async def get_loyalty_summary(year: int | None = None) -> dict[str, Any]:
 )
 async def get_loyalty_timeline(limit: int = 50) -> dict[str, Any]:
     try:
-        result = await service.get_loyalty_timeline()
+        result = await service.get_loyalty_timeline(limit=limit)
         return result
     except CoopAPIError as e:
         logger.error("Coop API error in get_loyalty_timeline: %s", e)
+        return {"error": str(e)}
+    except ValueError as e:
         return {"error": str(e)}
     except Exception:
         logger.exception("Unexpected error in get_loyalty_timeline")

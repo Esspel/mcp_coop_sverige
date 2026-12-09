@@ -2,10 +2,27 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import aiohttp
 from coop_api import CoopAsyncClient as CoopAsyncClientBase
+from coop_api.exceptions import CoopAPIError
+
+logger = logging.getLogger(__name__)
+
+
+def _to_dict(obj: Any) -> dict[str, Any]:
+    """Convert an upstream dataclass/dict to a plain dict (never silently {} for models)."""
+    if isinstance(obj, dict):
+        return obj
+    if hasattr(obj, "model_dump"):
+        dumped = obj.model_dump()
+        return dumped if isinstance(dumped, dict) else {}
+    if hasattr(obj, "to_dict"):
+        dumped = obj.to_dict()
+        return dumped if isinstance(dumped, dict) else {}
+    return {}
 
 
 class CoopAsyncClient:
@@ -178,137 +195,115 @@ class CoopAsyncClient:
         result = await client.get_recipe_by_id(recipe_id)
         if hasattr(result, "to_dict"):
             return result.to_dict()
-        return result if isinstance(result, dict) else {}
+        return _to_dict(result)
 
     async def get_recipes_by_external_ids(
         self, external_ids: list[int | str]
     ) -> list[dict[str, Any]]:
-        """Get multiple recipes by external IDs using public endpoint."""
+        """Get multiple recipes by external IDs.
+
+        shortcut: upstream joins IDs as ``recipeIds=a,b`` which Coop rejects
+        with 400 ("The value 'a,b' is not valid"), so fetch individually and
+        let callers keep successes when one ID fails.
+        """
         client = await self._ensure_client()
-        result = await client.get_recipes_by_external_ids(external_ids)
-        if isinstance(result, list):
-            return [
-                r.model_dump() if hasattr(r, "model_dump") else {}
-                for r in result
-            ]
-        return []
+        results: list[dict[str, Any]] = []
+        errors: list[str] = []
+        for external_id in external_ids:
+            try:
+                detail = _to_dict(await client.get_recipe_by_id(external_id))
+            except CoopAPIError as exc:
+                logger.warning("get_recipe_by_id(%s) failed: %s", external_id, exc)
+                errors.append(f"{external_id}: {exc}")
+                continue
+            if detail:
+                # Surface external id so service doesn't confuse internal/external.
+                detail.setdefault("external_id", external_id)
+                results.append(detail)
+        if errors and not results:
+            raise CoopAPIError("; ".join(errors))
+        return results
 
     # Category and filter metadata - uses public endpoint
+    @staticmethod
+    def _facet_names(raw: Any, facet_names: tuple[str, ...]) -> list[str]:
+        """Extract names from real facets: {name, items:[{item, categories:[{item}]}]}.
+
+        Also accepts legacy {name, values:[{value|name}]} so unit fixtures and
+        upstream changes don't silently yield []. Unknown facets (only
+        "categories" is actually returned by search) are logged, not hidden.
+        """
+        if not isinstance(raw, dict):
+            raise CoopAPIError(f"Could not interpret recipe search response for facets: {type(raw).__name__}")
+        facets = raw.get("results", {}).get("facets") or []
+        names: list[str] = []
+        seen: set[str] = set()
+
+        def _add(name: Any) -> None:
+            if isinstance(name, str) and name and name not in seen:
+                seen.add(name)
+                names.append(name)
+
+        def _walk(nodes: Any) -> None:
+            for node in nodes or []:
+                if not isinstance(node, dict):
+                    continue
+                _add(node.get("item") or node.get("value") or node.get("name"))
+                _walk(node.get("categories"))
+
+        for facet in facets:
+            if not isinstance(facet, dict):
+                continue
+            facet_name = facet.get("name") or facet.get("attributeName") or ""
+            if facet_name not in facet_names:
+                logger.debug("Ignoring unexpected facet %r", facet_name)
+                continue
+            _walk(facet.get("items") or facet.get("values") or [])
+        return names
+
     async def get_all_categories(self) -> list[str]:
         """Get all categories."""
         client = await self._ensure_client()
         result = await client.search_recipes(query="")
-        raw = getattr(result, "raw", result)
-        facets_dict: dict[str, list[dict[str, Any]]] = {}
-        if isinstance(raw, dict):
-            facets = raw.get("results", {}).get("facets", [])
-            for facet in facets:
-                name = facet.get("name")
-                if name:
-                    facets_dict[name] = facet.get("values", [])
-        return [
-            c.get("value", "") for c in facets_dict.get("category", []) if c.get("value")
-        ]
+        return self._facet_names(getattr(result, "raw", result), ("categories", "category"))
 
     async def get_filter_metadata(self) -> dict[str, list[str]]:
-        """Get filter metadata (categories, meal types, difficulties, special diets)."""
+        """Get filter metadata. Only ``categories`` facet is returned upstream;
+        other keys stay empty lists (documented, not faked)."""
         client = await self._ensure_client()
         result = await client.search_recipes(query="")
         raw = getattr(result, "raw", result)
-        facets_dict: dict[str, list[dict[str, Any]]] = {}
-        if isinstance(raw, dict):
-            facets = raw.get("results", {}).get("facets", [])
-            for facet in facets:
-                name = facet.get("name")
-                if name:
-                    facets_dict[name] = facet.get("values", [])
         return {
-            "categories": [
-                c.get("value", "") for c in facets_dict.get("category", []) if c.get("value")
-            ],
-            "meal_types": [
-                c.get("value", "") for c in facets_dict.get("meal_type", []) if c.get("value")
-            ],
-            "difficulties": [
-                c.get("value", "") for c in facets_dict.get("difficulty", []) if c.get("value")
-            ],
-            "special_diets": [
-                c.get("value", "") for c in facets_dict.get("special_diet", []) if c.get("value")
-            ],
+            "categories": self._facet_names(raw, ("categories", "category")),
+            "meal_types": self._facet_names(raw, ("meal_type", "mealTypes")),
+            "difficulties": self._facet_names(raw, ("difficulty", "difficulties")),
+            "special_diets": self._facet_names(raw, ("special_diet", "specialDiets")),
         }
 
     # ------------------------------------------------------------------
-    # Static helpers for filter metadata extraction
+    # Static helpers for filter metadata extraction (delegate to _facet_names)
     # ------------------------------------------------------------------
 
     @staticmethod
-    def extract_categories(data: dict[str, Any]) -> list[str]:
-        """Extract unique category names from search response facets.
+    def _extract(data: dict[str, Any], *facet_names: str) -> list[str]:
+        return CoopAsyncClient._facet_names(data, facet_names)
 
-        Expects data["results"]["facets"] to be a list of dicts, each with a
-        "values" key containing a list of dicts with a "name" key.
-        Only extracts from facets with name == "category".
-        """
-        categories: list[str] = []
-        seen: set[str] = set()
-        results = data.get("results", {})
-        facets = results.get("facets", [])
-        for facet in facets:
-            if facet.get("name") == "category":
-                for value in facet.get("values", []):
-                    name = value.get("name")
-                    if name and name not in seen:
-                        seen.add(name)
-                        categories.append(name)
-        return categories
+    @staticmethod
+    def extract_categories(data: dict[str, Any]) -> list[str]:
+        """Extract unique category names (real: facets[].items[].item, recursive)."""
+        return CoopAsyncClient._extract(data, "categories", "category")
 
     @staticmethod
     def extract_meal_types(data: dict[str, Any]) -> list[str]:
-        """Extract unique meal type names from search response facets."""
-        meal_types: list[str] = []
-        seen: set[str] = set()
-        results = data.get("results", {})
-        facets = results.get("facets", [])
-        for facet in facets:
-            if facet.get("name") == "meal_type":
-                for value in facet.get("values", []):
-                    name = value.get("name")
-                    if name and name not in seen:
-                        seen.add(name)
-                        meal_types.append(name)
-        return meal_types
+        return CoopAsyncClient._extract(data, "meal_type", "mealTypes")
 
     @staticmethod
     def extract_difficulties(data: dict[str, Any]) -> list[str]:
-        """Extract unique difficulty names from search response facets."""
-        difficulties: list[str] = []
-        seen: set[str] = set()
-        results = data.get("results", {})
-        facets = results.get("facets", [])
-        for facet in facets:
-            if facet.get("name") == "difficulty":
-                for value in facet.get("values", []):
-                    name = value.get("name")
-                    if name and name not in seen:
-                        seen.add(name)
-                        difficulties.append(name)
-        return difficulties
+        return CoopAsyncClient._extract(data, "difficulty", "difficulties")
 
     @staticmethod
     def extract_special_diets(data: dict[str, Any]) -> list[str]:
-        """Extract unique special diet names from search response facets."""
-        special_diets: list[str] = []
-        seen: set[str] = set()
-        results = data.get("results", {})
-        facets = results.get("facets", [])
-        for facet in facets:
-            if facet.get("name") == "special_diet":
-                for value in facet.get("values", []):
-                    name = value.get("name")
-                    if name and name not in seen:
-                        seen.add(name)
-                        special_diets.append(name)
-        return special_diets
+        return CoopAsyncClient._extract(data, "special_diet", "specialDiets")
 
     # Store lookup - uses public endpoint
     async def get_stores_by_coordinates(self, latitude: float, longitude: float) -> list[dict[str, Any]]:
@@ -320,29 +315,38 @@ class CoopAsyncClient:
         return []
 
     async def get_store_info(self, ledger_account_number: str | int) -> dict[str, Any]:
-        """Get store info using public endpoint."""
+        """Get store info using public endpoint. Requires 6-digit ledgerAccountNumber."""
+        ledger = str(ledger_account_number).strip()
+        if not (ledger.isdigit() and len(ledger) == 6):
+            raise CoopAPIError(f"ledgerAccountNumber must be six digits, got {ledger_account_number!r}")
         client = await self._ensure_client()
-        result = await client.get_store_info(ledger_account_number)
-        return result if isinstance(result, dict) else {}
+        return _to_dict(await client.get_store_info(ledger))
 
     async def get_sorting_groups(self, store_ledger_account_number: str | int) -> list[dict[str, Any]]:
-        """Get sorting groups for a store."""
+        """Get sorting groups for a store. Requires 6-digit ledger account number."""
+        ledger = str(store_ledger_account_number).strip()
+        if not (ledger.isdigit() and len(ledger) == 6):
+            raise CoopAPIError(f"store ledger account number must be six digits, got {store_ledger_account_number!r}")
         client = await self._ensure_client()
-        result = await client.get_sorting_groups(store_ledger_account_number)
-        return result if isinstance(result, list) else []
+        result = await client.get_sorting_groups(ledger)
+        if isinstance(result, list):
+            return [_to_dict(r) or r for r in result]
+        if isinstance(result, dict):
+            groups = result.get("sortingGroups") or result.get("groups") or result.get("items") or []
+            return [g if isinstance(g, dict) else _to_dict(g) for g in groups]
+        return []
 
     # Loyalty/Bonus - requires authentication
     async def get_loyalty_balance(self) -> dict[str, Any]:
         """Get loyalty points balance (requires session cookie)."""
         client = await self._ensure_client()
         result = await client.get_loyalty_balance()
-        return result if isinstance(result, dict) else {}
+        return _to_dict(result)
 
-    async def get_loyalty_summary_yearly(self) -> dict[str, Any]:
-        """Get yearly loyalty summary (requires session cookie)."""
+    async def get_loyalty_summary_yearly(self, year: int | None = None) -> dict[str, Any]:
+        """Get yearly loyalty summary (requires session cookie). Upstream has no year param; service validates/filters."""
         client = await self._ensure_client()
-        result = await client.get_loyalty_summary_yearly()
-        return result if isinstance(result, dict) else {}
+        return _to_dict(await client.get_loyalty_summary_yearly())
 
     async def get_loyalty_timeline(self) -> dict[str, Any]:
         """Get loyalty timeline (requires session cookie)."""
@@ -365,13 +369,13 @@ class CoopAsyncClient:
         """Create shopping list (requires session cookie)."""
         client = await self._ensure_client()
         result = await client.create_shopping_list(name)
-        return result if isinstance(result, dict) else {}
+        return _to_dict(result)
 
     async def delete_shopping_list(self, shopping_list_id: str | int) -> dict[str, Any]:
         """Delete shopping list (requires session cookie)."""
         client = await self._ensure_client()
         result = await client.delete_shopping_list(shopping_list_id)
-        return result if isinstance(result, dict) else {}
+        return _to_dict(result)
 
     async def add_item_to_shopping_list(
         self,
@@ -445,13 +449,13 @@ class CoopAsyncClient:
         """Activate an offer (requires session cookie)."""
         client = await self._ensure_client()
         result = await client.activate_offer(identifier)
-        return result if isinstance(result, dict) else {}
+        return _to_dict(result)
 
     async def deactivate_offer(self, identifier: str) -> dict[str, Any]:
         """Deactivate an offer (requires session cookie)."""
         client = await self._ensure_client()
         result = await client.activate_offer(identifier)  # Same endpoint toggles
-        return result if isinstance(result, dict) else {}
+        return _to_dict(result)
 
     async def add_offer_to_shopping_list(
         self,

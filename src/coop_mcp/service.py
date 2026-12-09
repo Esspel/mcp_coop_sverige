@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any
 
@@ -17,6 +18,8 @@ from .ingredient_parser import (
     scale_ingredients as scale_parsed_ingredients,
 )
 from .security import is_allowed_coop_url
+
+logger = logging.getLogger(__name__)
 
 
 def parse_servings(value: int | float | str | None) -> int:
@@ -72,6 +75,94 @@ def get_client() -> "CoopAsyncClient":
     return client  # type: ignore[no-any-return]
 
 
+def _plain(obj: Any) -> dict[str, Any]:
+    """Dataclass/model/dict -> plain dict; merge nested ``raw`` underneath."""
+    if obj is None:
+        return {}
+    if hasattr(obj, "model_dump"):
+        data = obj.model_dump()
+    elif hasattr(obj, "to_dict"):
+        data = obj.to_dict()
+    elif isinstance(obj, dict):
+        data = obj
+    else:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    raw = data.get("raw")
+    if isinstance(raw, dict) and raw:
+        merged = dict(raw)
+        merged.update({k: v for k, v in data.items() if v is not None and v != "" and k != "raw"})
+        return merged
+    return data
+
+
+def _get(obj: Any, *keys: str) -> Any:
+    """First non-None value from dict/attr (preserves 0/False/"")."""
+    plain = _plain(obj) if not isinstance(obj, dict) else obj
+    for k in keys:
+        if isinstance(plain, dict) and plain.get(k) is not None:
+            return plain[k]
+    for k in keys:
+        val = getattr(obj, k, None)
+        if val is not None:
+            instanceof = val
+            return instanceof
+    return None
+
+
+def _detail_ingredients(detail_dict: dict[str, Any]) -> list[Any]:
+    ings = detail_dict.get("ingredients")
+    if ings:
+        return list(ings)
+    parts = detail_dict.get("recipePart") or detail_dict.get("parts") or []
+    out: list[Any] = []
+    for part in parts:
+        if isinstance(part, dict):
+            out.extend(part.get("ingredients") or [])
+        else:
+            out.extend(getattr(part, "ingredients", []) or [])
+    return out
+
+
+def _original_servings(detail_dict: dict[str, Any]) -> int:
+    """Servings live in yieldValue when numberOfServings is null (real API)."""
+    for key in ("servings", "numberOfServings", "yieldValue", "yield_value"):
+        val = detail_dict.get(key)
+        if val is not None and val != "" and val != 0 and val != 0.0:
+            try:
+                return parse_servings(val)
+            except ValueError:
+                continue
+    raise ValueError(
+        "Could not determine original servings: Coop recipe has no usable "
+        "servings/numberOfServings/yieldValue value"
+    )
+
+
+async def _fetch_detail(recipe_id: Any = None, url: str | None = None) -> dict[str, Any]:
+    client = get_client()
+    if recipe_id is not None:
+        return _plain(await client.get_recipe_by_id(recipe_id))
+    if url is not None:
+        if not is_allowed_coop_url(url):
+            raise CoopAPIError("URL must be a valid Coop recipe URL")
+        match = re.search(r"/recept/(\d+)", url) or re.search(r"/(\d+)(?:-|$)", url)
+        if not match:
+            raise CoopAPIError("Could not extract recipe ID from URL")
+        return _plain(await client.get_recipe_by_id(int(match.group(1))))
+    raise CoopAPIError("Either recipe_id or url must be provided")
+
+
+def _recipe_id_from_url(url: str) -> int:
+    if not is_allowed_coop_url(url):
+        raise CoopAPIError(f"URL must be a valid Coop recipe URL: {url}")
+    match = re.search(r"/recept/(\d+)", url) or re.search(r"/(\d+)(?:-|$)", url)
+    if not match:
+        raise CoopAPIError(f"Could not extract recipe ID from URL: {url}")
+    return int(match.group(1))
+
+
 # ============================================================
 # RECIPE SERVICES
 # ============================================================
@@ -102,7 +193,7 @@ async def search_recipes(
         max_time_minutes=max_time_minutes,
         min_rating=min_rating,
         special_diet=special_diet,
-        limit=limit,
+        limit=limit if limit is not None else 20,
         sort_by=sort_by,
         ingredients=ingredients,
         must=must,
@@ -145,29 +236,9 @@ async def get_recipe(
     url: str | None = None,
 ) -> dict[str, Any]:
     """Get recipe details by ID or URL."""
-    client = get_client()
+    detail_dict = await _fetch_detail(recipe_id, url)
 
-    if recipe_id is not None:
-        detail = await client.get_recipe_by_id(recipe_id)
-    elif url is not None:
-        if not is_allowed_coop_url(url):
-            raise CoopAPIError("URL must be a valid Coop recipe URL")
-        # Extract recipe ID from URL
-        import re
-
-        match = re.search(r"/recept/(\d+)", url)
-        if match:
-            detail = await client.get_recipe_by_id(int(match.group(1)))
-        else:
-            match = re.search(r"/(\d+)(?:-|$)", url)
-            if match:
-                detail = await client.get_recipe_by_id(int(match.group(1)))
-            else:
-                raise CoopAPIError("Could not extract recipe ID from URL")
-    else:
-        raise CoopAPIError("Either recipe_id or url must be provided")
-
-    return _normalize_detail_response(detail)
+    return _normalize_detail_response(detail_dict)
 
 
 async def get_recipe_ingredients(
@@ -175,35 +246,9 @@ async def get_recipe_ingredients(
     url: str | None = None,
 ) -> dict[str, Any]:
     """Get recipe ingredients by ID or URL."""
-    client = get_client()
+    detail_dict = await _fetch_detail(recipe_id, url)
 
-    if recipe_id is not None:
-        detail = await client.get_recipe_by_id(recipe_id)
-    elif url is not None:
-        if not is_allowed_coop_url(url):
-            raise CoopAPIError("URL must be a valid Coop recipe URL")
-        # Extract recipe ID from URL
-        import re
-
-        match = re.search(r"/recept/(\d+)", url)
-        if match:
-            detail = await client.get_recipe_by_id(int(match.group(1)))
-        else:
-            match = re.search(r"/(\d+)(?:-|$)", url)
-            if match:
-                detail = await client.get_recipe_by_id(int(match.group(1)))
-            else:
-                raise CoopAPIError("Could not extract recipe ID from URL")
-    else:
-        raise CoopAPIError("Either recipe_id or url must be provided")
-
-    # Get ingredients from detail object (has model_dump method)
-    if hasattr(detail, "model_dump"):
-        detail_dict = detail.model_dump()
-    else:
-        detail_dict = detail
-
-    ingredients = parse_ingredients(detail_dict.get("ingredients", []))
+    ingredients = parse_ingredients(_detail_ingredients(detail_dict))
     return {"ingredients": [ingredient_to_dict(ing) for ing in ingredients]}
 
 
@@ -213,52 +258,21 @@ async def get_recipe_scaled_ingredients(
     servings: int | None = None,
 ) -> dict[str, Any]:
     """Get scaled recipe ingredients by ID or URL."""
-    client = get_client()
-
-    if recipe_id is not None:
-        detail = await client.get_recipe_by_id(recipe_id)
-    elif url is not None:
-        if not is_allowed_coop_url(url):
-            raise CoopAPIError("URL must be a valid Coop recipe URL")
-        # Extract recipe ID from URL
-        import re
-
-        match = re.search(r"/recept/(\d+)", url)
-        if match:
-            detail = await client.get_recipe_by_id(int(match.group(1)))
-        else:
-            match = re.search(r"/(\d+)(?:-|$)", url)
-            if match:
-                detail = await client.get_recipe_by_id(int(match.group(1)))
-            else:
-                raise CoopAPIError("Could not extract recipe ID from URL")
-    else:
-        raise CoopAPIError("Either recipe_id or url must be provided")
-
-    # Get ingredients from detail object (has model_dump method)
-    if hasattr(detail, "model_dump"):
-        detail_dict = detail.model_dump()
-    else:
-        detail_dict = detail
+    detail_dict = await _fetch_detail(recipe_id, url)
 
     # If servings not provided, return original ingredients
     if servings is None:
         # Check for pre-scaled ingredients first (for tests)
-        ingredients_data = detail_dict.get("scaled_ingredients") or detail_dict.get("ingredients", [])
+        ingredients_data = detail_dict.get("scaled_ingredients") or _detail_ingredients(detail_dict)
         ingredients = parse_ingredients(ingredients_data)
         return {"scaled_ingredients": [ingredient_to_dict(ing) for ing in ingredients]}
 
-    # Otherwise, scale the ingredients
-    original_servings_raw = detail_dict.get("servings") or detail_dict.get("numberOfServings")
-    try:
-        original_servings = parse_servings(original_servings_raw)
-    except ValueError as e:
-        raise ValueError(f"Could not determine original servings: {e}")
+    original_servings = _original_servings(detail_dict)
 
     if servings <= 0:
         raise ValueError("Target servings must be a positive integer")
 
-    ingredients = parse_ingredients(detail_dict.get("ingredients", []))
+    ingredients = parse_ingredients(_detail_ingredients(detail_dict))
     scaled = scale_parsed_ingredients(ingredients, original_servings, servings)
 
     return {"scaled_ingredients": [ingredient_to_dict(ing) for ing in scaled]}
@@ -270,48 +284,18 @@ async def scale_recipe(
     servings: int | None = None,
 ) -> dict[str, Any]:
     """Scale a recipe to a different number of servings."""
-    client = get_client()
+    detail_dict = await _fetch_detail(recipe_id, url)
 
-    if recipe_id is not None:
-        detail = await client.get_recipe_by_id(recipe_id)
-    elif url is not None:
-        if not is_allowed_coop_url(url):
-            raise CoopAPIError("URL must be a valid Coop recipe URL")
-        # Extract recipe ID from URL
-        import re
-
-        match = re.search(r"/recept/(\d+)", url)
-        if match:
-            detail = await client.get_recipe_by_id(int(match.group(1)))
-        else:
-            match = re.search(r"/(\d+)(?:-|$)", url)
-            if match:
-                detail = await client.get_recipe_by_id(int(match.group(1)))
-            else:
-                raise CoopAPIError("Could not extract recipe ID from URL")
-    else:
-        raise CoopAPIError("Either recipe_id or url must be provided")
-
-    # Get servings from detail object (has servings attribute and model_dump method)
-    if hasattr(detail, "model_dump"):
-        detail_dict = detail.model_dump()
-    else:
-        detail_dict = detail
-
-    original_servings_raw = detail_dict.get("servings") or detail_dict.get("numberOfServings")
-    try:
-        original_servings = parse_servings(original_servings_raw)
-    except ValueError as e:
-        raise ValueError(f"Could not determine original servings: {e}")
+    original_servings = _original_servings(detail_dict)
 
     if not servings or servings <= 0:
         raise ValueError("Target servings must be a positive integer")
 
-    ingredients = parse_ingredients(detail_dict.get("ingredients", []))
+    ingredients = parse_ingredients(_detail_ingredients(detail_dict))
     scaled = scale_parsed_ingredients(ingredients, original_servings, servings)
 
     return {
-        "recipe_id": detail_dict.get("id") or detail_dict.get("recipe_id"),
+        "recipe_id": detail_dict.get("externalId") or detail_dict.get("external_id") or detail_dict.get("id") or detail_dict.get("recipe_id"),
         "name": detail_dict.get("name") or detail_dict.get("title"),
         "original_servings": original_servings,
         "target_servings": servings,
@@ -323,78 +307,46 @@ async def compare_recipes(
     recipe_ids: list[int | str] | None = None,
     urls: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Compare multiple recipes side by side."""
-    client = get_client()
-
+    """Compare multiple recipes. Fetches individually (bulk comma param is rejected by Coop)."""
     ids: list[int | str] = []
-    if recipe_ids:
-        ids.extend(recipe_ids)
-    if urls:
-        import re
-
-        for url in urls:
-            if not is_allowed_coop_url(url):
-                raise CoopAPIError(f"URL must be a valid Coop recipe URL: {url}")
-            match = re.search(r"/recept/(\d+)", url)
-            if match:
-                ids.append(int(match.group(1)))
-            else:
-                match = re.search(r"/(\d+)(?:-|$)", url)
-                if match:
-                    ids.append(int(match.group(1)))
-                else:
-                    raise CoopAPIError(f"Could not extract recipe ID from URL: {url}")
-
+    for rid in recipe_ids or []:
+        if str(rid).strip() == "" or "," in str(rid):
+            raise ValueError(f"Invalid recipe id: {rid!r}")
+        ids.append(rid)
+    for url in urls or []:
+        ids.append(_recipe_id_from_url(url))
     if len(ids) < 2:
         raise ValueError("At least 2 recipe IDs are required for comparison")
 
-    details = await client.get_recipes_by_external_ids(ids)
-
-    recipes = []
-    for detail in details:
-        if isinstance(detail, dict):
-            ingredients_list = detail.get("ingredients")
-            recipe_id = detail.get("recipe_id") or detail.get("id")
-            name = detail.get("name", "")
-            description = detail.get("description", "")
-            image_url = detail.get("image_url")
-            servings = detail.get("servings")
-            cooking_time = detail.get("cooking_time_minutes")
-            prep_time = detail.get("prep_time_minutes")
-            difficulty = detail.get("difficulty")
-            rating = detail.get("rating")
-            calories = detail.get("calories_per_serving")
-        else:
-            ingredients_list = detail.ingredients
-            recipe_id = detail.id or detail.external_id
-            name = detail.name
-            description = detail.description
-            image_url = detail.image
-            servings = detail.servings
-            cooking_time = detail.cook_time
-            prep_time = detail.prep_time
-            difficulty = None
-            rating = detail.rating
-            calories = None
-
-        ingredients = parse_ingredients(ingredients_list or [])
-        recipes.append(
-            {
-                "recipe_id": recipe_id,
-                "name": name,
-                "description": description,
-                "image_url": image_url,
-                "servings": servings,
-                "cooking_time_minutes": cooking_time,
-                "prep_time_minutes": prep_time,
-                "difficulty": difficulty,
-                "rating": rating,
-                "calories_per_serving": calories,
-                "ingredients": [ingredient_to_dict(ing) for ing in ingredients],
-            }
-        )
-
-    return {"recipes": recipes, "count": len(recipes)}
+    recipes: list[dict[str, Any]] = []
+    errors: list[dict[str, Any]] = []
+    for rid in ids:
+        try:
+            detail_dict = await _fetch_detail(rid)
+        except Exception as exc:
+            logger.warning("compare_recipes: recipe %s failed: %s", rid, exc)
+            errors.append({"recipe_id": rid, "error": str(exc)})
+            continue
+        norm = _normalize_detail_response(detail_dict)
+        ext = detail_dict.get("externalId") or detail_dict.get("external_id")
+        recipes.append({
+            "recipe_id": ext or norm["recipe_id"],
+            "external_id": ext,
+            "id": norm["id"],
+            "name": norm["name"],
+            "description": norm["description"],
+            "image_url": norm["image_url"],
+            "servings": norm["servings"],
+            "cooking_time_minutes": norm["cooking_time_minutes"],
+            "prep_time_minutes": norm["prep_time_minutes"],
+            "difficulty": norm["difficulty"],
+            "rating": norm["rating"],
+            "calories_per_serving": norm["calories_per_serving"],
+            "ingredients": norm["ingredients"],
+        })
+    if not recipes:
+        raise CoopAPIError(f"Could not retrieve any recipes for comparison: {errors}")
+    return {"recipes": recipes, "count": len(recipes), "errors": errors}
 
 
 async def get_recipe_categories() -> dict[str, Any]:
@@ -429,18 +381,32 @@ async def get_loyalty_balance() -> dict[str, Any]:
     return _normalize_loyalty_balance(balance)
 
 
-async def get_loyalty_summary() -> dict[str, Any]:
-    """Get yearly loyalty summary."""
+async def get_loyalty_summary(year: int | None = None) -> dict[str, Any]:
+    """Get yearly loyalty summary. Upstream endpoint has no year parameter:
+    validate range here and annotate result instead of pretending to filter."""
+    if year is not None and not (2000 <= year <= 2100):
+        raise ValueError(f"Invalid year: {year}")
     client = get_client()
-    summary = await client.get_loyalty_summary_yearly()
-    return _normalize_loyalty_summary(summary)
+    try:
+        summary = await client.get_loyalty_summary_yearly(year)
+    except TypeError:
+        summary = await client.get_loyalty_summary_yearly()
+    result = _normalize_loyalty_summary(summary)
+    if year is not None:
+        result["requested_year"] = year
+    return result
 
 
-async def get_loyalty_timeline() -> dict[str, Any]:
-    """Get loyalty timeline."""
+async def get_loyalty_timeline(limit: int = 50) -> dict[str, Any]:
+    """Get loyalty timeline, truncated to ``limit`` levels."""
+    if limit is None or limit < 0:
+        raise ValueError("limit must be a non-negative integer")
     client = get_client()
     timeline = await client.get_loyalty_timeline()
-    return _normalize_loyalty_timeline(timeline)
+    result = _normalize_loyalty_timeline(timeline)
+    if "levels" in result:
+        result["levels"] = result["levels"][:limit]
+    return result
 
 
 # ============================================================
@@ -662,17 +628,15 @@ def _normalize_search_response(data: dict[str, Any]) -> dict[str, Any]:
                 "recipe_id": item.get("id"),
                 "name": item.get("name"),
                 "description": item.get("description") or item.get("shortDescription"),
-                "url": f"{COOP_WEBSITE_BASE_URL}/recept/{item.get('id')}",
+                "url": item.get("url") or f"{COOP_WEBSITE_BASE_URL}/recept/{item.get('id')}",
                 "image_url": item.get("imageUrl") or item.get("image") or item.get("image_url"),
-                "rating": item.get("averageRating") or item.get("average_rating"),
+                "rating": item.get("averageRating") if item.get("averageRating") is not None else item.get("average_rating"),
                 "cooking_time": item.get("cookingTime") or item.get("cooking_time"),
-                "servings": item.get("yieldValue")
-                or item.get("servings")
-                or item.get("yield_value"),
+                "servings": next((item.get(k) for k in ("yieldValue", "servings", "yield_value") if item.get(k) is not None), None),
                 "categories": [
-                    c.get("value") if isinstance(c, dict) else c
+                    c.get("value") or c.get("item") or c.get("name") if isinstance(c, dict) else c
                     for c in item.get("categories", [])
-                    if (c.get("value") if isinstance(c, dict) else c)
+                    if (c.get("value") or c.get("item") or c.get("name") if isinstance(c, dict) else c)
                 ],
             }
         )
@@ -685,105 +649,103 @@ def _normalize_search_response(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _normalize_detail_response(detail: Any) -> dict[str, Any]:
-    """Normalize recipe detail response to expected format."""
-
-    def _get(obj: Any, *keys: str) -> Any:
-        """Try dict access first, then attribute access."""
-        if isinstance(obj, dict):
-            for k in keys:
-                if k in obj:
-                    return obj[k]
-        for k in keys:
-            val = getattr(obj, k, None)
-            if val is not None:
-                return val
-        return None
-
-    ingredients = _get(detail, "ingredients", "recipePart", "ingredients")
-    if ingredients is None and isinstance(detail, dict):
-        # Try nested structures
-        recipe_part = detail.get("recipePart")
-        if isinstance(recipe_part, list) and recipe_part:
-            ingredients = recipe_part[0].get("ingredients")
-
-    # Get scaled_ingredients if present
-    scaled_ingredients = _get(detail, "scaled_ingredients")
-
-    result = {
-        "id": _get(detail, "id", "recipe_id", "recipeId"),
-        "recipe_id": _get(detail, "recipe_id", "id", "recipeId"),
-        "name": _get(detail, "name", "title"),
-        "description": _get(detail, "description", "shortDescription", "longDescription"),
-        "image_url": _get(detail, "imageUrl", "image"),
-        "servings": _get(detail, "servings", "yieldValue", "numberOfServings"),
-        "cooking_time_minutes": _get(detail, "cookingTimeMinutes", "cookingTime"),
-        "prep_time_minutes": _get(detail, "prepTimeMinutes", "prepTime"),
-        "difficulty": _get(detail, "difficulty"),
-        "rating": _get(detail, "rating", "averageRating"),
-        "calories_per_serving": _get(detail, "caloriesPerServing", "calories"),
+    """Normalize recipe detail (dict or upstream dataclass, incl. raw merge)."""
+    d = _plain(detail) if not isinstance(detail, dict) else detail
+    ingredients = _detail_ingredients(d) if isinstance(d, dict) else []
+    servings = _get(d, "servings", "numberOfServings", "yieldValue", "yield_value")
+    result: dict[str, Any] = {
+        "id": _get(d, "id", "recipe_id", "recipeId"),
+        "external_id": _get(d, "externalId", "external_id"),
+        "recipe_id": _get(d, "external_id", "externalId", "recipe_id", "id", "recipeId"),
+        "name": _get(d, "name", "title"),
+        "description": _get(d, "description", "preamble", "shortDescription"),
+        "image_url": _get(d, "imageUrl", "image_url", "image"),
+        "servings": servings,
+        "cooking_time_minutes": _get(d, "cookingTimeMinutes", "cookingTime", "cook_time", "cooking_time"),
+        "prep_time_minutes": _get(d, "prepTimeMinutes", "prepTime", "prep_time", "preparationTime"),
+        "difficulty": _get(d, "difficulty"),
+        "rating": _get(d, "rating", "averageRating", "avgRating", "average_rating"),
+        "calories_per_serving": _get(d, "caloriesPerServing", "calories"),
         "ingredients": [ingredient_to_dict(ing) for ing in parse_ingredients(ingredients or [])],
     }
-
-    if scaled_ingredients is not None:
-        result["scaled_ingredients"] = [ingredient_to_dict(ing) for ing in parse_ingredients(scaled_ingredients)]
-
+    scaled = _get(d, "scaled_ingredients")
+    if scaled is not None:
+        result["scaled_ingredients"] = [ingredient_to_dict(ing) for ing in parse_ingredients(scaled)]
     return result
 
 
+def _require_interpretable(data: dict[str, Any], what: str) -> dict[str, Any]:
+    if not data:
+        raise CoopAPIError(f"Coop returned no {what} data")
+    return data
+
+
 def _normalize_loyalty_balance(balance: Any) -> dict[str, Any]:
-    """Normalize loyalty balance."""
+    """Real upstream fields: points, monetaryEarnings (see LoyaltyBalance)."""
+    d = _plain(balance)
+    if not d:
+        raise CoopAPIError("Coop returned no loyalty balance data (check session cookie)")
+    groupings = d.get("point_groupings") or d.get("pointGroupings") or []
+    available = _get(d, "available_points", "availablePoints")
+    if available is None and d.get("total_points") is not None:
+        available = d.get("total_points")
+    if available is None and d.get("points") is not None:
+        available = d.get("points")
     return {
-        "total_points": getattr(balance, "total_points", None)
-        or (balance.get("totalPoints") if isinstance(balance, dict) else None),
-        "available_points": getattr(balance, "available_points", None)
-        or (balance.get("availablePoints") if isinstance(balance, dict) else None),
-        "expiring_points": getattr(balance, "expiring_points", None)
-        or (balance.get("expiringPoints") if isinstance(balance, dict) else None),
-        "expiry_date": getattr(balance, "expiry_date", None)
-        or (balance.get("expiryDate") if isinstance(balance, dict) else None),
+        "total_points": _get(d, "total_points", "totalPoints", "points"),
+        "available_points": available,
+        "total_monetary": _get(d, "total_monetary", "totalMonetary", "monetaryEarnings", "monetary_earnings"),
+        "monetary_earnings": _get(d, "monetaryEarnings", "monetary_earnings"),
+        "expiring_points": _get(d, "expiring_points", "expiringPoints"),
+        "expiry_date": _get(d, "expiry_date", "expiryDate"),
+        "member_number": _get(d, "member_number", "memberNumber"),
+        "point_groupings": groupings,
     }
 
 
 def _normalize_loyalty_summary(summary: Any) -> dict[str, Any]:
-    """Normalize yearly loyalty summary."""
+    """Real upstream fields: monetaryEarnings + pointGroupings (no year/totals)."""
+    d = _plain(summary)
+    if not d:
+        raise CoopAPIError("Coop returned no loyalty summary data (check session cookie)")
+    groupings = d.get("point_groupings") or d.get("pointGroupings") or []
+    total_points = _get(d, "total_points_earned", "totalPointsEarned", "points_earned")
+    if total_points is None and groupings:
+        total_points = sum((g.get("points") or 0) for g in groupings if isinstance(g, dict))
     return {
-        "year": getattr(summary, "year", None)
-        or (summary.get("year") if isinstance(summary, dict) else None),
-        "total_points_earned": getattr(summary, "total_points_earned", None)
-        or (summary.get("totalPointsEarned") if isinstance(summary, dict) else None),
-        "total_points_redeemed": getattr(summary, "total_points_redeemed", None)
-        or (summary.get("totalPointsRedeemed") if isinstance(summary, dict) else None),
-        "total_savings_sek": getattr(summary, "total_savings_sek", None)
-        or (summary.get("totalSavingsSEK") if isinstance(summary, dict) else None),
+        "year": _get(d, "year"),
+        "total_points_earned": total_points,
+        "total_points_redeemed": _get(d, "total_points_redeemed", "totalPointsRedeemed"),
+        "total_savings_sek": _get(d, "total_savings_sek", "totalSavingsSEK", "monetary_earnings", "monetaryEarnings"),
+        "monetary_earnings": _get(d, "monetary_earnings", "monetaryEarnings"),
+        "point_groupings": groupings,
     }
 
 
 def _normalize_loyalty_timeline(timeline: Any) -> dict[str, Any]:
-    """Normalize loyalty timeline."""
-    # LoyaltyTimeline has 'levels' (list of BonusLevel) and other fields
-    if hasattr(timeline, "levels"):
-        # It's a LoyaltyTimeline object
-        levels = [
-            {
-                "id": getattr(lvl, "id", None),
-                "label": getattr(lvl, "label", ""),
-                "current": getattr(lvl, "current", False),
-                "amount_required": getattr(lvl, "amount_required", 0.0),
-                "amount_remaining": getattr(lvl, "amount_remaining", 0.0),
-                "percentage": getattr(lvl, "percentage", 0.0),
-                "monetary_earnings": getattr(lvl, "monetary_earnings", 0.0),
-            }
-            for lvl in timeline.levels
-        ]
-        return {
-            "bonus_progress_monetary": getattr(timeline, "bonus_progress_monetary", ""),
-            "bonus_progress_points": getattr(timeline, "bonus_progress_points", ""),
-            "levels": levels,
-        }
-    elif isinstance(timeline, dict):
-        # Already a dict
-        return timeline
-    return {"levels": []}
+    """Real upstream: bonusProgressMonetary/Points + levels[] (camelCase in dicts)."""
+    d = _plain(timeline)
+    if not d:
+        raise CoopAPIError("Coop returned no loyalty timeline data (check session cookie)")
+    levels = []
+    for lvl in d.get("levels") or []:
+        if isinstance(lvl, dict):
+            levels.append({
+                "id": lvl.get("id"),
+                "label": lvl.get("label") or "",
+                "current": lvl.get("current") if lvl.get("current") is not None else False,
+                "amount_required": lvl.get("amount_required", lvl.get("amountRequired", 0.0)),
+                "amount_remaining": lvl.get("amount_remaining", lvl.get("amountRemaining", 0.0)),
+                "percentage": lvl.get("percentage", 0.0),
+                "monetary_earnings": lvl.get("monetary_earnings", lvl.get("monetaryEarnings", 0.0)),
+            })
+        else:
+            levels.append(_plain(lvl))
+    return {
+        "bonus_progress_monetary": _get(d, "bonus_progress_monetary", "bonusProgressMonetary") or "",
+        "bonus_progress_points": _get(d, "bonus_progress_points", "bonusProgressPoints") or "",
+        "levels": levels,
+    }
 
 
 def _normalize_shopping_list(lst: Any) -> dict[str, Any]:
@@ -809,23 +771,16 @@ def _normalize_shopping_list(lst: Any) -> dict[str, Any]:
 
 
 def _normalize_shopping_list_item(item: Any) -> dict[str, Any]:
-    """Normalize shopping list item."""
+    d = _plain(item) if not isinstance(item, dict) else item
     return {
-        "id": getattr(item, "id", None) or (item.get("id") if isinstance(item, dict) else None),
-        "name": getattr(item, "name", None)
-        or (item.get("name") if isinstance(item, dict) else None),
-        "quantity": getattr(item, "quantity", None)
-        or (item.get("quantity") if isinstance(item, dict) else None),
-        "unit": getattr(item, "unit", None)
-        or (item.get("unit") if isinstance(item, dict) else None),
-        "sorting_group": getattr(item, "sorting_group", None)
-        or (item.get("sortingGroup") if isinstance(item, dict) else None),
-        "is_checked": getattr(item, "is_checked", None)
-        or (item.get("isChecked") if isinstance(item, dict) else None),
-        "recipe_id": getattr(item, "recipe_id", None)
-        or (item.get("recipeId") if isinstance(item, dict) else None),
-        "product_id": getattr(item, "product_id", None)
-        or (item.get("productId") if isinstance(item, dict) else None),
+        "id": _get(d, "id"),
+        "name": _get(d, "name"),
+        "quantity": _get(d, "quantity"),
+        "unit": _get(d, "unit"),
+        "sorting_group": _get(d, "sorting_group", "sortingGroup"),
+        "is_checked": _get(d, "is_checked", "isChecked"),
+        "recipe_id": _get(d, "recipe_id", "recipeId"),
+        "product_id": _get(d, "product_id", "productId"),
     }
 
 
@@ -839,53 +794,55 @@ def _normalize_personal_offer(offer: Any) -> dict[str, Any]:
 
 
 def _normalize_store(store: Any) -> dict[str, Any]:
-    """Normalize store."""
+    d = _plain(store) if not isinstance(store, dict) else store
+    raw = d.get("raw") if isinstance(d.get("raw"), dict) else {}
+    merged: dict[str, Any] = {**(raw or {}), **{k: v for k, v in d.items() if v is not None and v != ""}}
     return {
-        "id": getattr(store, "id", None) or (store.get("id") if isinstance(store, dict) else None),
-        "name": getattr(store, "name", None)
-        or (store.get("name") if isinstance(store, dict) else None),
-        "address": getattr(store, "address", None)
-        or (store.get("address") if isinstance(store, dict) else None),
-        "city": getattr(store, "city", None)
-        or (store.get("city") if isinstance(store, dict) else None),
-        "distance_km": getattr(store, "distance_km", None)
-        or (store.get("distanceKm") if isinstance(store, dict) else None),
+        "id": _get(merged, "id", "storeId"),
+        "ledger_account_number": _get(merged, "ledger_account_number", "ledgerAccountNumber", "reskontranummer"),
+        "name": _get(merged, "name"),
+        "address": _get(merged, "address", "street"),
+        "city": _get(merged, "city", "postalCity"),
+        "postal_code": _get(merged, "postal_code", "postalCode", "zipCode"),
+        "latitude": _get(merged, "latitude", "lat"),
+        "longitude": _get(merged, "longitude", "lon"),
+        "distance_km": _get(merged, "distance_km", "distanceKm"),
     }
 
 
 def _normalize_store_info(info: Any) -> dict[str, Any]:
-    """Normalize store info."""
+    """Raise if empty so a bad ledger number isn't reported as success-with-nulls."""
+    d = _plain(info) if not isinstance(info, dict) else info
+    raw = d.get("raw") if isinstance(d.get("raw"), dict) else {}
+    merged: dict[str, Any] = {**(raw or {}), **{k: v for k, v in d.items() if v is not None and v != "" and k != "raw"}}
+    if not any(v not in (None, "", 0, 0.0, [], {}) for v in merged.values()):
+        raise CoopAPIError("Store not found or Coop returned empty store info (check ledgerAccountNumber)")
     return {
-        "id": getattr(info, "id", None) or (info.get("id") if isinstance(info, dict) else None),
-        "name": getattr(info, "name", None)
-        or (info.get("name") if isinstance(info, dict) else None),
-        "address": getattr(info, "address", None)
-        or (info.get("address") if isinstance(info, dict) else None),
-        "city": getattr(info, "city", None)
-        or (info.get("city") if isinstance(info, dict) else None),
-        "postal_code": getattr(info, "postal_code", None)
-        or (info.get("postalCode") if isinstance(info, dict) else None),
-        "latitude": getattr(info, "latitude", None)
-        or (info.get("latitude") if isinstance(info, dict) else None),
-        "longitude": getattr(info, "longitude", None)
-        or (info.get("longitude") if isinstance(info, dict) else None),
-        "opening_hours": getattr(info, "opening_hours", None)
-        or (info.get("openingHours") if isinstance(info, dict) else None),
-        "services": getattr(info, "services", None)
-        or (info.get("services") if isinstance(info, dict) else None),
+        "id": _get(merged, "id", "storeId"),
+        "ledger_account_number": _get(merged, "ledger_account_number", "ledgerAccountNumber", "reskontranummer"),
+        "name": _get(merged, "name"),
+        "address": _get(merged, "address", "street"),
+        "city": _get(merged, "city", "postalCity"),
+        "postal_code": _get(merged, "postal_code", "postalCode", "zipCode"),
+        "latitude": _get(merged, "latitude", "lat"),
+        "longitude": _get(merged, "longitude", "lon"),
+        "opening_hours": _get(merged, "opening_hours", "openingHours", "openingHoursRegular") or {},
+        "holiday_hours": _get(merged, "holiday_hours", "holidayOpeningHours", "specialOpeningHours") or [],
+        "phone": _get(merged, "phone", "telephone"),
+        "email": _get(merged, "email"),
+        "services": _get(merged, "services", "amenities") or [],
+        "concept": _get(merged, "concept", "storeConcept"),
+        "store_type": _get(merged, "store_type", "storeType", "type"),
     }
 
 
 def _normalize_sorting_group(group: Any) -> dict[str, Any]:
-    """Normalize sorting group."""
+    d = _plain(group) if not isinstance(group, dict) else group
     return {
-        "id": getattr(group, "id", None) or (group.get("id") if isinstance(group, dict) else None),
-        "name": getattr(group, "name", None)
-        or (group.get("name") if isinstance(group, dict) else None),
-        "parent_id": getattr(group, "parent_id", None)
-        or (group.get("parentId") if isinstance(group, dict) else None),
-        "sort_order": getattr(group, "sort_order", None)
-        or (group.get("sortOrder") if isinstance(group, dict) else None),
+        "id": _get(d, "id", "groupId", "sortingGroupId"),
+        "name": _get(d, "name", "title", "label"),
+        "parent_id": _get(d, "parent_id", "parentId"),
+        "sort_order": _get(d, "sort_order", "sortOrder", "order"),
     }
 
 
