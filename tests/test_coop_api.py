@@ -72,6 +72,13 @@ def test_filter_metadata_structure():
     assert client.extract_special_diets(data) == ["Vegetariskt"]
 
 
+def test_global_search_method_exists():
+    """Verify global_search method exists on client."""
+    client = make_client()
+    assert hasattr(client, 'global_search')
+    assert callable(client.global_search)
+
+
 @pytest.mark.asyncio
 async def test_wrapper_delegates_to_underlying_client():
     """Test that wrapper properly initializes and delegates to underlying client."""

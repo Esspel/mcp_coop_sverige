@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import aiohttp
+from coop_api.exceptions import CoopAPIError
 from fastmcp import FastMCP
 from fastmcp.apps import FastMCPApp
 from fastmcp.apps.config import AppConfig
@@ -18,7 +19,6 @@ from starlette.responses import JSONResponse
 from . import service
 from .config import MAX_LIMIT, MIN_LIMIT, load_config
 from .coop_api import CoopAsyncClient
-from coop_api.exceptions import CoopAPIError
 
 # MCP Apps UI constants - using correct MIME type per MCP Apps spec
 RESOURCE_MIME_TYPE = "text/html;profile=mcp-app"

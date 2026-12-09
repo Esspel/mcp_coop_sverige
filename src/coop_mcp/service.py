@@ -5,10 +5,10 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .coop_api import CoopAsyncClient
 from coop_api.exceptions import CoopAPIError
 
 from .config import COOP_WEBSITE_BASE_URL
+from .coop_api import CoopAsyncClient
 from .ingredient_parser import (
     ingredient_to_dict,
     parse_ingredients,
@@ -110,6 +110,34 @@ async def search_recipes(
         must_not=must_not,
     )
     return _normalize_search_response(result)
+
+
+async def global_search(
+    query: str = "",
+    store: str = "253000",
+    results_take: int = 4,
+    recipes_take: int = 5,
+    editorial_take: int = 4,
+    pointshop_take: int = 6,
+    include_food_boxes: bool = False,
+    raw: bool = False,
+) -> dict[str, Any]:
+    """Global search across products, recipes, and articles."""
+    client = get_client()
+    result = await client.global_search(
+        query=query,
+        store=store,
+        results_take=results_take,
+        recipes_take=recipes_take,
+        editorial_take=editorial_take,
+        pointshop_take=pointshop_take,
+        recipes_is_food_box=include_food_boxes,
+    )
+
+    if raw:
+        return result
+
+    return _normalize_global_search_response(result)
 
 
 async def get_recipe(
@@ -849,6 +877,56 @@ def _normalize_sorting_group(group: Any) -> dict[str, Any]:
         or (group.get("parentId") if isinstance(group, dict) else None),
         "sort_order": getattr(group, "sort_order", None)
         or (group.get("sortOrder") if isinstance(group, dict) else None),
+    }
+
+
+def _normalize_global_search_response(data: dict[str, Any]) -> dict[str, Any]:
+    """Normalize global search response to compact structured format."""
+    return {
+        "query_used": data.get("query", ""),
+        "counts": {
+            "products": data.get("results", {}).get("totalCount", 0),
+            "recipes": data.get("recipesResults", {}).get("totalCount", 0),
+            "editorial": data.get("editorialContentResults", {}).get("totalCount", 0),
+            "pointshop": data.get("pointshopResults", {}).get("totalCount", 0),
+        },
+        "products": [
+            {
+                "id": item.get("id"),
+                "ean": item.get("ean"),
+                "name": item.get("title"),
+                "manufacturer": item.get("manufacturer"),
+                "packaging": item.get("packaging"),
+                "price": item.get("price"),
+                "comparison_price": item.get("comparisonPrice"),
+                "campaigns": item.get("campaigns", []),
+            }
+            for item in data.get("results", {}).get("items", [])
+        ],
+        "recipes": [
+            {
+                "id": item.get("id"),
+                "name": item.get("title"),
+                "time": item.get("cookingTime"),
+                "servings": item.get("servings"),
+                "rating": item.get("averageRating"),
+                "url": item.get("url"),
+                "ingredients": [
+                    ing.get("name") for ing in item.get("ingredients", []) if ing.get("name")
+                ],
+            }
+            for item in data.get("recipesResults", {}).get("items", [])
+        ],
+        "articles": [
+            {
+                "id": item.get("id"),
+                "title": item.get("title"),
+                "date": item.get("publishedDate"),
+                "ingress": item.get("description"),
+                "url": item.get("url"),
+            }
+            for item in data.get("editorialContentResults", {}).get("items", [])
+        ],
     }
 
 

@@ -145,6 +145,32 @@ class CoopAsyncClient:
         raw["results"]["count"] = len(items)
         return raw
 
+    # Global search - uses public endpoint
+    async def global_search(
+        self,
+        query: str = "",
+        store: str = "253000",
+        results_take: int = 4,
+        stores_take: int = 4,
+        editorial_take: int = 4,
+        pointshop_take: int = 6,
+        recipes_take: int = 5,
+        recipes_is_food_box: bool = False,
+    ) -> dict[str, Any]:
+        """Global search across products, recipes, and articles using public endpoint."""
+        client = await self._ensure_client()
+        result = await client.global_search(
+            query=query,
+            store=store,
+            results_take=results_take,
+            stores_take=stores_take,
+            editorial_take=editorial_take,
+            pointshop_take=pointshop_take,
+            recipes_take=recipes_take,
+            recipes_is_food_box=recipes_is_food_box,
+        )
+        return result.raw if hasattr(result, "raw") else {}
+
     # Recipe detail - uses public endpoint (no auth required)
     async def get_recipe_by_id(self, recipe_id: int | str) -> dict[str, Any]:
         """Get recipe by ID using public endpoint."""
