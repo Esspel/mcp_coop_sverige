@@ -4,7 +4,10 @@ import asyncio
 
 import pytest
 
+from fastmcp import FastMCP
+
 from coop_mcp import service
+from coop_mcp.mcp_server import mcp
 
 
 class MockCoopAsyncClient:
@@ -56,7 +59,7 @@ def test_set_client_and_search():
     client.set_search_result(
         {"results": {"count": 1, "items": [{"id": "1", "name": "A", "url": "https://external.api.coop.se/x"}], "facets": [{"values": [{"name": "Cat"}]}]}}
     )
-    service.set_client(client)
+    mcp.coop_client = client
     result = asyncio.run(service.search_recipes(None, None, None))
     assert result["total"] == 1
     assert len(result["recipes"]) == 1
@@ -66,14 +69,14 @@ def test_set_client_and_search():
 def test_get_recipe_by_id_missing():
     client = asyncio.run(_make_client())
     client.set_search_result({"results": {"count": 0, "items": [], "facets": []}})
-    service.set_client(client)
+    mcp.coop_client = client
     with pytest.raises(ValueError):
         asyncio.run(service.get_recipe(recipe_id="nope"))
 
 
 def test_scale_recipe_invalid_servings():
     client = asyncio.run(_make_client())
-    service.set_client(client)
+    mcp.coop_client = client
     with pytest.raises(ValueError):
         asyncio.run(service.scale_recipe(recipe_id="x", servings=0))
 
@@ -89,7 +92,8 @@ def test_get_recipe_ingredients_structured():
         ],
     }
     client.set_recipe_result(recipe_data)
-    service.set_client(client)
+    from coop_mcp.mcp_server import mcp
+    mcp.coop_client = client
     result = asyncio.run(service.get_recipe_ingredients(recipe_id="123"))
     assert len(result["ingredients"]) == 2
     assert result["ingredients"][0]["name"] == "Mjölk"
@@ -100,7 +104,8 @@ def test_get_recipe_ingredients_fallback_search():
     """get_recipe_ingredients raises ValueError when recipe not found."""
     client = asyncio.run(_make_client())
     client.set_recipe_result({})  # Empty = not found
-    service.set_client(client)
+    from coop_mcp.mcp_server import mcp
+    mcp.coop_client = client
     with pytest.raises(ValueError):
         asyncio.run(service.get_recipe_ingredients(recipe_id="999"))
 
@@ -117,7 +122,8 @@ def test_scale_recipe_structured():
         "servings": 4,
     }
     client.set_recipe_result(recipe_data)
-    service.set_client(client)
+    from coop_mcp.mcp_server import mcp
+    mcp.coop_client = client
     result = asyncio.run(service.scale_recipe(recipe_id="1", servings=8))
     # Mjölk: 2 * 8/4 = 4 dl
     # Ägg: 2 * 8/4 = 4 st
@@ -143,7 +149,8 @@ def test_get_recipe():
         "imageUrl": "https://example.com/pancakes.jpg",
     }
     client.set_recipe_result(recipe_data)
-    service.set_client(client)
+    from coop_mcp.mcp_server import mcp
+    mcp.coop_client = client
     result = asyncio.run(service.get_recipe(recipe_id="1"))
     assert result["recipe_id"] == "1"
     assert result["name"] == "Pancakes"
@@ -152,14 +159,16 @@ def test_get_recipe():
 
 def test_search_recipes_no_client():
     """search_recipes should raise RuntimeError if no client set."""
-    service.set_client(None)
+    from coop_mcp.mcp_server import mcp
+    mcp.coop_client = None
     with pytest.raises(RuntimeError, match="Coop API client not configured"):
         asyncio.run(service.search_recipes(None, None, None))
 
 
 def test_get_recipe_no_client():
     """get_recipe should raise RuntimeError if no client set."""
-    service.set_client(None)
+    from coop_mcp.mcp_server import mcp
+    mcp.coop_client = None
     with pytest.raises(RuntimeError, match="Coop API client not configured"):
         asyncio.run(service.get_recipe(recipe_id="1"))
 

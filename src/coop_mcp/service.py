@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from coop_api import CoopAsyncClient
+from coop_api.exceptions import CoopAPIError
+
 from .config import COOP_WEBSITE_BASE_URL
-from .coop_api import CoopAPIError, CoopAsyncClient
 from .ingredient_parser import (
     ingredient_to_dict,
     parse_ingredients,
@@ -15,18 +17,14 @@ from .ingredient_parser import (
 )
 from .security import is_allowed_coop_url
 
-_client: CoopAsyncClient | None = None
-
-
-def set_client(client: CoopAsyncClient | None) -> None:
-    global _client
-    _client = client
-
 
 def get_client() -> CoopAsyncClient:
-    if _client is None:
+    """Get the Coop client from FastMCP server instance."""
+    from .mcp_server import mcp
+    client = getattr(mcp, "coop_client", None)
+    if client is None:
         raise RuntimeError("Coop API client not configured")
-    return _client
+    return client
 
 
 # ============================================================
@@ -207,23 +205,44 @@ async def compare_recipes(
 
     recipes = []
     for detail in details:
-        # detail can be a dict or object - get ingredients list
-        ingredients_list = getattr(detail, "ingredients", None)
-        if ingredients_list is None and isinstance(detail, dict):
+        if isinstance(detail, dict):
             ingredients_list = detail.get("ingredients")
+            recipe_id = detail.get("recipe_id") or detail.get("id")
+            name = detail.get("name", "")
+            description = detail.get("description", "")
+            image_url = detail.get("image_url")
+            servings = detail.get("servings")
+            cooking_time = detail.get("cooking_time_minutes")
+            prep_time = detail.get("prep_time_minutes")
+            difficulty = detail.get("difficulty")
+            rating = detail.get("rating")
+            calories = detail.get("calories_per_serving")
+        else:
+            ingredients_list = detail.ingredients
+            recipe_id = detail.id or detail.external_id
+            name = detail.name
+            description = detail.description
+            image_url = detail.image
+            servings = detail.servings
+            cooking_time = detail.cook_time
+            prep_time = detail.prep_time
+            difficulty = None
+            rating = detail.rating
+            calories = None
+
         ingredients = parse_ingredients(ingredients_list or [])
         recipes.append(
             {
-                "recipe_id": getattr(detail, "recipe_id", None) or getattr(detail, "id", None),
-                "name": getattr(detail, "name", ""),
-                "description": getattr(detail, "description", ""),
-                "image_url": getattr(detail, "image_url", None),
-                "servings": getattr(detail, "servings", None),
-                "cooking_time_minutes": getattr(detail, "cooking_time_minutes", None),
-                "prep_time_minutes": getattr(detail, "prep_time_minutes", None),
-                "difficulty": getattr(detail, "difficulty", None),
-                "rating": getattr(detail, "rating", None),
-                "calories_per_serving": getattr(detail, "calories_per_serving", None),
+                "recipe_id": recipe_id,
+                "name": name,
+                "description": description,
+                "image_url": image_url,
+                "servings": servings,
+                "cooking_time_minutes": cooking_time,
+                "prep_time_minutes": prep_time,
+                "difficulty": difficulty,
+                "rating": rating,
+                "calories_per_serving": calories,
                 "ingredients": [ingredient_to_dict(ing) for ing in ingredients],
             }
         )
@@ -236,6 +255,13 @@ async def get_recipe_categories() -> dict[str, Any]:
     client = get_client()
     categories = await client.get_all_categories()
     return {"categories": categories}
+
+
+async def get_cooking_time_bins() -> dict[str, Any]:
+    """Get cooking time bins."""
+    client = get_client()
+    metadata = await client.get_filter_metadata()
+    return {"cooking_time_bins": metadata.get("cooking_time_bins", [])}
 
 
 # ============================================================

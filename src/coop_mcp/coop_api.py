@@ -6,12 +6,7 @@ from typing import Any
 
 import aiohttp
 from coop_api import CoopAsyncClient as CoopAsyncClientBase
-
-
-class CoopAPIError(Exception):
-    """Custom exception for Coop API errors."""
-
-    pass
+from coop_api.exceptions import CoopAPIError
 
 
 class CoopAsyncClient:
@@ -89,21 +84,79 @@ class CoopAsyncClient:
         must_not: list[dict[str, Any]] | None = None,
         sort_by: str | None = None,
     ) -> dict[str, Any]:
-        """Search recipes using public endpoint (no session cookie required)."""
+        """Search recipes using public endpoint (no session cookie required).
+
+        Note: Upstream library only supports query and category filters server-side.
+        Other filters (ingredients, meal_type, difficulty, etc.) are applied client-side.
+        """
         client = await self._ensure_client()
-        # Pass all supported parameters to the underlying library
         categories = [category] if category else None
-        result = await client.search_recipes(
-            query=query,
-            categories=categories,
-        )
-        return result if isinstance(result, dict) else {}
+        result = await client.search_recipes(query=query, categories=categories)
+        raw = getattr(result, "raw", result)
+        if not isinstance(raw, dict):
+            return {}
+
+        # Client-side filtering for parameters upstream doesn't support
+        items = raw.get("results", {}).get("items", [])
+
+        if ingredients:
+            items = [
+                item
+                for item in items
+                if any(ing.lower() in (item.get("name") or "").lower() for ing in ingredients)
+            ]
+
+        if meal_type:
+            items = [
+                item
+                for item in items
+                if any(mt.lower() in (item.get("meal_type") or "").lower() for mt in meal_type)
+            ]
+
+        if difficulty:
+            items = [
+                item
+                for item in items
+                if difficulty.lower() in (item.get("difficulty") or "").lower()
+            ]
+
+        if max_time_minutes is not None:
+            items = [
+                item
+                for item in items
+                if (item.get("cooking_time") or 0) <= max_time_minutes
+            ]
+
+        if min_rating is not None:
+            items = [
+                item
+                for item in items
+                if (item.get("average_rating") or 0) >= min_rating
+            ]
+
+        if special_diet:
+            items = [
+                item
+                for item in items
+                if any(sd.lower() in (item.get("special_diet") or "").lower() for sd in special_diet)
+            ]
+
+        # Apply limit
+        if limit:
+            items = items[:limit]
+
+        # Rebuild response with filtered items
+        raw["results"]["items"] = items
+        raw["results"]["count"] = len(items)
+        return raw
 
     # Recipe detail - uses public endpoint (no auth required)
     async def get_recipe_by_id(self, recipe_id: int | str) -> dict[str, Any]:
         """Get recipe by ID using public endpoint."""
         client = await self._ensure_client()
         result = await client.get_recipe_by_id(recipe_id)
+        if hasattr(result, "to_dict"):
+            return result.to_dict()
         return result if isinstance(result, dict) else {}
 
     async def get_recipes_by_external_ids(

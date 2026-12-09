@@ -39,6 +39,7 @@ async def lifespan(server: FastMCP) -> AsyncIterator[None]:
     """Lifespan to create and close the CoopAsyncClient in the correct event loop."""
     cfg = load_config()
     client: CoopAsyncClient | None = None
+    session: aiohttp.ClientSession | None = None
 
     if cfg.coop_subscription_key:
         try:
@@ -48,22 +49,27 @@ async def lifespan(server: FastMCP) -> AsyncIterator[None]:
                 session=session,
                 session_cookie=cfg.session_cookie or "",
             )
-            service.set_client(client)
+            server.coop_client = client
         except Exception as exc:
             logger.warning("Failed to create CoopAsyncClient: %s", exc)
+            if session:
+                await session.close()
 
     try:
         yield
     finally:
         if client:
             await client.close()
-            service.set_client(None)
+            server.coop_client = None
+        elif session:
+            await session.close()
 
 
 def create_server() -> FastMCP:
-    """Factory function to create a fresh MCP server instance.
+    """Return the module-level MCP server instance (singleton).
 
-    This is useful for testing, to avoid shared state between tests.
+    Note: This returns a shared instance, not a fresh one. For tests needing
+    isolation, create a new FastMCP instance directly.
     """
     return mcp
 

@@ -1,6 +1,4 @@
-FROM python:3.12-slim
-
-# Install uv for reproducible installs and Node.js for UI build
+FROM python:3.12-slim AS builder
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     ca-certificates \
@@ -35,10 +33,18 @@ WORKDIR /app/src/coop_mcp/ui
 RUN npm ci && npm run build
 WORKDIR /app
 
+FROM python:3.12-slim AS runtime
+WORKDIR /app
+COPY --from=builder /app/.venv /app/.venv
+COPY --from=builder /app/src/coop_mcp /app/src/coop_mcp
+COPY --from=builder /app/pyproject.toml /app/pyproject.toml
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app/src
+
 RUN useradd -m -u 1000 appuser
 USER appuser
 
 EXPOSE 8000
 
-# uv sync created /app/.venv with the project installed; use its uvicorn
 CMD [".venv/bin/uvicorn", "coop_mcp.main:app", "--host", "0.0.0.0", "--port", "8000"]
