@@ -788,14 +788,23 @@ def _normalize_loyalty_timeline(timeline: Any) -> dict[str, Any]:
 
 def _normalize_shopping_list(lst: Any) -> dict[str, Any]:
     """Normalize shopping list."""
-    items = getattr(lst, "items", None)
-    if items is None and isinstance(lst, dict):
+    if isinstance(lst, dict):
         items = lst.get("items", [])
+        list_id = lst.get("id")
+        name = lst.get("name")
+    else:
+        items = getattr(lst, "items", [])
+        list_id = getattr(lst, "id", None)
+        name = getattr(lst, "name", None)
+
+    if items is None:
+        items = []
+
     return {
-        "id": getattr(lst, "id", None) or (lst.get("id") if isinstance(lst, dict) else None),
-        "name": getattr(lst, "name", None) or (lst.get("name") if isinstance(lst, dict) else None),
-        "items": [_normalize_shopping_list_item(item) for item in items or []],
-        "item_count": len(items or []),
+        "id": list_id,
+        "name": name,
+        "items": [_normalize_shopping_list_item(item) for item in items],
+        "item_count": len(items),
     }
 
 
