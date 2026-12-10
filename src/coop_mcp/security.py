@@ -6,9 +6,42 @@ import unicodedata
 from typing import TYPE_CHECKING
 from urllib.parse import quote, urlparse
 
-from .config import ALLOWED_COOP_DOMAINS, COOP_WEBSITE_BASE_URL
+from .config import ALLOWED_COOP_DOMAINS, COOP_WEBSITE_BASE_URL, HEALTH_PATH, MCP_API_KEY_HEADER
 
-API_KEY_HEADER = "MCP-API-Key"
+API_KEY_HEADER = MCP_API_KEY_HEADER
+
+
+def require_api_key_for_path(expected_key: str, protected_path: str) -> type[BaseHTTPMiddleware]:
+    """Middleware factory: 401 unless header matches, on protected_path only.
+
+    Exempt: /healthz (Docker healthcheck) and /ui/* + /assets/* (static widget
+    assets; UI HTML itself is served as MCP resources over the protected
+    transport). Empty expected_key never reaches here (caller skips).
+    """
+    import secrets
+    from typing import Awaitable, Callable
+
+    from starlette.middleware.base import BaseHTTPMiddleware
+    from starlette.requests import Request
+    from starlette.responses import JSONResponse, Response
+
+    def _norm(p: str) -> str:
+        return p.rstrip("/") or "/"
+
+    protected = _norm(protected_path)
+
+    class _APIKeyMiddleware(BaseHTTPMiddleware):
+        async def dispatch(self, request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+            path = _norm(request.url.path)
+            if path == HEALTH_PATH or path.startswith("/ui") or path.startswith("/assets"):
+                return await call_next(request)
+            if path == protected or path.startswith(protected + "/"):
+                given = request.headers.get(API_KEY_HEADER, "")
+                if not secrets.compare_digest(given, expected_key):
+                    return JSONResponse(status_code=401, content={"error": "Unauthorized"})
+            return await call_next(request)
+
+    return _APIKeyMiddleware
 
 
 def _has_forbidden_chars(text: str) -> bool:
@@ -70,11 +103,7 @@ def safe_coop_url(raw: object, fallback_id: object = None) -> str:
     """
     # Fallback id is quoted as a single path segment: a hostile id
     # ("../..", "x?y#z", "a/b") can never alter scheme/host/path structure.
-    fallback = (
-        f"{COOP_WEBSITE_BASE_URL}/recept/{quote(str(fallback_id), safe='')}"
-        if fallback_id not in (None, "")
-        else ""
-    )
+    fallback = f"{COOP_WEBSITE_BASE_URL}/recept/{quote(str(fallback_id), safe='')}" if fallback_id not in (None, "") else ""
     if not isinstance(raw, str) or not raw.strip():
         return fallback
     value = raw.strip()
@@ -102,20 +131,6 @@ if TYPE_CHECKING:
     from starlette.middleware.base import BaseHTTPMiddleware
 
 
-def require_api_key(expected_key: str) -> type[BaseHTTPMiddleware]:
-    """Create a Starlette BaseHTTPMiddleware enforcing the API key header."""
-    from typing import Awaitable, Callable
-
-    from starlette.middleware.base import BaseHTTPMiddleware
-    from starlette.requests import Request
-    from starlette.responses import JSONResponse, Response
-
-    class _APIKeyMiddleware(BaseHTTPMiddleware):
-        async def dispatch(
-            self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
-        ) -> Response:
-            if request.headers.get(API_KEY_HEADER) != expected_key:
-                return JSONResponse(status_code=401, content={"error": "Unauthorized"})
-            return await call_next(request)
-
-    return _APIKeyMiddleware
+def require_api_key(expected_key: str, protected_path: str = "/mcp") -> type[BaseHTTPMiddleware]:
+    """Backward-compatible alias for require_api_key_for_path."""
+    return require_api_key_for_path(expected_key, protected_path)

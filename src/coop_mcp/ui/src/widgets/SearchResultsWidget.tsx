@@ -88,7 +88,14 @@ export function getRecipeTheme(categories: string[] | undefined): string {
 interface SearchResultData {
   items?: Recipe[];
   recipes?: Recipe[];
-  total: number;
+  // Canonical count split: upstream_total=Coop catalogue count,
+  // filtered_count=matches in the fetched page before limit.
+  // Legacy `total` aliases upstream_total — never a match count.
+  upstream_total?: number;
+  returned_count?: number;
+  filtered_count?: number;
+  count_is_partial?: boolean;
+  total?: number;
   returned?: number;
   categories?: string[];
   facets?: unknown;
@@ -133,7 +140,8 @@ export function SearchResultsWidget({ initialArgs, initialResult }: SearchResult
   const [recipes, setRecipes] = useState<Recipe[]>(initialResult ? resultRecipes(initialResult) : []);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(initialArgs ? null : 'Enter a search query');
-  const [total, setTotal] = useState(initialResult?.total ?? 0);
+  const [filteredCount, setFilteredCount] = useState(initialResult?.filtered_count ?? initialResult?.total ?? 0);
+  const [countIsPartial, setCountIsPartial] = useState(initialResult?.count_is_partial ?? false);
   const [categories, setCategories] = useState<string[]>(initialResult?.categories ?? []);
   const [searchParams, setSearchParams] = useState<SearchParams>(initialArgs ?? { query: '' });
   const [filterExpanded, setFilterExpanded] = useState(false);
@@ -173,10 +181,12 @@ export function SearchResultsWidget({ initialArgs, initialResult }: SearchResult
         if (result.isError) {
           setError(result.error || 'Search failed');
           setRecipes([]);
-          setTotal(0);
+          setFilteredCount(0);
+          setCountIsPartial(false);
         } else if (result.data) {
           setRecipes(resultRecipes(result.data));
-          setTotal(result.data.total ?? 0);
+          setFilteredCount(result.data.filtered_count ?? result.data.total ?? 0);
+          setCountIsPartial(result.data.count_is_partial ?? false);
           if (result.data.categories) {
             setCategories(result.data.categories);
           }
@@ -184,7 +194,8 @@ export function SearchResultsWidget({ initialArgs, initialResult }: SearchResult
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Search failed');
         setRecipes([]);
-        setTotal(0);
+        setFilteredCount(0);
+        setCountIsPartial(false);
       } finally {
         setLoading(false);
       }
@@ -204,7 +215,8 @@ export function SearchResultsWidget({ initialArgs, initialResult }: SearchResult
   useEffect(() => {
     if (initialResult && !initialArgs) {
       setRecipes(resultRecipes(initialResult));
-      setTotal(initialResult.total ?? 0);
+      setFilteredCount(initialResult.filtered_count ?? initialResult.total ?? 0);
+      setCountIsPartial(initialResult.count_is_partial ?? false);
       if (initialResult.categories) {
         setCategories(initialResult.categories);
       }
@@ -504,7 +516,11 @@ export function SearchResultsWidget({ initialArgs, initialResult }: SearchResult
         <div className="mb-4">
           <Flex align="center" justify="space-between" wrap="wrap" gap="2">
             <Text weight="medium" size="lg">
-              {total > 0 ? `Visar ${recipes.length} av ${total} recept` : 'Inga recept hittades'}
+              {filteredCount > 0
+                ? countIsPartial
+                  ? `Visar ${recipes.length} av ${filteredCount} träffar i hämtad sida (katalogen kan ha fler)`
+                  : `Visar ${recipes.length} av ${filteredCount} recept`
+                : 'Inga recept hittades'}
             </Text>
             {pendingSearch && pendingSearch.query && (
               <Button variant="ghost" size="sm" color="secondary" onClick={() => performSearch(pendingSearch)}>

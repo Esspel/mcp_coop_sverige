@@ -29,7 +29,7 @@ returned page — results beyond that page are invisible to the filters.
 | `sort_by` | `rating` \| `cooking_time` \| `name` (post-filter). |
 | `exclude_ids` | Hide already-shown recipes (refinement/replacement). |
 | `limit` | 1–50, applied after filtering. |
-| Response | `total` = upstream match count; `returned` = recipes actually returned (de-duplicated by id). |
+| Response | Canonical split: `upstream_total` (Coop catalogue count), `returned_count` (fetched before filtering), `filtered_count` (after filtering, before limit), `count_is_partial` (filter active over a subset). Legacy `total`/`returned` retained as aliases. |
 
 Dietary labels ≠ ingredient exclusions. Exclusion is substring matching
 on structured fields only and cannot catch hidden/derived ingredients —
@@ -55,6 +55,13 @@ Real facet shape (from `test_output.json` fixture):
   difficulty). The upstream batch endpoint rejects comma-joined
   `recipeIds` (400, verified live), so the wrapper falls back to
   per-id detail fetches.
+
+## Authentication & routing
+
+- `MCP_API_KEY` (optional): when non-empty, requests to the MCP path require header `MCP-API-Key`; missing/wrong → 401. Unset = open (LAN back-compat). `/healthz`, `/ui/*`, `/assets/*` exempt.
+- `MCP_API_PATH` (default `/mcp`): wired into FastMCP `http_app(path=…)`; clients must match it when changed. UI resources (`ui://…`) ride the MCP transport; `/ui` static mount is path-independent.
+- Offers: activation only — Coop has no deactivation endpoint, so no `deactivate_offer` tool exists.
+- Loyalty: `get_loyalty_bonus_levels` (bonus ladder, not transactions); `get_loyalty_summary` has no year parameter upstream.
 
 ## Meal planning (agent-side, via instructions)
 

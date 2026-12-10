@@ -33,10 +33,10 @@ class DictClient:
     async def get_loyalty_balance(self):
         return {"points": 0, "monetaryEarnings": 0.0}
 
-    async def get_loyalty_summary_yearly(self, year=None):
+    async def get_loyalty_summary_yearly(self):
         return {"monetaryEarnings": 12.5, "pointGroupings": [{"id": 1, "label": "x", "points": 0, "monetary": 0.0}]}
 
-    async def get_loyalty_timeline(self):
+    async def get_loyalty_bonus_levels(self):
         return {"bonusProgressPoints": "0", "levels": [{"id": 1, "label": "a", "current": False, "amountRequired": 0, "amountRemaining": 0, "percentage": 0.0, "monetaryEarnings": 0.0}]}
 
 
@@ -70,14 +70,12 @@ def test_normalize_detail_real_shape():
     assert norm["rating"] == pytest.approx(4.1667, abs=1e-3)
 
 
-# --- 2. compare: individual fetch, partial failure kept ---
+# --- 2. compare: individual fetch; <2 successes is an error ---
 def test_compare_partial_failure_kept():
     client = DictClient(DETAIL, fail_ids={8708105})
     _use(client)
-    out = asyncio.run(service.compare_recipes(recipe_ids=[8899769, 8708105]))
-    assert out["count"] == 1
-    assert out["recipes"][0]["name"] == "Havrepannkakor"
-    assert out["errors"][0]["recipe_id"] == 8708105
+    with pytest.raises(CoopAPIError):
+        asyncio.run(service.compare_recipes(recipe_ids=[8899769, 8708105]))
     assert client.requested == [8899769, 8708105]  # never comma-joined
 
 
@@ -116,13 +114,13 @@ def test_loyalty_empty_raises_not_nulls():
         asyncio.run(service.get_loyalty_balance())
 
 
-def test_loyalty_summary_year_annotated_and_timeline_limit():
+def test_loyalty_summary_and_bonus_levels_limit():
     _use(DictClient())
-    s = asyncio.run(service.get_loyalty_summary(year=2024))
-    assert s["requested_year"] == 2024 and s["monetary_earnings"] == 12.5
-    t = asyncio.run(service.get_loyalty_timeline(limit=0))
+    s = asyncio.run(service.get_loyalty_summary())
+    assert "requested_year" not in s and s["monetary_earnings"] == 12.5
+    t = asyncio.run(service.get_loyalty_bonus_levels(limit=0))
     assert t["levels"] == []
-    with pytest.raises(ValueError):
+    with pytest.raises(TypeError):
         asyncio.run(service.get_loyalty_summary(year=1999))
 
 
@@ -213,8 +211,8 @@ def test_safe_coop_url_rejects_dot_segments_and_rebuilds():
 
 
 def test_log_safe_strips_all_control_chars():
-    bad = "ok" + chr(27) + "[31mred" + chr(0x85) + "next" + chr(0x202e) + "line" + chr(10) + "forged"
+    bad = "ok" + chr(27) + "[31mred" + chr(0x85) + "next" + chr(0x202E) + "line" + chr(10) + "forged"
     out = service._log_safe(bad)
-    assert chr(27) not in out and chr(0x85) not in out and chr(0x202e) not in out and chr(10) not in out
+    assert chr(27) not in out and chr(0x85) not in out and chr(0x202E) not in out and chr(10) not in out
     assert "[31mred" in out and "forged" in out
     assert len(service._log_safe("x" * 500)) <= 200

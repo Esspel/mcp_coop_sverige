@@ -103,7 +103,7 @@ def _field_values(item: dict[str, Any], field: str | None) -> list[str]:
     return []
 
 
-def _cond_match(item: dict[str, Any], cond: dict[str, Any]) -> bool:
+def _cond_match(item: dict[str, Any], cond: str | dict[str, Any]) -> bool:
     """Match one {field, value} condition (or plain string) against a search item.
 
     fields: ingredients | categories (alias category/meal_type/difficulty/
@@ -233,9 +233,9 @@ class CoopAsyncClient:
         max_time_minutes: int | None = None,
         min_rating: float | None = None,
         special_diet: list[str] | None = None,
-        must: list[dict[str, Any]] | None = None,
-        should: list[dict[str, Any]] | None = None,
-        must_not: list[dict[str, Any]] | None = None,
+        must: list[str | dict[str, Any]] | None = None,
+        should: list[str | dict[str, Any]] | None = None,
+        must_not: list[str | dict[str, Any]] | None = None,
         sort_by: str | None = None,
         exclude_ids: list[int | str] | None = None,
     ) -> dict[str, Any]:
@@ -254,6 +254,11 @@ class CoopAsyncClient:
             return {"results": {"count": 0, "items": [], "facets": []}}
 
         items = raw.get("results", {}).get("items", []) or []
+        upstream_total = raw.get("results", {}).get("count")
+        if not isinstance(upstream_total, int):
+            upstream_total = len(items)
+        returned_count = len(items)
+        _has_filter = bool(ingredients or meal_type or difficulty or special_diet or must or should or must_not or exclude_ids or max_time_minutes is not None or min_rating is not None)
 
         if ingredients:
             items = [it for it in items if any(_cond_match(it, {"field": "ingredients", "value": ing}) for ing in ingredients)]
@@ -277,6 +282,8 @@ class CoopAsyncClient:
             excluded = {str(i) for i in exclude_ids}
             items = [it for it in items if str(it.get("id")) not in excluded]
 
+        if sort_by not in (None, "rating", "cooking_time", "time", "name"):
+            raise ValueError(f"Unknown sort_by: {sort_by!r} (expected rating|cooking_time|time|name)")
         if sort_by == "rating":
             items = sorted(items, key=lambda it: (_item_rating(it) is None, -(_item_rating(it) or 0)))
         elif sort_by in ("cooking_time", "time"):
@@ -284,12 +291,23 @@ class CoopAsyncClient:
         elif sort_by == "name":
             items = sorted(items, key=lambda it: str(it.get("name") or "").lower())
 
+        filtered_count = len(items)
         if limit is None:
             limit = 20
         if limit:
             items = items[:limit]
 
-        raw = {**raw, "results": {**raw.get("results", {}), "items": items}}
+        raw = {
+            **raw,
+            "results": {
+                **raw.get("results", {}),
+                "items": items,
+                "upstream_total": upstream_total,
+                "returned_count": returned_count,
+                "filtered_count": filtered_count,
+                "count_is_partial": bool(_has_filter and upstream_total > returned_count),
+            },
+        }
         return raw
 
     # Global search - uses public endpoint
@@ -528,13 +546,14 @@ class CoopAsyncClient:
         result = await client.get_loyalty_balance()
         return _to_dict(result)
 
-    async def get_loyalty_summary_yearly(self, year: int | None = None) -> dict[str, Any]:
-        """Get yearly loyalty summary (requires session cookie). Upstream has no year param; service validates/filters."""
+    async def get_loyalty_summary_yearly(self) -> dict[str, Any]:
+        """Get yearly loyalty summary (requires session cookie). Upstream has no year param."""
         client = await self._ensure_client()
         return _to_dict(await client.get_loyalty_summary_yearly())
 
-    async def get_loyalty_timeline(self) -> dict[str, Any]:
-        """Get loyalty timeline (requires session cookie)."""
+    async def get_loyalty_bonus_levels(self) -> dict[str, Any]:
+        """Get bonus-progress levels (requires session cookie). Upstream returns a
+        bonus ladder (levels + progress), not a transaction timeline."""
         client = await self._ensure_client()
         result = await client.get_loyalty_timeline()
         if hasattr(result, "model_dump"):
@@ -632,18 +651,16 @@ class CoopAsyncClient:
         result = await client.activate_offer(identifier)
         return _to_dict(result)
 
-    async def deactivate_offer(self, identifier: str) -> dict[str, Any]:
-        """Deactivate an offer (requires session cookie)."""
-        client = await self._ensure_client()
-        result = await client.activate_offer(identifier)  # Same endpoint toggles
-        return _to_dict(result)
-
     async def add_offer_to_shopping_list(
         self,
         shopping_list_id: str | int,
         offer: Any,
     ) -> Any:
         """Add an offer to a shopping list as a product row."""
+        if isinstance(offer, dict):
+            from coop_api.models.offers import PersonalOffer
+
+            offer = PersonalOffer.from_dict(offer)
         client = await self._ensure_client()
         return await client.add_offer_to_shopping_list(shopping_list_id, offer)
 

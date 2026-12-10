@@ -169,7 +169,7 @@ def test_compare_common_and_differences():
     assert out["count"] == 2
     assert out["comparison"]["common"]["cooking_time_minutes"] == 30
     assert out["comparison"]["common"]["shared_ingredients"] == ["salt"]
-    assert out["comparison"]["differences"]["servings"] == {"A": 4, "B": 2}
+    assert out["comparison"]["differences"]["servings"] == {"1": 4, "2": 2}
     assert out["recipes"][0]["ingredients_count"] == 1
 
 

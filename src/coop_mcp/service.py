@@ -175,6 +175,8 @@ def _original_servings(detail_dict: dict[str, Any]) -> int:
 
 
 async def _fetch_detail(recipe_id: Any = None, url: str | None = None) -> dict[str, Any]:
+    if recipe_id is not None and url is not None:
+        raise ValueError("Provide exactly one of recipe_id or url, not both")
     client = get_client()
     if recipe_id is not None:
         return _plain(await client.get_recipe_by_id(_validated_recipe_id(recipe_id)))
@@ -213,9 +215,9 @@ async def search_recipes(
     special_diet: list[str] | None = None,
     limit: int | None = None,
     sort_by: str | None = None,
-    must: list[dict[str, Any]] | None = None,
-    should: list[dict[str, Any]] | None = None,
-    must_not: list[dict[str, Any]] | None = None,
+    must: list[str | dict[str, Any]] | None = None,
+    should: list[str | dict[str, Any]] | None = None,
+    must_not: list[str | dict[str, Any]] | None = None,
     exclude_ids: list[int | str] | None = None,
 ) -> dict[str, Any]:
     """Search recipes using the Coop API."""
@@ -330,12 +332,30 @@ async def scale_recipe(
     ingredients = parse_ingredients(_detail_ingredients(detail_dict))
     scaled = scale_parsed_ingredients(ingredients, original_servings, servings)
 
+    # Grouped scaling: preserve recipePart names (widget renders groups first).
+    scaled_groups: list[dict[str, Any]] = []
+    parts = detail_dict.get("recipePart") or detail_dict.get("parts") or []
+    if isinstance(parts, list) and parts:
+        for part in parts:
+            part_dict = _plain(part) if not isinstance(part, dict) else part
+            part_ings = part_dict.get("ingredients") or []
+            if part_ings:
+                scaled_groups.append(
+                    {
+                        "name": str(part_dict.get("name") or ""),
+                        "ingredients": [ingredient_to_dict(i) for i in scale_parsed_ingredients(parse_ingredients(part_ings), original_servings, servings)],
+                    }
+                )
+    if not scaled_groups:
+        scaled_groups = [{"name": "", "ingredients": [ingredient_to_dict(ing) for ing in scaled]}]
+
     return {
         "recipe_id": detail_dict.get("externalId") or detail_dict.get("external_id") or detail_dict.get("id") or detail_dict.get("recipe_id"),
         "name": detail_dict.get("name") or detail_dict.get("title"),
         "original_servings": original_servings,
         "target_servings": servings,
         "scaled_ingredients": [ingredient_to_dict(ing) for ing in scaled],
+        "scaled_ingredient_groups": scaled_groups,
     }
 
 
@@ -344,13 +364,25 @@ async def compare_recipes(
     urls: list[str] | None = None,
 ) -> dict[str, Any]:
     """Compare multiple recipes. Fetches individually (bulk comma param is rejected by Coop)."""
+    if recipe_ids and urls:
+        raise ValueError("Provide either recipe_ids or urls, not both (mixed identifiers are not supported)")
     ids: list[int | str] = []
     for rid in recipe_ids or []:
         ids.append(_validated_recipe_id(rid))
     for url in urls or []:
         ids.append(_recipe_id_from_url(url))
+    # Dedupe preserving order (same recipe via duplicate id/url counts once).
+    seen: set[str] = set()
+    unique_ids: list[int | str] = []
+    for rid in ids:
+        if str(rid) not in seen:
+            seen.add(str(rid))
+            unique_ids.append(rid)
+    ids = unique_ids
     if len(ids) < 2:
-        raise ValueError("At least 2 recipe IDs are required for comparison")
+        raise ValueError("At least 2 recipes are required for comparison")
+    if len(ids) > 5:
+        raise ValueError("Maximum 5 recipes can be compared at once")
 
     recipes: list[dict[str, Any]] = []
     errors: list[dict[str, Any]] = []
@@ -377,11 +409,15 @@ async def compare_recipes(
                 "difficulty": norm["difficulty"],
                 "rating": norm["rating"],
                 "calories_per_serving": norm["calories_per_serving"],
+                "nutrition": norm.get("nutrition") or {},
+                "categories": norm.get("categories") or [],
+                "url": norm.get("url"),
+                "total_time": norm.get("total_time"),
                 "ingredients": norm["ingredients"],
             }
         )
-    if not recipes:
-        raise CoopAPIError(f"Could not retrieve any recipes for comparison: {errors}")
+    if len(recipes) < 2:
+        raise CoopAPIError(f"Could not retrieve at least 2 recipes for comparison (got {len(recipes)}): {errors}")
 
     for recipe in recipes:
         recipe["ingredients_count"] = len(recipe.get("ingredients") or [])
@@ -391,7 +427,7 @@ async def compare_recipes(
     common: dict[str, Any] = {}
     differences: dict[str, dict[str, Any]] = {}
     for field in fields:
-        values = {str(r.get("name") or r.get("id")): r.get(field) for r in recipes}
+        values = {str(r.get("recipe_id") or r.get("id") or r.get("name")): r.get(field) for r in recipes}
         present = [v for v in values.values() if v is not None]
         if not present:
             continue
@@ -448,28 +484,19 @@ async def get_loyalty_balance() -> dict[str, Any]:
     return _normalize_loyalty_balance(balance)
 
 
-async def get_loyalty_summary(year: int | None = None) -> dict[str, Any]:
-    """Get yearly loyalty summary. Upstream endpoint has no year parameter:
-    validate range here and annotate result instead of pretending to filter."""
-    if year is not None and not (2000 <= year <= 2100):
-        raise ValueError(f"Invalid year: {year}")
+async def get_loyalty_summary() -> dict[str, Any]:
+    """Get yearly loyalty summary. Upstream endpoint has no year parameter."""
     client = get_client()
-    try:
-        summary = await client.get_loyalty_summary_yearly(year)
-    except TypeError:
-        summary = await client.get_loyalty_summary_yearly()
-    result = _normalize_loyalty_summary(summary)
-    if year is not None:
-        result["requested_year"] = year
-    return result
+    summary = await client.get_loyalty_summary_yearly()
+    return _normalize_loyalty_summary(summary)
 
 
-async def get_loyalty_timeline(limit: int = 50) -> dict[str, Any]:
-    """Get loyalty timeline, truncated to ``limit`` levels."""
+async def get_loyalty_bonus_levels(limit: int = 50) -> dict[str, Any]:
+    """Get bonus-progress levels (upstream ladder, not transactions)."""
     if limit is None or limit < 0:
         raise ValueError("limit must be a non-negative integer")
     client = get_client()
-    timeline = await client.get_loyalty_timeline()
+    timeline = await client.get_loyalty_bonus_levels()
     result = _normalize_loyalty_timeline(timeline)
     if "levels" in result:
         result["levels"] = result["levels"][:limit]
@@ -509,7 +536,8 @@ async def add_shopping_list_item(
     unit: str | None = None,
     placement: str | None = None,
 ) -> dict[str, Any]:
-    """Add item to shopping list."""
+    """Add item to shopping list. Success = HTTP operation succeeded (upstream
+    raises on non-2xx; {} on 204 means success with no body)."""
     client = get_client()
     result = await client.add_item_to_shopping_list(
         shopping_list_id=shopping_list_id,
@@ -518,7 +546,9 @@ async def add_shopping_list_item(
         unit=unit,
         placement=placement,
     )
-    return _normalize_shopping_list_item(result)
+    if isinstance(result, dict) and result and result.get("name"):
+        return {"success": True, "item": _normalize_shopping_list_item(result)}
+    return {"success": True}
 
 
 async def update_shopping_list_item(
@@ -531,7 +561,7 @@ async def update_shopping_list_item(
     is_checked: bool | None = None,
     external_ingredient_id: str | int | None = None,
 ) -> dict[str, Any]:
-    """Update item in shopping list."""
+    """Update item in shopping list. Success = HTTP operation succeeded."""
     client = get_client()
     result = await client.update_item_in_shopping_list(
         shopping_list_id=shopping_list_id,
@@ -543,7 +573,38 @@ async def update_shopping_list_item(
         is_checked=is_checked,
         external_ingredient_id=external_ingredient_id,
     )
-    return _normalize_shopping_list_item(result)
+    if isinstance(result, dict) and result and result.get("name"):
+        return {"success": True, "item": _normalize_shopping_list_item(result)}
+    return {"success": True}
+
+
+async def toggle_shopping_list_item(
+    shopping_list_id: str | int,
+    product_id: str | int,
+    is_checked: bool | None = None,
+) -> dict[str, Any]:
+    """Set checked state, or flip it when ``is_checked`` is omitted.
+
+    Flip = fresh fetch at call time, then invert the latest value. Not atomic:
+    Coop has no atomic toggle, so a concurrent Coop-app edit in between can be
+    overwritten (fetch immediately before update minimises the window).
+    Success is reported only after the update call itself succeeds
+    ({} / HTTP 204 = success; upstream errors raise)."""
+    if is_checked is None:
+        lists = await get_shopping_lists()
+        target = None
+        for lst in lists.get("shopping_lists", []):
+            if str(lst.get("id")) == str(shopping_list_id):
+                for item in lst.get("items", []):
+                    if str(item.get("id") or item.get("product_id")) == str(product_id):
+                        target = item
+                        break
+            if target is not None:
+                break
+        if target is None:
+            raise CoopAPIError(f"Shopping list item {product_id!r} not found in list {shopping_list_id!r}")
+        is_checked = not bool(target.get("is_checked"))
+    return await update_shopping_list_item(shopping_list_id=shopping_list_id, product_id=product_id, is_checked=is_checked)
 
 
 async def delete_shopping_list_item(
@@ -574,33 +635,20 @@ async def execute_shopping_list_actions(
 
 
 async def get_personal_offers(
-    category: str | None = None,
-    store_id: str | None = None,
+    store_ledger: str | None = None,
     limit: int = 50,
 ) -> dict[str, Any]:
-    """Get personal offers."""
+    """Get personal offers. ``store_ledger`` (6-digit) filters upstream."""
     client = get_client()
-    offers = await client.get_personal_offers()
-    # Filter by category and store if provided
+    offers = await client.get_personal_offers(store_ledger=store_ledger)
     filtered = offers
-    if category:
-        filtered = [o for o in filtered if o.get("category") == category]
-    if store_id:
-        filtered = [o for o in filtered if o.get("storeId") == store_id]
-    if limit:
+    if limit and limit > 0:
         filtered = filtered[:limit]
     return {"offers": [_normalize_personal_offer(o) for o in filtered]}
 
 
 async def activate_personal_offer(identifier: str) -> dict[str, Any]:
     """Activate a personal offer."""
-    client = get_client()
-    result = await client.activate_offer(identifier=identifier)
-    return {"success": True, "offer": _normalize_personal_offer(result)}
-
-
-async def deactivate_offer(identifier: str) -> dict[str, Any]:
-    """Deactivate a personal offer (toggles via same API)."""
     client = get_client()
     result = await client.activate_offer(identifier=identifier)
     return {"success": True, "offer": _normalize_personal_offer(result)}
@@ -716,7 +764,19 @@ def _normalize_search_response(data: dict[str, Any]) -> dict[str, Any]:
     items = results.get("items", []) or []
     total = results.get("count")
     if not isinstance(total, int):
-        total = len(items)
+        total = results.get("upstream_total") if isinstance(results.get("upstream_total"), int) else len(items)
+    upstream_total = results.get("upstream_total")
+    if not isinstance(upstream_total, int):
+        upstream_total = total
+    returned_count = results.get("returned_count")
+    if not isinstance(returned_count, int):
+        returned_count = len(items)
+    filtered_count = results.get("filtered_count")
+    if not isinstance(filtered_count, int):
+        filtered_count = len(items)
+    count_is_partial = results.get("count_is_partial")
+    if not isinstance(count_is_partial, bool):
+        count_is_partial = bool(filtered_count != returned_count and upstream_total > returned_count)
     facets = results.get("facets", []) or []
 
     recipes = []
@@ -752,11 +812,27 @@ def _normalize_search_response(data: dict[str, Any]) -> dict[str, Any]:
             }
         )
 
+    categories_flat: list[str] = []
+    seen_cats: set[str] = set()
+    for r in recipes:
+        for c in r.get("categories") or []:
+            if c not in seen_cats:
+                seen_cats.add(c)
+                categories_flat.append(c)
+
     return {
         "recipes": recipes,
         "items": recipes,
+        # Canonical count split (see coop_api.search_recipes).
+        "upstream_total": upstream_total,
+        "returned_count": returned_count,
+        "filtered_count": filtered_count,
+        "count_is_partial": count_is_partial,
+        # Legacy aliases: total == upstream_total (never match count);
+        # returned == len(final recipes) (post-filter, post-limit).
         "total": total,
         "returned": len(recipes),
+        "categories": categories_flat,
         "facets": facets,
     }
 
@@ -951,8 +1027,8 @@ def _normalize_shopping_list_item(item: Any) -> dict[str, Any]:
         "name": _get(d, "name"),
         "quantity": _get(d, "quantity"),
         "unit": _get(d, "unit"),
-        "sorting_group": _get(d, "sorting_group", "sortingGroup"),
-        "is_checked": _get(d, "is_checked", "isChecked"),
+        "sorting_group": _get(d, "placement", "sorting_group", "sortingGroup"),
+        "is_checked": _get(d, "checked", "is_checked", "isChecked"),
         "recipe_id": _get(d, "recipe_id", "recipeId"),
         "product_id": _get(d, "product_id", "productId"),
     }
@@ -1069,17 +1145,27 @@ def _normalize_global_search_response(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _normalize_purchase_history(history: Any) -> dict[str, Any]:
-    """Normalize purchase history."""
-    purchases = getattr(history, "purchases", None) or (history.get("purchases", []) if isinstance(history, dict) else [])
-    return {
-        "purchases": [
+    """Normalize purchase history. Wrapper returns ``list[entry.raw]``."""
+    if isinstance(history, list):
+        purchases = history
+    else:
+        purchases = getattr(history, "purchases", None) or (history.get("purchases", []) if isinstance(history, dict) else [])
+    out = []
+    for p in purchases:
+        d = _plain(p) if not isinstance(p, dict) else p
+        raw_obj = d.get("raw")
+        raw: dict[str, Any] = raw_obj if isinstance(raw_obj, dict) else d
+        merged: dict[str, Any] = {**raw, **{k: v for k, v in d.items() if v is not None and v != "" and k != "raw"}}
+        date = merged.get("date") or merged.get("purchaseDate")
+        out.append(
             {
-                "date": getattr(p, "date", None) or (p.get("date") if isinstance(p, dict) else None),
-                "store_id": getattr(p, "store_id", None) or (p.get("storeId") if isinstance(p, dict) else None),
-                "store_name": getattr(p, "store_name", None) or (p.get("storeName") if isinstance(p, dict) else None),
-                "total_amount": getattr(p, "total_amount", None) or (p.get("totalAmount") if isinstance(p, dict) else None),
-                "items": getattr(p, "items", None) or (p.get("items", []) if isinstance(p, dict) else []),
+                "date": str(date) if date is not None else None,
+                "store_ledger": _get(merged, "store_ledger", "storeLedgerAccountNumber", "ledgerAccountNumber", "storeId", "store_id"),
+                "store_name": _get(merged, "store_name", "storeName", "store"),
+                "total_amount": _get(merged, "total_amount", "totalAmount", "amount"),
+                "points_earned": _get(merged, "points_earned", "pointsEarned"),
+                "bonus_earned": _get(merged, "bonus_earned", "bonusEarned"),
+                "items": merged.get("items") or merged.get("products") or [],
             }
-            for p in purchases
-        ],
-    }
+        )
+    return {"purchases": out}

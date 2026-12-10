@@ -113,8 +113,8 @@ SERVER_INSTRUCTIONS = """Coop Sverige MCP server (Swedish user-facing text; reci
 RECIPE WORKFLOW
 1. Use search_recipes for discovery. Call get_recipe_filters / get_recipe_categories first when unsure which values exist — never invent filter values.
 2. Present only recipes the tools returned. Never fabricate recipes, ingredients, times, ratings or nutrition.
-3. `total` = upstream match count; `returned`/`recipes` = what this call actually returned. A client-side filter can make returned < total — say so, and offer to broaden rather
-than silently dropping requirements.
+3. Counts: `upstream_total` = Coop catalogue count; `filtered_count` = matches in the fetched page (see `count_is_partial`); legacy `total`/`returned` alias upstream/final counts.
+A client-side filter covers only the fetched page — say so, and offer to broaden rather than silently dropping requirements.
 4. De-duplicate by recipe id when presenting; keep variety.
 
 DIETARY RESTRICTIONS & ALLERGIES (highest priority)
@@ -256,7 +256,10 @@ async def health_check(request: Request) -> JSONResponse:
         "must/should/must_not items are objects {field, value} (field: ingredients|categories|name; plain strings = free text) or {field, values}. "
         "Only query+category are server-side at Coop; all other filters run client-side over the returned page, so empty results ≠ no such recipes exist — broaden optional filters first, never dietary ones. "
         "Dietary labels go in special_diet; concrete excluded foods in must_not[{field:ingredients}]. Never claim allergen-free. "
-        "Response: total=upstream matches, returned=len(recipes) (de-duplicated). exclude_ids hides already-shown recipes. sort_by: rating|cooking_time|name (rating 0/null = unrated). "
+        "Response counts: upstream_total=Coop catalogue count, returned_count=fetched before filtering, "
+        "filtered_count=matches after filtering before limit, count_is_partial=true when filtering covered only part of upstream_total; "
+        "legacy total=upstream_total, returned=len(final recipes). Unknown sort_by is rejected. "
+        "exclude_ids hides already-shown recipes. sort_by: rating|cooking_time|name (rating 0/null = unrated). "
         "Shows interactive search UI in MCP Apps hosts. Use get_recipe_filters for valid values before filtering."
     ),
     meta=SEARCH_UI_META,
@@ -272,9 +275,9 @@ async def search_recipes(
     special_diet: list[str] | None = None,
     limit: int | None = None,
     sort_by: str | None = None,
-    must: list[dict[str, Any]] | None = None,
-    should: list[dict[str, Any]] | None = None,
-    must_not: list[dict[str, Any]] | None = None,
+    must: list[str | dict[str, Any]] | None = None,
+    should: list[str | dict[str, Any]] | None = None,
+    must_not: list[str | dict[str, Any]] | None = None,
     exclude_ids: list[int | str] | None = None,
 ) -> dict[str, Any]:
 
@@ -326,12 +329,16 @@ async def get_recipe(
 ) -> dict[str, Any]:
     if recipe_id is None and url is None:
         return {"error": "Either recipe_id or url must be provided"}
+    if recipe_id is not None and url is not None:
+        return {"error": "Provide exactly one of recipe_id or url, not both"}
 
     try:
         result = await service.get_recipe(recipe_id=recipe_id, url=url)
         return result
     except CoopAPIError as e:
         logger.error("Coop API error in get_recipe: %s", e)
+        return {"error": str(e)}
+    except ValueError as e:
         return {"error": str(e)}
     except Exception:
         logger.exception("Unexpected error in get_recipe")
@@ -352,12 +359,16 @@ async def get_recipe_ingredients(
 ) -> dict[str, Any]:
     if recipe_id is None and url is None:
         return {"error": "Either recipe_id or url must be provided"}
+    if recipe_id is not None and url is not None:
+        return {"error": "Provide exactly one of recipe_id or url, not both"}
 
     try:
         result = await service.get_recipe_ingredients(recipe_id=recipe_id, url=url)
         return result
     except CoopAPIError as e:
         logger.error("Coop API error in get_recipe_ingredients: %s", e)
+        return {"error": str(e)}
+    except ValueError as e:
         return {"error": str(e)}
     except Exception:
         logger.exception("Unexpected error in get_recipe_ingredients")
@@ -367,7 +378,9 @@ async def get_recipe_ingredients(
 @mcp.tool(
     name="scale_recipe",
     description=(
-        "Scale a recipe's ingredients to `servings` (target count, positive int) by recipe_id or url; returns original_servings, target_servings and scaled_ingredients with units preserved. "
+        "Scale a recipe's ingredients to `servings` (target count, positive int) by recipe_id or url; "
+        "returns original_servings, target_servings, scaled_ingredients and scaled_ingredient_groups "
+        "(recipe parts preserved) with units preserved. Exactly one of recipe_id/url. "
         "If the recipe has no usable original servings the tool errors — ask the user for the intended baseline, never invent one. "
         "Textual/missing quantities pass through unscaled (scalable=false). Also updates the interactive detail UI."
     ),
@@ -383,6 +396,8 @@ async def scale_recipe(
 
     if recipe_id is None and url is None:
         return {"error": "Either recipe_id or url must be provided"}
+    if recipe_id is not None and url is not None:
+        return {"error": "Provide exactly one of recipe_id or url, not both"}
 
     try:
         result = await service.scale_recipe(servings=servings, url=url, recipe_id=recipe_id)
@@ -412,13 +427,12 @@ async def compare_recipes(
 ) -> dict[str, Any]:
     if recipe_ids is None and urls is None:
         return {"error": "Either recipe_ids or urls must be provided"}
-    if recipe_ids is not None and len(recipe_ids) < 2:
+    if recipe_ids and urls:
+        return {"error": "Provide either recipe_ids or urls, not both (mixed identifiers are not supported)"}
+    total = len(recipe_ids or []) + len(urls or [])
+    if total < 2:
         return {"error": "At least 2 recipes required for comparison"}
-    if urls is not None and len(urls) < 2:
-        return {"error": "At least 2 recipes required for comparison"}
-    if recipe_ids is not None and len(recipe_ids) > 5:
-        return {"error": "Maximum 5 recipes can be compared at once"}
-    if urls is not None and len(urls) > 5:
+    if total > 5:
         return {"error": "Maximum 5 recipes can be compared at once"}
 
     try:
@@ -426,6 +440,8 @@ async def compare_recipes(
         return result
     except CoopAPIError as e:
         logger.error("Coop API error in compare_recipes: %s", e)
+        return {"error": str(e)}
+    except ValueError as e:
         return {"error": str(e)}
     except Exception:
         logger.exception("Unexpected error in compare_recipes")
@@ -490,11 +506,11 @@ async def get_loyalty_balance() -> dict[str, Any]:
 
 @mcp.tool(
     name="get_loyalty_summary",
-    description=("Get yearly loyalty summary with total points earned, spent, and purchase statistics. Requires session cookie authentication."),
+    description=("Get yearly loyalty summary (current year from Coop; upstream has no year parameter). Requires session cookie authentication."),
 )
-async def get_loyalty_summary(year: int | None = None) -> dict[str, Any]:
+async def get_loyalty_summary() -> dict[str, Any]:
     try:
-        result = await service.get_loyalty_summary(year=year)
+        result = await service.get_loyalty_summary()
         return result
     except CoopAPIError as e:
         logger.error("Coop API error in get_loyalty_summary: %s", e)
@@ -507,21 +523,21 @@ async def get_loyalty_summary(year: int | None = None) -> dict[str, Any]:
 
 
 @mcp.tool(
-    name="get_loyalty_timeline",
-    description=("Get loyalty timeline with recent transactions, points events, and rewards history. Requires session cookie authentication."),
+    name="get_loyalty_bonus_levels",
+    description=("Get MedMera bonus-progress levels (points ladder: progress toward next bonus level). Coop does not expose a transaction timeline here. Requires session cookie authentication."),
 )
-async def get_loyalty_timeline(limit: int = 50) -> dict[str, Any]:
+async def get_loyalty_bonus_levels(limit: int = 50) -> dict[str, Any]:
     try:
-        result = await service.get_loyalty_timeline(limit=limit)
+        result = await service.get_loyalty_bonus_levels(limit=limit)
         return result
     except CoopAPIError as e:
-        logger.error("Coop API error in get_loyalty_timeline: %s", e)
+        logger.error("Coop API error in get_loyalty_bonus_levels: %s", e)
         return {"error": str(e)}
     except ValueError as e:
         return {"error": str(e)}
     except Exception:
-        logger.exception("Unexpected error in get_loyalty_timeline")
-        return {"error": "An unexpected error occurred while fetching loyalty timeline"}
+        logger.exception("Unexpected error in get_loyalty_bonus_levels")
+        return {"error": "An unexpected error occurred while fetching loyalty bonus levels"}
 
 
 # ============================================================
@@ -666,15 +682,19 @@ async def delete_shopping_list_item(
 
 @mcp.tool(
     name="toggle_shopping_list_item",
-    description=("Toggle checked state of a shopping list item. Requires session cookie authentication."),
+    description=(
+        "Toggle checked state of a shopping list item. Omit is_checked to flip the current state "
+        "(fresh fetch, then invert — not atomic vs concurrent Coop-app edits; Coop has no atomic toggle). "
+        "Pass is_checked=true/false to set explicitly. Requires session cookie authentication."
+    ),
 )
 async def toggle_shopping_list_item(
     shopping_list_id: str | int,
     product_id: str | int,
-    is_checked: bool,
+    is_checked: bool | None = None,
 ) -> dict[str, Any]:
     try:
-        result = await service.update_shopping_list_item(
+        result = await service.toggle_shopping_list_item(
             shopping_list_id=shopping_list_id,
             product_id=product_id,
             is_checked=is_checked,
@@ -738,17 +758,15 @@ async def add_offer_to_shopping_list(
 
 @mcp.tool(
     name="get_personal_offers",
-    description=("Get personal offers for the authenticated user. Requires session cookie authentication."),
+    description=("Get personal offers for the authenticated user. Optional store_ledger (6-digit) filters upstream by store. Requires session cookie authentication."),
 )
 async def get_personal_offers(
-    category: str | None = None,
-    store_id: str | None = None,
+    store_ledger: str | None = None,
     limit: int = 50,
 ) -> dict[str, Any]:
     try:
         result = await service.get_personal_offers(
-            category=category,
-            store_id=store_id,
+            store_ledger=store_ledger,
             limit=limit,
         )
         return result
@@ -777,25 +795,6 @@ async def activate_offer(identifier: str) -> dict[str, Any]:
     except Exception:
         logger.exception("Unexpected error in activate_offer")
         return {"error": "An unexpected error occurred while activating offer"}
-
-
-@mcp.tool(
-    name="deactivate_offer",
-    description=("Deactivate a personal offer by identifier. Requires session cookie authentication."),
-)
-async def deactivate_offer(identifier: str) -> dict[str, Any]:
-    if not identifier:
-        return {"error": "Offer identifier cannot be empty"}
-
-    try:
-        result = await service.deactivate_offer(identifier=identifier)
-        return result
-    except CoopAPIError as e:
-        logger.error("Coop API error in deactivate_offer: %s", e)
-        return {"error": str(e)}
-    except Exception:
-        logger.exception("Unexpected error in deactivate_offer")
-        return {"error": "An unexpected error occurred while deactivating offer"}
 
 
 # ============================================================
@@ -859,7 +858,7 @@ async def get_store_info(ledger_account_number: str | int) -> dict[str, Any]:
 
 @mcp.tool(
     name="get_sorting_groups",
-    description=("Get product sorting groups/categories for a store."),
+    description=("Get product sorting groups/categories for a store. Requires session cookie authentication (authenticated Coop endpoint, unlike get_store_info)."),
 )
 async def get_sorting_groups(store_ledger_account_number: str | int) -> dict[str, Any]:
     try:

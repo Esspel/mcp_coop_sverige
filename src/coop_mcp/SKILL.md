@@ -10,9 +10,9 @@ description: Use when helping with Coop recipes, search, scaling, comparison, sh
 This skill is the authoritative, continuously maintained guide for AI assistants using the Coop MCP server (`src/coop_mcp/mcp_server.py`). It covers 27 tools:
 
 - Recipes (public): `search_recipes`, `get_recipe`, `get_recipe_ingredients`, `scale_recipe`, `compare_recipes`, `get_recipe_categories`, `get_recipe_filters`
-- Loyalty (session cookie required): `get_loyalty_balance`, `get_loyalty_summary`, `get_loyalty_timeline`
+- Loyalty (session cookie required): `get_loyalty_balance`, `get_loyalty_summary`, `get_loyalty_bonus_levels`
 - Shopping lists (cookie required; mutating): `get_shopping_lists`, `create_shopping_list`, `delete_shopping_list`, `add_shopping_list_item`, `update_shopping_list_item`, `delete_shopping_list_item`, `toggle_shopping_list_item`, `execute_shopping_list_actions`, `add_offer_to_shopping_list`
-- Personal offers (cookie required; activation mutates): `get_personal_offers`, `activate_offer`, `deactivate_offer`
+- Personal offers (cookie required; activation mutates): `get_personal_offers`, `activate_offer`
 - Stores: `get_favorite_stores` (cookie), `get_stores_by_coordinates` (public), `get_store_info` (public), `get_sorting_groups` (cookie in practice)
 - Purchase history (cookie required): `get_purchase_history`
 
@@ -33,7 +33,7 @@ Core principles:
 Consequences the assistant must state and act on:
 
 - Zero returned recipes does **not** mean no matching recipes exist. It means no matching recipes were in the single page the API returned for that `query`/`category`.
-- `total` is the upstream count for the `query`/`category`, unchanged by client filtering. It is not the count of recipes matching your filters. `returned` is the count after filtering and limiting.
+- Counts are split, never collapsed: `upstream_total` = Coop catalogue count for `query`/`category`; `returned_count` = recipes fetched in this page **before** client filtering; `filtered_count` = matches after filtering, **before** `limit`; `count_is_partial: true` when a client filter was active and `upstream_total > returned_count` (filtering covered only a subset — `filtered_count` is a lower bound, possibly incomplete; example: upstream 150, fetched 16, filtered 4 ≠ “4 matching recipes total”). Legacy aliases: `total` = `upstream_total` (never the match count), `returned` = recipes in the final response (post-filter, post-limit).
 - To look wider, change the server-side inputs (`query`, `category`) — for example with a broader or differently worded query — rather than only re-filtering the same page. Prefer the most specific `query`/`category` the user’s request supports, because a broad query’s page may crowd out the relevant recipes.
 - Never silently weaken restrictions because a page came back empty. Explain that the returned page contained no match for all requirements, and offer a broader server-side search.
 
@@ -84,7 +84,7 @@ If requirements conflict (e.g. “vegetarian” and “with chicken” as mandat
 Conventions for all tools:
 
 - Every tool returns a dict. Errors are returned as `{"error": "<message>"}` with MCP success — check the `error` key first.
-- `ValueError`s are only converted to a specific error message in `scale_recipe`, `get_loyalty_summary`, and `get_loyalty_timeline`; elsewhere an invalid-parameter `ValueError` surfaces as a generic “An unexpected error occurred …” message. Treat a generic error after an id/parameter call as possibly your input, and re-check identifiers before retrying.
+- Invalid-parameter `ValueError`s surface as specific error messages in the recipe, scale, compare, loyalty, and toggle tools. Treat a generic “An unexpected error occurred …” message as an unexpected failure, re-check identifiers once before retrying, then report it.
 - Correct a malformed parameter and retry at most once. If it still fails, explain the limitation and fall back to plain text/links. Do not invent missing data.
 - `recipe_id` format: digits only (string or int). It is the **external** id (e.g. the `id`/`recipe_id` returned by search), not any internal id. Commas, slashes, decimals, and negatives are rejected. When both `recipe_id` and `url` are accepted, `recipe_id` wins and `url` is ignored (the “exactly one” wording in descriptions is not enforced).
 - `url` inputs must be absolute Coop URLs (`coop.se`/`www.coop.se` allowlist, http/https). Relative paths and foreign hosts are rejected on input. Returned `url` values are made safe server-side; an unsafe upstream URL is replaced with a synthesized `https://www.coop.se/recept/<id>` or `""` — if `url` is `""`, link by recipe name to the search result instead of inventing a URL.
@@ -111,18 +111,22 @@ Conventions for all tools:
     - `should`: at least one condition must match (OR); recipes matching none are excluded. Use at least two values — a single `should` behaves like `must`.
     - `must_not`: no condition may match (NOT).
   - `exclude_ids` (list[int|str]|null): client-side; excludes recipes whose id appears here. Use ids from results already shown to the user when fetching more/alternatives.
-- Output: `{recipes: [...], items: [...same list...], total: int, returned: int, facets: [...raw...]}`.
-  - `total`: upstream count for `query`/`category` only (not filter-adjusted).
-  - `returned`: number of recipes in this response after filtering/limiting.
+- Output: `{recipes: [...], items: [...same list...], upstream_total, returned_count, filtered_count, count_is_partial, categories: [deduped], total, returned, facets: [...raw...]}`.
+  - `upstream_total`: Coop catalogue count for `query`/`category` only.
+  - `returned_count`: fetched in this page before client filtering.
+  - `filtered_count`: matches after client filtering, before `limit` (equals `returned_count` when no client filter is active).
+  - `count_is_partial`: true iff a client filter was active and `upstream_total > returned_count`.
+  - Legacy: `total` = `upstream_total`; `returned` = recipes in this response after filtering/limiting.
+  - Unknown `sort_by` values are rejected with an error (valid: `rating`, `cooking_time`, `time`, `name`).
   - Each recipe: `id`, `recipe_id` (same value), `name`, `description`, `url`, `image_url`/`image`, `rating` (raw; `0` means unrated), `number_of_votes`, `cooking_time` (raw), `cooking_time_minutes` (int|null; null = unknown), `difficulty`, `servings`, `categories` (list[str]), `ingredients` (list of ingredient **names**).
-- Errors: upstream failures return `{"error": ...}`. An empty-but-successful result is explained under “Client-side filtering” above — read `total` vs `returned` before concluding anything.
+- Errors: upstream failures return `{"error": ...}`. An empty-but-successful result is explained under “Client-side filtering” above — read `filtered_count`/`count_is_partial` before concluding anything.
 
 #### `get_recipe` — read-only, public
 
 - Purpose: full details for one recipe. Use after search when the user picks a recipe or you need instructions, nutrition, times, or grouped ingredients.
-- Parameters: `recipe_id` (int|str|null), `url` (str|null). At least one is required; `recipe_id` wins if both are given. Digits-only id; absolute Coop URL otherwise.
+- Parameters: `recipe_id` (int|str|null), `url` (str|null). **Exactly one** is required — neither or both is an error (the server never silently picks one). Digits-only id; absolute Coop URL otherwise.
 - Output fields: `id` (internal), `external_id`, `recipe_id` (external, preferred for follow-up calls), `name`, `description`, `url`, `image_url`/`image`/`imageUrl`, `servings` (raw, may be `4.0`), `cooking_time_minutes` and duplicate `cook_time`, `prep_time_minutes` and duplicate `prep_time`, `total_time` (all int|null; null = unknown, never 0), `difficulty`, `rating` (raw; 0 = unrated), `number_of_votes`, `calories_per_serving` (null unless a nonzero nutrition value exists), `categories` (flattened list[str]), `instructions` (list[str]; HTML stripped/split when needed), `nutrition` (object with only nonzero entries among `protein_gram`, `carb_gram`, `fat_gram`, `calories_per_serving`; all-zero nutrition yields `{}` — absence means missing/all-zero, not a measured 0), `ingredients` (parsed, see Ingredient format), `ingredient_groups` (only if the recipe has parts: `[{name, ingredients: [...]}]`), `scaled_ingredients` (only if upstream provides it).
-- Errors: invalid id → generic error (see Conventions); bad/non-Coop URL or no extractable id → `{"error": ...}` describing the URL problem.
+- Errors: invalid id, both/neither identifier, bad/non-Coop URL or no extractable id → specific `{"error": ...}` describing the problem.
 
 #### `get_recipe_ingredients` — read-only, public
 
@@ -134,23 +138,22 @@ Conventions for all tools:
 #### `scale_recipe` — read-only, public
 
 - Purpose: ingredient quantities for a different serving count.
-- Parameters: `servings` (int, **required**, target servings; ≤0 → `{"error": "servings must be a positive integer"}`), plus `recipe_id`/`url` (at least one; id wins).
+- Parameters: `servings` (int, **required**, target servings; ≤0 → `{"error": "servings must be a positive integer"}`), plus exactly one of `recipe_id`/`url`.
 - Original servings are determined from the recipe (`servings`, `numberOfServings`, `yieldValue`, `yield_value`, first usable value; numeric strings like `"4 portioner"` parse; floats truncate, `4.9 → 4`). If no usable original serving count exists, the tool returns an error — **never invent an original serving count and never scale by guessing**.
 - Scaling multiplies `quantity_min`/`quantity_max` for scalable numeric ingredients only, preserving `unit`, `prefix`, and name; textual/unquantified ingredients pass through unchanged and unscaled. No unit conversion (dl stays dl).
-- Output: `{recipe_id, name, original_servings, target_servings, scaled_ingredients: [...parsed...]}`.
+- Output: `{recipe_id, name, original_servings, target_servings, scaled_ingredients: [...parsed...], scaled_ingredient_groups: [{name, ingredients: [...parsed...]}]}`. Groups preserve `recipePart` names; a recipe without parts yields one group with empty name. The detail widget renders `scaled_ingredient_groups` first and merges the result into the loaded recipe.
 - Important: in `scaled_ingredients`, `quantity_min`/`quantity_max` are **already scaled**, but `original_text` still contains the **original** text. Read the numeric fields for scaled amounts; never present `original_text` as the scaled quantity, and never scale a second time.
-- MCP App caveat: the detail widget expects grouped `scaled_ingredient_groups`, which this tool does not return (see MCP App). The text/tool result above is authoritative; the app’s scaled view may show no ingredients.
 
 #### `compare_recipes` — read-only, public
 
 - Purpose: compare 2–5 recipes side by side (time, difficulty, rating, servings, calories, ingredient counts, shared ingredients).
-- Parameters: `recipe_ids` (list[int|str]|null) and/or `urls` (list[str]|null). Each list present must contain 2–5 entries, otherwise an error (`At least 2 ...` / `Maximum 5 ...`). Despite the description, mixing ids and urls is **not** rejected: the lists are concatenated, and the 5-maximum applies per list, so 3 ids + 3 urls (6 recipes) passes the MCP-layer check. Keep total compared recipes ≤5 to stay within what the comparison view can select. Duplicates are allowed and fetched twice — deduplicate yourself.
-- Fetching is per-recipe (the upstream batch endpoint rejects comma-joined ids). Partial failure is normal: successful recipes are returned with `errors: [{recipe_id, error}]`. If none succeed, an error is returned. An invalid id format yields a generic error.
+- Parameters: exactly one of `recipe_ids` (list[int|str]|null) or `urls` (list[str]|null) — **mixed identifiers are rejected**. Total must be 2–5 after deduplication (duplicates count once). Invalid id format in a list → specific error.
+- Fetching is per-recipe (the upstream batch endpoint rejects comma-joined ids). Fewer than 2 successful retrievals is an **error** (a single success has no meaningful common/differences); per-recipe failures are listed in the error context.
 - Output: `{recipes: [...], count, total, errors, comparison}`.
-  - Each recipe: `recipe_id`, `external_id`, `id`, `name`, `description`, `image_url`, `servings`, `cooking_time_minutes`, `prep_time_minutes`, `difficulty`, `rating` (raw; 0 = unrated), `calories_per_serving`, `ingredients` (parsed), `ingredients_count`. Note: no `nutrition` object and no `categories`/`url` are emitted here, whatever the app view expects.
-  - `count`/`total`: number of **successful** recipes (equal to each other, and to `len(recipes)`).
+  - Each recipe: `recipe_id`, `external_id`, `id`, `name`, `description`, `image_url`, `servings`, `cooking_time_minutes`, `prep_time_minutes`, `difficulty`, `rating` (raw; 0 = unrated), `calories_per_serving`, `nutrition` (object, `{}` when absent), `categories`, `url`, `total_time`, `ingredients` (parsed), `ingredients_count`.
+  - `count`/`total`: number of successful recipes (equal to each other, and to `len(recipes)`).
   - `comparison.common`: fields present and identical in all compared recipes (fields missing/`None` in any recipe are excluded; a raw rating of `0` counts as present). `comparison.common.shared_ingredients`: sorted ingredient names present in every recipe, only if non-empty.
-  - `comparison.differences`: `{field: {recipeNameOrId: value}}` for differing fields; `None` values are excluded from the emitted per-recipe fields. Missing values stay missing — never infer them (e.g. never derive difficulty from cooking time, or a time from another field).
+  - `comparison.differences`: `{field: {recipe_id: value}}` for differing fields (keyed by recipe_id, so same-named recipes do not collide). Missing values stay missing — never infer them (e.g. never derive difficulty from cooking time, or a time from another field).
 
 #### `get_recipe_categories` — read-only, public
 
@@ -204,12 +207,12 @@ Normalised list/item shape returned by read tools: list `{id, name, items, item_
 #### `add_shopping_list_item` — MUTATING, cookie
 
 - Parameters: `shopping_list_id`, `name` (required; empty name is not rejected by the MCP layer — still require a real name from the user/recipe), `quantity` (float|null), `unit` (str|null), `placement` (str|null). Only non-null optionals are sent.
-- Output caveat: returns a normalised version of the execute response, which upstream is often empty/204 — item fields are therefore typically null even on success. Verify with `get_shopping_lists` instead of trusting this output.
+- Output: `{success: true}` on success (upstream execute is often empty/204 — success means the HTTP operation succeeded, not that an item object came back; a non-empty upstream item may be echoed as `item`). Verify with `get_shopping_lists` after apparent success.
 - When adding recipe ingredients: copy `name`, quantity, and unit from the parsed ingredient; for ranges use one quantity value you state explicitly (do not silently drop the range — mention it); for non-scalable/textual amounts, add the name without a numeric quantity (or with the user’s agreed text) rather than inventing a number. Avoid duplicates: check existing items first.
 
 #### `update_shopping_list_item` — MUTATING, cookie
 
-- Parameters: `shopping_list_id`, `product_id` (str|int, required — the item’s `id` from `get_shopping_lists`), optional `name`, `quantity` (float), `unit`, `placement`, `is_checked` (bool), `external_ingredient_id` (str|int). Only non-null fields are sent; all-null is a no-op upstream action. Output caveat as for add: verify by re-listing.
+- Parameters: `shopping_list_id`, `product_id` (str|int, required — the item’s `id` from `get_shopping_lists`), optional `name`, `quantity` (float), `unit`, `placement`, `is_checked` (bool), `external_ingredient_id` (str|int). Only non-null fields are sent; all-null is a no-op upstream action. Output: `{success: true}` (plus `item` when upstream echoes one). Verify by re-listing.
 
 #### `delete_shopping_list_item` — MUTATING, cookie
 
@@ -217,7 +220,7 @@ Normalised list/item shape returned by read tools: list `{id, name, items, item_
 
 #### `toggle_shopping_list_item` — MUTATING, cookie
 
-- Parameters: `shopping_list_id`, `product_id`, `is_checked` (bool, **required**). This does **not** read the current state and flip it; it sets `checked = is_checked`. Always pass the explicit desired end state, agreed with the user. (Because normalised `is_checked` is often null, do not claim you “toggled” from an unknown state — state the value you set.)
+- Parameters: `shopping_list_id`, `product_id`, `is_checked` (bool, **optional**). Omit `is_checked` to **flip** the current state: the server re-fetches the list at call time and inverts the latest value. Pass `true`/`false` to set explicitly. The flip is fetch-then-update and **not atomic** — Coop has no atomic toggle, so a concurrent edit in the Coop app between fetch and update can be overwritten. Success is reported only after the update call itself succeeds (upstream `{}`/204 = success; errors raise). Output as for update.
 
 #### `execute_shopping_list_actions` — MUTATING, cookie
 
@@ -228,7 +231,7 @@ Normalised list/item shape returned by read tools: list `{id, name, items, item_
 #### `add_offer_to_shopping_list` — MUTATING, cookie
 
 - Parameters: `shopping_list_id`, `offer` (any). Intended: add a personal offer’s product to a list.
-- Known limitation: upstream expects a personal-offer **object**, while `get_personal_offers` returns plain dicts; passing such a dict is likely to fail with a generic error in the real path (the mock-based happy path is not evidence it works live). If it fails, say so, do not claim the offer was added, and offer to add the product by name via `add_shopping_list_item` instead (with user confirmation). Always verify by re-listing after apparent success. Output on success: `{success: true, result: <upstream raw>}`.
+- Implementation note: the wrapper converts a dict offer to a Coop `PersonalOffer` object before calling upstream (upstream needs `identifier`/`offer_data`). Pass the dicts from `get_personal_offers` as-is. If it still fails, say so, do not claim the offer was added, and offer to add the product by name via `add_shopping_list_item` instead (with user confirmation). Always verify by re-listing after apparent success. Output on success: `{success: true, result: <upstream raw>}`.
 
 ### Personal offers (cookie-gated; activation mutates)
 
@@ -236,19 +239,15 @@ Membership/session is required; without a configured cookie these tools fail (se
 
 #### `get_personal_offers` — read-only, cookie
 
-- Parameters: `category` (str|null), `store_id` (str|null), `limit` (int, default 50).
+- Parameters: `store_ledger` (str|null, 6-digit store ledger — forwarded upstream as the store filter), `limit` (int, default 50; `0` disables truncation).
 - Output: `{offers: [{identifier, title, description, status, offer_data, raw}]}` — plain dict passthroughs. `identifier` (fallback `id`) is the value needed for activation. There is no enumerated type field in the output; inspect `offer_data`/`raw` for details. `status` values come from the upstream request’s status filter (1, 3, 4) and are not normalised for you — do not infer “active” from status alone without checking the fields present.
-- Broken filters (verified): `category` and `store_id` are matched against top-level keys `category`/`storeId` that the upstream offer objects do not carry at top level, and `store_id` is never sent upstream. Passing either filter therefore typically returns `{"offers": []}` even when offers exist. **Do not rely on these filters.** Fetch without them, then filter/inspect `offer_data`/`raw` yourself and tell the user how you narrowed the list. `limit: 0` disables truncation; negative limits are unvalidated.
+- There is no category filter: upstream offer objects carry no top-level category to filter on. For category/store relevance beyond `store_ledger`, inspect `offer_data`/`raw` yourself and tell the user how you narrowed the list.
 - Empty `{"offers": []}` without filters means no offers were returned for this member/session — it is not proof about offers in general.
 
 #### `activate_offer` — MUTATING, cookie
 
 - Parameters: `identifier` (string, required, from `get_personal_offers`; empty string rejected). This is a side-effecting GET upstream. Requires explicit user authorization. Output: `{success: true, offer: <upstream dict>}`.
-
-#### `deactivate_offer` — MUTATING, cookie
-
-- Parameters: `identifier` (string, required).
-- Known discrepancy: there is no distinct deactivate endpoint — this calls the same activate endpoint upstream (“same endpoint toggles”). Calling it on an offer that is not currently active may **activate** it. Requires explicit user authorization. Always re-check the offer’s status afterwards (`get_personal_offers`) and report the verified state, not the intended one. Output shape as for activate.
+- **Offers cannot be deactivated through the Coop API.** Coop intentionally offers no deactivation endpoint (members activate offers in the Coop app to encourage engagement). There is deliberately no `deactivate_offer` tool — never claim an offer was deactivated, and do not work around this. After activation, re-check status via `get_personal_offers` and report the verified state.
 
 ### Loyalty (all cookie-gated, read-only)
 
@@ -261,14 +260,14 @@ Points are counts (integers where present); monetary fields are SEK. A genuine z
 
 #### `get_loyalty_summary` — cookie
 
-- Parameters: `year` (int|null). Validated to 2000–2100 (outside → error), but **not sent upstream**: the data always describes the current summary regardless of `year`. If `year` is given, the result carries `requested_year` and the upstream `year` (usually null) — present values as current-summary figures, and say the year does not filter the result.
-- Output: `{year, total_points_earned, total_points_redeemed, total_savings_sek, monetary_earnings, point_groupings: [{id, label, points, monetary, type}], requested_year?}`. Empty data → cookie error as above.
+- Parameters: none. The upstream endpoint has **no year parameter** — the result always describes the current summary. (An earlier `year` parameter that was validated but silently ignored has been removed; there is no year filtering.)
+- Output: `{year, total_points_earned, total_points_redeemed, total_savings_sek, monetary_earnings, point_groupings: [{id, label, points, monetary, type}]}`. Empty data → cookie error as above.
 
-#### `get_loyalty_timeline` — cookie
+#### `get_loyalty_bonus_levels` — cookie
 
 - Parameters: `limit` (int, default 50; null/negative → error; 0 yields no levels). Truncation is client-side over the returned levels.
 - Output: `{bonus_progress_monetary: str, bonus_progress_points: str, levels: [{id, label, current, amount_required, amount_remaining, percentage, monetary_earnings}]}`.
-- This is a **bonus-progress ladder**, not a transaction/event history: there are no transactions or dates in it, whatever the description suggests. Do not present it as purchase/transaction history.
+- This is a **bonus-progress ladder**, not a transaction/event history: there are no transactions or dates in it. Do not present it as purchase/transaction history. (Renamed from `get_loyalty_timeline` — the old name suggested transactions Coop does not expose here.)
 - Missing numeric level fields default to `0.0` upstream-normalised — a `0.0` here cannot be distinguished from a genuinely measured zero. Say “not reported” rather than “0” when a level field is 0.0 and other level fields suggest absent data. Empty data → cookie error as above.
 
 ### Stores
@@ -276,7 +275,7 @@ Points are counts (integers where present); monetary fields are SEK. A genuine z
 Store identifiers are different things — do not confuse them:
 
 - `ledger_account_number`: exactly **6 digits** (string or int). Required by `get_store_info` and `get_sorting_groups`; anything else is rejected with an error.
-- Store `id`/`storeId`: the id returned inside store objects (e.g. from favourites/coordinate search). It is **not** accepted where a ledger number is required, and it does not work as the offers `store_id` filter (see offers).
+- Store `id`/`storeId`: the id returned inside store objects (e.g. from favourites/coordinate search). It is **not** accepted where a ledger number is required; for offers use `store_ledger` (see offers).
 - Coordinates: latitude/longitude floats for `get_stores_by_coordinates`.
 
 #### `get_favorite_stores` — read-only, cookie
@@ -295,16 +294,16 @@ Store identifiers are different things — do not confuse them:
 #### `get_sorting_groups` — read-only, cookie in practice
 
 - Parameters: `store_ledger_account_number` (str|int, exactly 6 digits).
-- Despite the description not mentioning auth, the upstream call requires a bearer token from the session cookie; without it, expect an auth error. Present it as cookie-gated.
+- The upstream call requires a bearer token from the session cookie (unlike public `get_store_info`); without it, expect an auth error. The tool description now says so — present it as cookie-gated.
 - Output: `{sorting_groups: [{id, name, parent_id, sort_order}]}` (fields may be null; upstream deal/campaign groupings are dropped by normalisation, so this list is the plain sorting-group hierarchy only). Empty → `{"sorting_groups": []}`. These group names/ids are the `placement` vocabulary context for shopping-list items at that store; use exact names returned.
 
 ### Purchase history
 
-#### `get_purchase_history` — read-only, cookie — currently broken in the real path
+#### `get_purchase_history` — read-only, cookie
 
 - Parameters: `year` (int, required), `month` (int, required). No MCP-layer range validation (month 13 passes through upstream). Only a single year+month can be queried; there is no date-range parameter — for a range, call once per month and aggregate yourself, labelling each month.
-- Known limitation (verified): the wrapper returns a raw list while the service expects an object with `purchases`, so real calls return `{"purchases": []}` even when purchases exist. Mock-shaped tests pass, but do not trust an empty result here.
-- Therefore: **never conclude the user made no purchases from an empty `get_purchase_history` result.** Report that purchase history could not be retrieved reliably (empty result from this tool is a known limitation), and only present purchases if a non-empty list is actually returned. Intended item shape if data ever flows: `{date, store_id, store_name, total_amount, items}` (points/bonus fields upstream are dropped by normalisation).
+- Output: `{purchases: [{date, store_ledger, store_name, total_amount, points_earned, bonus_earned, items}]}`. (Fixed: the wrapper returns a raw list; the service now normalises that shape instead of dropping it to `[]`.)
+- An empty list means no purchases were returned for that month — but distinguish “no purchases returned” from errors: on `{"error": ...}` report the retrieval failure instead of concluding there were no purchases.
 
 ## Recipe discovery workflow
 
@@ -349,7 +348,7 @@ Worked translations:
 
 ### After searching
 
-- Interpret counts correctly: `total` is upstream for `query`/`category`; `returned` is post-filter. If `returned` is 0 but `total` > 0, say the returned page had no match for all filters — not that no such recipes exist (Critical limitation 1).
+- Interpret counts correctly: `upstream_total` is upstream for `query`/`category`; `filtered_count` is post-filter (pre-limit) within the fetched page; `count_is_partial` marks filtering over a subset. If `filtered_count` is 0 but `upstream_total` > 0, say the returned page had no match for all filters — not that no such recipes exist (Critical limitation 1). Never present `total` (legacy upstream alias) as the number of matches.
 - Verify every mandatory requirement against the returned recipes yourself. In particular re-check exclusions against ingredient names, because matching is substring-based and the app/display layer does not re-validate filters.
 - Only offer refinements (categories, facets) that actually appear in the response/facets. Never invent refinement options.
 - Present each recipe with its name as link text to its exact returned `url` (when non-empty). Never refer to recipes as “the recipes above” — some clients do not render the app/cards. If a recipe has rating `0`/null or no votes, present it as unrated, not as 0 stars. If time is null, present it as unknown.
@@ -358,7 +357,7 @@ Worked translations:
 
 ### Empty results procedure
 
-1. Check `total` vs `returned` and the `error` key.
+1. Check the `error` key, then `filtered_count`/`count_is_partial` (with legacy `total`/`returned`).
 2. Do not weaken mandatory restrictions (especially allergy/dietary exclusions) silently.
 3. Broaden the **server-side** inputs (`query`/`category`) or reduce optional preferences, keeping mandatory requirements, and retry once.
 4. If still empty, explain plainly: no recipes in the returned page satisfied all requirements; matching recipes may still exist upstream beyond that page. Suggest the concrete broader search you would run, and ask before running a materially different one.
@@ -372,8 +371,9 @@ Actual behaviour (verified):
 - Three registered views of one app shell (`ui://coop/search`, `ui://coop/detail`, `ui://coop/compare`), switched by the invoking tool: `search_recipes` → search results; `get_recipe`/`scale_recipe` → recipe detail; `compare_recipes` → comparison. There is no in-app navigation or shared state between views; “Visa recept” in search posts a message to the host to invoke `get_recipe` again.
 - Search view: cards show image, name, description, time/difficulty/servings/rating badges, ≤3 categories; rating shown only if `rating > 0`. It also offers an in-app filter form that re-calls `search_recipes` (same server/client filter rules apply).
 - Detail view: hero, description, difficulty, servings/time/oven/category badges, nutrition cards (only nutrients present), ingredients (`scaled_ingredient_groups` > `ingredient_groups` > flat `ingredients`, else “no ingredients available”), numbered instructions. **Rating is never displayed in detail**, and vote counts are never displayed anywhere in the app. Rating `0`/null is hidden rather than shown as a score.
-- Comparison view: overview cards plus a table (servings, total time, prep/cook time when present, difficulty, rating when any recipe is rated, categories, protein/carbs/fat, ingredient count, energy) and the server’s raw `common`/`differences`. Rows for nutrition/categories are currently unreachable with real `compare_recipes` output because the server does not emit `nutrition`/`categories` per recipe (see `compare_recipes`); the raw `differences` section may duplicate table rows. Difficulty is never derived from time.
-- Scaling contract mismatch (known limitation): `scale_recipe` returns flat `scaled_ingredients` with already-scaled `quantity_min`/`quantity_max` and no `scaled_quantity_text`, but the detail view reads grouped `scaled_ingredient_groups` and replaces the whole recipe state with the scale result. In the app, scaling can therefore show “Inga ingredienser tillgängliga” and drop description/times/instructions. **The tool result text is authoritative**: when the app view is empty after scaling, present the scaled quantities from the `scale_recipe` result (numeric fields, not `original_text`) in text and say the app view did not render them.
+- Comparison view: overview cards plus a table (servings, total time, prep/cook time when present, difficulty, rating when any recipe is rated, categories, protein/carbs/fat, ingredient count, energy) and the server’s raw `common`/`differences`. Per-recipe `nutrition`/`categories`/`url`/`total_time` are now emitted by `compare_recipes`, so those rows render when present; the raw `differences` section may duplicate table rows (keyed by recipe_id). Difficulty is never derived from time.
+- Scaling: `scale_recipe` returns both flat `scaled_ingredients` (numeric `quantity_min`/`quantity_max`, no `scaled_quantity_text`) and `scaled_ingredient_groups` (recipe parts preserved). The detail view merges the scale result into the loaded recipe and passes the external `recipe_id`, so description/times/instructions survive scaling. **The tool result text remains authoritative**: if the app view ever looks empty after scaling, present the scaled quantities from the `scale_recipe` result (numeric fields, not `original_text`) in text.
+- Recipe detail shows the rating badge when `rating > 0` (unrated = 0/null renders no badge, never a zero-star claim); the nutrition card renders only when at least one nutrient is present (backend `{}` = not provided).
 - URL-error behaviour: tools have no formal output schema; an `{"error": ...}` result can be delivered to the app as “successful” structured content and rendered as a silent empty list. Always rely on the textual `error` key check (see Overview) before concluding a result is empty.
 - Assistant duties regardless of app rendering:
   - Call the data tool(s) first; let the host render the app from the tool result. Do not build custom cards/images or re-search for display purposes.
@@ -383,10 +383,11 @@ Actual behaviour (verified):
 ## Error handling and reliability
 
 - Universal shape: results are dicts; failures are `{"error": "<message>"}`. Check `error` before reading any data field. Generic messages (“An unexpected error occurred …”) hide the cause (often an invalid id/parameter `ValueError` in tools that don’t catch it) — re-check ids/parameters once before retrying, then explain the failure to the user.
-- Auth/session failures: cookie-gated tools fail when `COOP_SESSION_COOKIE` is not configured/valid — typical messages mention missing session cookie / no loyalty data. Upstream, a 401 triggers one token-refresh retry internally; beyond that, do not loop retries. Explain that the Coop session cookie must be configured on the server (ask the user/operator to fix configuration) instead of retrying or concluding the user has no data. Note: `MCP_API_KEY` is loaded but **not enforced** by the server and `MCP_API_PATH` is not wired to routing — do not claim the MCP endpoint is key-protected, and do not treat setting `MCP_API_KEY` as a fix for anything.
-- Invalid parameters: `limit` outside 1–50, `servings` ≤ 0 in scale, empty names, <2 or per-list >5 compare entries, non-6-digit ledger numbers, and loyalty-summary years outside 2000–2100 return specific errors. Correct once to schema and retry at most once; otherwise report the limitation.
-- Empty ≠ nonexistent, in three distinct ways: (1) search `returned: 0` with `total > 0` = no match on the returned page; (2) broken paths (`get_purchase_history`, offer `category`/`store_id` filters, silently empty `get_recipe_categories`) can return empty despite existing data; (3) `{"offers": []}`/empty stores may reflect session/configuration. Always distinguish “no data returned” from “data does not exist”, and name the known limitation when relevant.
-- Missing/incomplete data: unknown time = null (never 0); unrated = rating 0/null or no votes; all-zero nutrition = `{}`/absent nutrient (not a measured 0); timeline level `0.0` may mean unreported; shopping-list `sorting_group`/`is_checked` nulls are normalisation losses; store `0.0` coordinates may be defaults. Present missing as missing.
+- Auth/session failures: cookie-gated tools fail when `COOP_SESSION_COOKIE` is not configured/valid — typical messages mention missing session cookie / no loyalty data. Upstream, a 401 triggers one token-refresh retry internally; beyond that, do not loop retries. Explain that the Coop session cookie must be configured on the server (ask the user/operator to fix configuration) instead of retrying or concluding the user has no data.
+- MCP endpoint key (`MCP_API_KEY`): when set (non-empty) on the server, requests to the MCP path (`MCP_API_PATH`, default `/mcp`) must carry header `MCP-API-Key: <key>`; missing/wrong → `401 {"error":"Unauthorized"}` before any tool runs. `/healthz` and `/ui`/`/assets` static paths are exempt (UI HTML itself is served as MCP resources over the protected transport). When unset/empty, the endpoint is open (LAN behaviour preserved). Clients must be configured with the same custom `MCP_API_PATH` if one is used. Never echo the key in messages.
+- Invalid parameters: `limit` outside 1–50, `servings` ≤ 0 in scale, empty names, both `recipe_id` and `url` given, mixed `recipe_ids`+`urls` or <2/>5 compare entries, unknown `sort_by`, non-6-digit ledger numbers return specific errors. Correct once to schema and retry at most once; otherwise report the limitation.
+- Empty ≠ nonexistent: (1) search with `filtered_count: 0` while `upstream_total > 0` = no match on the fetched page (`count_is_partial: true` — more matches may exist beyond that page); (2) `{"offers": []}`/empty stores may reflect session/configuration. Always distinguish “no data returned” from “data does not exist”, and name the known limitation when relevant.
+- Missing/incomplete data: unknown time = null (never 0); unrated = rating 0/null or no votes; all-zero nutrition = `{}`/absent nutrient (not a measured 0); bonus-level `0.0` may mean unreported; store `0.0` coordinates may be defaults. Present missing as missing.
 - Retries: correct-and-retry at most once for parameter errors; no blind retries for auth errors; no re-searches solely to chase higher ratings or to circumvent a page limit — broaden `query`/`category` server-side instead (see Empty results).
 - Timeouts/limits: upstream calls time out at 15s and there is no general retry loop (the published retry constants are unused, apart from the single upstream 401-refresh). A timeout/generic error is a reliability failure to report, not evidence about the user’s data.
 
@@ -408,8 +409,8 @@ Actual behaviour (verified):
 
 ### Compare recipes
 
-1. Collect 2–5 distinct recipe ids (or urls) from search results — ≤5 total, whatever the mix.
-2. `compare_recipes`. Check `errors` for partial failures and report them; interpret only successful `recipes`.
+1. Collect 2–5 distinct recipe ids **or** urls from search results — one kind only; mixing `recipe_ids` and `urls` is rejected, duplicates count once, max 5 total.
+2. `compare_recipes`. If fewer than 2 recipes could be retrieved the tool errors (partial successes are not compared) — report `errors` from the failure context and retry with retrievable ids.
 3. Present differences from the returned fields/`comparison`; keep unrated as unrated and missing fields missing. Do not fill nutrition/categories the tool did not return.
 
 ### Plan a meal / multiple dishes
@@ -427,15 +428,15 @@ Actual behaviour (verified):
 
 ### Find offers for a store / use offers
 
-1. `get_personal_offers` **without** `category`/`store_id` filters (they are broken — see Offers). Inspect `offer_data`/`raw` for store relevance yourself and say how you filtered.
-2. To add an offer to a list: confirm list + authorization, try `add_offer_to_shopping_list`, verify by re-listing; on failure fall back to adding the product by name (confirmed).
-3. Activation/deactivation: explicit authorization, `activate_offer`/`deactivate_offer` with the exact `identifier`, then re-fetch offers and report the verified status (deactivate shares the activate endpoint — see Offers).
+1. `get_personal_offers` with optional `store_ledger` (6-digit) for store filtering. For category relevance, inspect `offer_data`/`raw` yourself and say how you filtered.
+2. To add an offer to a list: confirm list + authorization, `add_offer_to_shopping_list` with the offer dict from step 1, verify by re-listing; on failure fall back to adding the product by name (confirmed).
+3. Activation: explicit authorization, `activate_offer` with the exact `identifier`, then re-fetch offers and report the verified status. Offers cannot be deactivated via the Coop API (see Offers) — never claim deactivation.
 
 ### Loyalty information
 
 1. `get_loyalty_balance` for current points/monetary/expiry. Report true zeros as 0.
-2. `get_loyalty_summary` for earned/redeemed/savings (current summary; `year` does not filter — say so if the user asked by year).
-3. `get_loyalty_timeline` only for bonus-ladder progress — never present it as transactions. On cookie errors, explain configuration is required.
+2. `get_loyalty_summary` for earned/redeemed/savings (current summary; upstream has no year parameter).
+3. `get_loyalty_bonus_levels` only for bonus-ladder progress — never present it as transactions. On cookie errors, explain configuration is required.
 
 ### Store lookup and sorting groups
 
@@ -452,7 +453,7 @@ Rules:
 - `SKILL.md` must evolve alongside the source code, API behaviour, tool schemas, and MCP App. Documentation maintenance is part of implementation work, not optional follow-up.
 - Whenever a tool is added, removed, renamed, or modified, review and update this skill in the same task/pull request.
 - Whenever a parameter, response field, validation rule, or API behaviour changes, update the relevant documentation (tool reference, workflows, limitations).
-- Whenever bugs are discovered or fixed, document relevant behavioural changes and remove outdated workarounds/known-limitation notes that no longer apply (current known limitations are listed in-place: client-side single-page filtering, rating-0 output, app scaling mismatch, broken offer filters, deactivate-via-activate endpoint, lossy shopping-list normalisation, likely-broken offer-to-list dict path, empty real purchase history, timeline-not-transactions, summary-year-not-filtering, `MCP_API_KEY`/`MCP_API_PATH` unwired).
+- Whenever bugs are discovered or fixed, document relevant behavioural changes and remove outdated workarounds/known-limitation notes that no longer apply (current known limitations are listed in-place: client-side single-page filtering with partial counts, rating-0 = unrated output, no offer deactivation upstream, bonus-ladder-not-transactions).
 - Whenever testing reveals new edge cases or limitations, incorporate verified findings, with file references where useful.
 - When MCP App functionality changes (views, fields consumed, scaling contract, navigation), update the MCP App section and intended-architecture notes.
 - Never leave instructions that contradict the current implementation. If a tool description/docstring and the code disagree, document the code’s behaviour and flag the description as wrong.

@@ -11,10 +11,10 @@ This server wraps the Coop API and exposes tools for recipe management, loyalty 
 | Variable | Description | Required |
 |----------|-------------|----------|
 | `COOP_SESSION_COOKIE` | Session cookie for authenticated Coop features (loyalty, shopping lists, offers, purchase history) | No |
-| `MCP_API_KEY` | API key to protect the MCP endpoint (leave empty to disable) | No |
+| `MCP_API_KEY` | API key to protect the MCP endpoint (leave empty to disable). When set, MCP clients must send header `MCP-API-Key: <key>`; missing/wrong → `401`. `/healthz` and `/ui` assets are exempt | No |
 | `MCP_HOST` | Server host (default: 0.0.0.0) | No |
 | `MCP_PORT` | Server port (default: 8000) | No |
-| `MCP_API_PATH` | MCP endpoint path (default: /mcp) | No |
+| `MCP_API_PATH` | MCP endpoint path (default: /mcp). Clients/plugin config must use the same path when changed | No |
 
 **Note:** Coop subscription keys are handled internally by the `coop-api` library based on the API endpoint being called. No `COOP_SUBSCRIPTION_KEY` configuration is needed.
 
@@ -71,7 +71,9 @@ python -m mypy src/
 python -m coop_mcp
 ```
 
-Server runs on `0.0.0.0:8000` with MCP endpoint at `/mcp`.
+Server runs on `0.0.0.0:8000` with MCP endpoint at `/mcp` (or `MCP_API_PATH`).
+
+**Authentication (`MCP_API_KEY`):** if set, send header `MCP-API-Key: <key>` with MCP requests (e.g. `curl -H "MCP-API-Key: …"` or your MCP client's header config). Unset/empty = endpoint open (previous LAN behaviour).
 
 ## MCP Tools
 
@@ -93,7 +95,7 @@ Server runs on `0.0.0.0:8000` with MCP endpoint at `/mcp`.
 |------|---------|-------------|
 | `get_loyalty_balance` | Hämta lojalitetssaldo | Get current bonus balance |
 | `get_loyalty_summary` | Hämta lojalitetssammanfattning | Get loyalty summary with tier info |
-| `get_loyalty_timeline` | Hämta lojalitetstidslinje | Get timeline of bonus transactions |
+| `get_loyalty_bonus_levels` | Hämta bonusnivåer | Get bonus-progress levels (points ladder — not a transaction history) |
 
 ### Shopping List Tools (require `COOP_SESSION_COOKIE`)
 
@@ -114,8 +116,7 @@ Server runs on `0.0.0.0:8000` with MCP endpoint at `/mcp`.
 | Tool | Swedish | Description |
 |------|---------|-------------|
 | `get_personal_offers` | Hämta personliga erbjudanden | Get personal offers |
-| `activate_offer` | Aktivera erbjudande | Activate a personal offer |
-| `deactivate_offer` | Inaktivera erbjudande | Deactivate a personal offer |
+| `activate_offer` | Aktivera erbjudande | Activate a personal offer (offers cannot be deactivated via the Coop API — no such tool) |
 
 ### Store Tools
 

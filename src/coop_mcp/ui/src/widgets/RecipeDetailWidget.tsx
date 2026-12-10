@@ -131,14 +131,14 @@ export function RecipeDetailWidget({ initialArgs, initialResult }: RecipeDetailW
     }
 
     if (initialArgs?.recipe_id) {
-      fetchRecipe(initialArgs.recipe_id, initialArgs.servings);
+      fetchRecipe(initialArgs.recipe_id);
     }
   }, [initialArgs?.recipe_id, initialArgs?.servings, isConnected]);
 
-  const fetchRecipe = useCallback(async (recipeId: number | string, servings?: number) => {
+  const fetchRecipe = useCallback(async (recipeId: number | string) => {
     setError(null);
     try {
-      const result = await callTool<RecipeDetailResult>('get_recipe', { recipe_id: recipeId, servings });
+      const result = await callTool<RecipeDetailResult>('get_recipe', { recipe_id: recipeId });
       if (result.isError) {
         setError(result.error || 'Failed to fetch recipe');
         return;
@@ -160,13 +160,15 @@ export function RecipeDetailWidget({ initialArgs, initialResult }: RecipeDetailW
 
   const handleScale = useCallback(async (servings: number) => {
     if (!recipe || scalingInProgress) return;
-    if (!recipe.id) return;
+    // External recipe_id (8899769), not the internal id — detail is by external id.
+    const scaleId = recipe.recipe_id ?? (recipe as { external_id?: number | string }).external_id ?? recipe.id;
+    if (!scaleId) return;
 
     setScalingInProgress(true);
     setError(null);
 
     try {
-      const result = await callTool<RecipeDetailResult>('scale_recipe', { recipe_id: recipe.id, servings });
+      const result = await callTool<RecipeDetailResult>('scale_recipe', { recipe_id: scaleId, servings });
       if (result.isError) {
         setError(result.error || 'Failed to scale recipe');
         // Revert on error
@@ -174,7 +176,9 @@ export function RecipeDetailWidget({ initialArgs, initialResult }: RecipeDetailW
         return;
       }
       if (result.data) {
-        setRecipe(result.data);
+        // Merge, don't replace: scale result carries only servings/groups;
+        // name/image/instructions/nutrition from the detail must survive.
+        setRecipe((prev) => (prev ? { ...prev, ...result.data } : result.data));
         setCurrentServings(servings);
         setIsScaled(true);
       }
@@ -337,6 +341,12 @@ export function RecipeDetailWidget({ initialArgs, initialResult }: RecipeDetailW
                 Ugn: {recipe.oven_temp}°C
               </Badge>
             )}
+            {typeof recipe.rating === 'number' && recipe.rating > 0 && (
+              <Badge color="secondary" variant="soft" size="md">
+                <Icon name="star" size={12} className="mr-1" />
+                {recipe.rating.toFixed(1)}
+              </Badge>
+            )}
             {recipe.categories && recipe.categories.map((cat, idx) => (
               <Badge key={idx} color="secondary" variant="soft" size="sm">
                 {cat}
@@ -395,8 +405,8 @@ export function RecipeDetailWidget({ initialArgs, initialResult }: RecipeDetailW
             <Alert color="danger" className="mb-4" title={error ?? lastError ?? ''} />
           )}
 
-          {/* Nutrition Info */}
-          {recipe.nutrition && (
+          {/* Nutrition Info (backend emits {} when absent — don't render empty card) */}
+          {recipe.nutrition && Object.keys(recipe.nutrition).length > 0 && (
             <Card className="mb-6">
               <CardHeader>
                 <CardTitle>Näringsvärde (per portion)</CardTitle>
