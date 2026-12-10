@@ -26,11 +26,11 @@ export const SelectTrigger = forwardRef<HTMLButtonElement, SelectTriggerProps>((
       ref={ref}
       type="button"
       disabled={disabled}
-      className={`flex items-center justify-between w-full px-4 py-2 text-sm bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50 ${className}`}
+      className={`flex min-h-[44px] items-center justify-between w-full px-4 py-2 text-sm bg-[var(--color-bg-secondary)] text-[var(--color-text-primary)] border border-[var(--color-border-medium)] rounded-md shadow-sm focus-visible:outline-2 focus-visible:outline-[var(--color-border-focus)] disabled:opacity-50 ${className}`}
       aria-haspopup="listbox"
     >
       <span>{children || placeholder}</span>
-      <svg className="w-4 h-4 ml-2 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <svg className="w-4 h-4 ml-2 text-[var(--color-text-secondary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
       </svg>
     </button>
@@ -73,7 +73,7 @@ export const SelectContent = forwardRef<HTMLDivElement, SelectContentProps>(({ c
   return (
     <div
       ref={contentRef}
-      className={`absolute z-50 min-w-[200px] max-h-96 overflow-auto bg-white border border-gray-200 rounded-md shadow-lg py-1 ${className}`}
+      className={`absolute z-50 min-w-[200px] max-h-96 overflow-auto bg-[var(--color-bg-secondary)] border border-[var(--color-border-light)] rounded-md shadow-lg py-1 ${className}`}
       style={{ top: position.top, left: position.left }}
       role="listbox"
     >
@@ -105,7 +105,7 @@ export const SelectItem = forwardRef<HTMLDivElement, SelectItemProps>(({ childre
       role="option"
       aria-selected={selected}
       aria-disabled={disabled}
-      className={`px-4 py-2 text-sm cursor-pointer hover:bg-gray-100 disabled:opacity-50 ${selected ? 'bg-blue-50 text-blue-600' : ''} ${className}`}
+      className={`px-4 py-2 text-sm cursor-pointer hover:bg-[var(--color-bg-tertiary)] disabled:opacity-50 ${selected ? 'bg-[var(--color-bg-tertiary)] text-[var(--coop-green)]' : ''} ${className}`}
       onClick={handleClick}
     >
       {children}
@@ -120,7 +120,7 @@ export interface SelectSeparatorProps {
 }
 
 export function SelectSeparator({ className = '' }: SelectSeparatorProps) {
-  return <hr className={`border-gray-200 my-1 ${className}`} />;
+  return <hr className={`border-[var(--color-border-light)] my-1 ${className}`} />;
 }
 
 export interface SelectScrollUpButtonProps {

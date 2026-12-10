@@ -66,6 +66,20 @@ export default function App() {
       appInstance.onhostcontextchanged = (context) => {
         const name = context?.toolInfo?.tool?.name;
         if (name) setToolName(name);
+        // Host theme is authoritative. SDK keys off [data-theme="dark"];
+        // CDS ID26 (cds-code Tokens.md) keys off <html> classes:
+        //   ID26 light -> `theme-id26-light`
+        //   ID26 dark  -> `theme-dark theme-id26-dark`
+        // Set all three so the viewer follows the host in iframes and a
+        // future @coop/cds-tokens swap needs no app change.
+        const theme = (context as { theme?: string } | undefined)?.theme;
+        if (theme === 'dark' || theme === 'light') {
+          document.documentElement.dataset.theme = theme;
+          const cls = document.documentElement.classList;
+          cls.toggle('theme-dark', theme === 'dark');
+          cls.toggle('theme-id26-light', theme === 'light');
+          cls.toggle('theme-id26-dark', theme === 'dark');
+        }
       };
     },
   });

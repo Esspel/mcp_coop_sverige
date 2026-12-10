@@ -6,9 +6,9 @@ export interface SkeletonProps {
 export function Skeleton({ className = '', style = {} }: SkeletonProps) {
   return (
     <div
-      className={`animate-pulse bg-gray-200 dark:bg-gray-700 rounded ${className}`}
+      className={`animate-pulse rounded bg-[var(--color-bg-tertiary)] ${className}`}
       style={{
-        background: 'linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%)',
+        background: 'linear-gradient(90deg, var(--color-bg-tertiary) 25%, var(--color-bg-hover, var(--color-border-light)) 50%, var(--color-bg-tertiary) 75%)',
         backgroundSize: '200% 100%',
         animation: 'shimmer 1.5s infinite',
         ...style,

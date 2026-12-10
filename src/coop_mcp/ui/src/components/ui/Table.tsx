@@ -15,7 +15,7 @@ export interface TableHeaderProps {
 }
 
 export function TableHeader({ children, className = '' }: TableHeaderProps) {
-  return <thead className={`bg-gray-50 dark:bg-gray-800 ${className}`}>{children}</thead>;
+  return <thead className={`bg-[var(--color-bg-tertiary)] ${className}`}>{children}</thead>;
 }
 
 export interface TableBodyProps {
@@ -33,7 +33,7 @@ export interface TableRowProps {
 }
 
 export function TableRow({ children, className = '' }: TableRowProps) {
-  return <tr className={`border-b border-gray-200 dark:border-gray-700 ${className}`}>{children}</tr>;
+  return <tr className={`border-b border-[var(--color-border-light)] ${className}`}>{children}</tr>;
 }
 
 export interface TableCellProps {
@@ -51,5 +51,5 @@ export interface TableHeadProps {
 }
 
 export function TableHead({ children, className = '' }: TableHeadProps) {
-  return <th className={`px-4 py-3 font-semibold text-gray-900 dark:text-gray-100 ${className}`}>{children}</th>;
+  return <th className={`px-4 py-3 font-semibold text-[var(--color-text-primary)] ${className}`}>{children}</th>;
 }

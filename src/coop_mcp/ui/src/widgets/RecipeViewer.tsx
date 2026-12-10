@@ -601,7 +601,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
     if (loading) {
       return (
         <div className="widget-main rv-pad">
-          <Text weight="bold" size="xl" color="primary">Sök recept</Text>
+          <Text weight="semibold" size="xl" color="primary">Sök recept</Text>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 rv-mt">
             {Array.from({ length: 8 }).map((_, i) => (
               <Card key={i} className="h-full">
@@ -850,9 +850,11 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
                       {!img && ratingBadge(recipe)}
                     </Flex>
                     {present(recipe.categories) && recipe.categories.length > 0 && (
-                      <Flex gap="1" wrap="wrap" className="mb-3">
-                        {recipe.categories.slice(0, 3).map((cat, idx) => (
-                          <Badge key={idx} variant="soft" color="secondary" size="sm">{cat}</Badge>
+                      /* gap 8px (was 1px => tags ran together as one string);
+                         key on the category value, not the array index. */
+                      <Flex gap={2} wrap="wrap" className="mb-3">
+                        {recipe.categories.slice(0, 3).map((cat) => (
+                          <Badge key={cat} variant="soft" color="secondary" size="sm">{cat}</Badge>
                         ))}
                         {recipe.categories.length > 3 && (
                           <Badge variant="soft" color="secondary" size="sm">+{recipe.categories.length - 3} fler</Badge>
@@ -888,6 +890,13 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
               <Text size="sm" color="muted" className="mt-2">
                 Prova att förändra sökorden eller filter — eller bredda sökningen (filter gäller bara hämtad sida).
               </Text>
+              {hasActiveFilters && (
+                <div className="mt-4">
+                  <Button type="button" color="primary" variant="solid" size="sm" onClick={clearFilters}>
+                    Rensa filter
+                  </Button>
+                </div>
+              )}
             </div>
           )
         )}
@@ -948,7 +957,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
           <RecipeImage src={img} name={detail.name} className="rv-hero-img" />
 
           <div>
-            <Text weight="bold" size="2xl" className="mb-2">{detail.name}</Text>
+            <Text weight="semibold" size="2xl" className="mb-2">{detail.name}</Text>
             {present(detail.description) && <Text color="secondary" className="mb-4">{detail.description}</Text>}
             <Flex gap="2" wrap="wrap">
               {present(detail.url) && (
@@ -986,8 +995,8 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
               <Badge color="secondary" variant="soft" size="md">Tillagning: {formatTime(cookTimeOf(detail))}</Badge>
             )}
             {present(detail.categories) &&
-              detail.categories.map((cat, idx) => (
-                <Badge key={idx} color="secondary" variant="soft" size="sm">{cat}</Badge>
+              detail.categories.map((cat) => (
+                <Badge key={cat} color="secondary" variant="soft" size="sm">{cat}</Badge>
               ))}
           </Flex>
 
@@ -1139,7 +1148,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
       <div className="widget-main rv-pad">
         {back}
         <div className="mb-6">
-          <Text weight="bold" size="xl" color="primary">Jämför recept</Text>
+          <Text weight="semibold" size="xl" color="primary">Jämför recept</Text>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 mb-6">
           {recs.map((r) => (
@@ -1147,7 +1156,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
               <RecipeImage src={recipeImage(r)} name={r.name} className="rv-compare-img" />
               <CardContent className="p-4">
                 <CardTitle className="text-base line-clamp-2 mb-2">{r.name}</CardTitle>
-                <Flex gap="1" wrap="wrap">
+                <Flex gap={2} wrap="wrap">
                   {present(totalTimeOf(r)) && <Badge variant="soft" color="secondary" size="sm">{formatTime(totalTimeOf(r))}</Badge>}
                   {ratingBadge(r)}
                   {present(r.difficulty) && <Badge variant="soft" color="secondary" size="sm">{r.difficulty}</Badge>}

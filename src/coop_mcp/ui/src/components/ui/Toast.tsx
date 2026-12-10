@@ -24,10 +24,10 @@ export function Toast({ id, message, type = 'info', duration = 5000, onClose }: 
   if (!visible) return null;
 
   const typeClasses = {
-    success: 'bg-green-500 text-white',
-    error: 'bg-red-500 text-white',
-    info: 'bg-blue-500 text-white',
-    warning: 'bg-yellow-500 text-white',
+    success: 'bg-[var(--coop-green)] text-white',
+    error: 'bg-[var(--color-danger)] text-white',
+    info: 'bg-[var(--color-text-secondary)] text-white',
+    warning: 'bg-[var(--color-warning)] text-white',
   };
 
   return (
@@ -35,7 +35,7 @@ export function Toast({ id, message, type = 'info', duration = 5000, onClose }: 
       <span className="flex-1">{message}</span>
       <button
         onClick={() => onClose(id)}
-        className="ml-4 text-white hover:text-gray-200"
+        className="ml-4 text-white hover:opacity-80"
         aria-label="Close"
       >
         ×

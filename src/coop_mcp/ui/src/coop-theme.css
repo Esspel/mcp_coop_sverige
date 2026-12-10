@@ -1,53 +1,156 @@
 /* Coop Sverige theme extending @openai/apps-sdk-ui design system */
 
+/* Generate Tailwind utilities from THIS app's sources. The SDK stylesheet
+   alone does not scan src/, so classes like grid/text-blue-600/line-clamp
+   used here were silently missing from the single-file production build
+   (verified: 0 matches in dist). Import must precede other rules. */
+@import "tailwindcss";
+@source "./**/*.{ts,tsx}";
+
 :root {
-  /* Coop Color Palette - override design tokens */
-  --color-primary: #008A14;
-  --color-primary-hover: #007a11;
-  --color-primary-active: #006a0f;
-  --color-accent: #8EF54F;
+  /* Official CDS semantic tokens (designsystem.coop.se/docs/foundation/colour).
+     Mirrored 1:1 from @coop/cds-tokens `variables.light.css` because the
+     packages ship from Coop's private Azure feed (401 without a Coop PAT)
+     and @coop/cds-components requires React >=19.1 (this app: 18.2). When
+     feed access + React 19 land, delete this block and import the package
+     CSS instead — names/values below already match it.
+     Dark values live in the `theme-dark`/`[data-theme="dark"]` blocks. */
+  --cds-semantic-color-background-canvas: #FBF8F4;
+  --cds-semantic-color-background-elevated: #FFFFFF;
+  --cds-semantic-color-background-sheet: #FFFFFF;
+  --cds-semantic-color-background-subtle: #EFE9E1;
+  --cds-semantic-color-background-strong: #E2D8CA;
+  --cds-semantic-color-background-inverse: #3A332C;
+  --cds-semantic-color-background-brand-primary: #008A14;
+  --cds-semantic-color-background-brand-accent: #8EF54F;
+  --cds-semantic-color-background-brand-secondary: #003D09;
+  --cds-semantic-color-background-brand-tertiary: #CCE8D0;
+  --cds-semantic-color-text-primary: #26221D;
+  --cds-semantic-color-text-secondary: #5C5347;
+  --cds-semantic-color-text-tertiary: #003D09;
+  --cds-semantic-color-text-highlight: #007411;
+  --cds-semantic-color-text-inverse: #FFFFFF;
+  --cds-semantic-color-text-brand-on-primary: #FFFFFF;
+  --cds-semantic-color-icon-primary: #26221D;
+  --cds-semantic-color-icon-secondary: #5C5347;
+  --cds-semantic-color-icon-highlight: #008A14;
+  --cds-semantic-color-stroke-divider: #00000033;
+  --cds-semantic-color-stroke-subtle: #0000001A;
+  --cds-semantic-color-stroke-strong: #D7C9B8;
+  --cds-semantic-color-stroke-highlight: #008A14;
+  --cds-semantic-color-interactive-primary-background: #008A14;
+  --cds-semantic-color-interactive-primary-text: #FFFFFF;
+  --cds-semantic-color-interactive-secondary-background: #A3D5AB;
+  --cds-semantic-color-interactive-secondary-text: #004D0B;
+  --cds-semantic-color-interactive-subtle-background: #FBF8F4;
+  --cds-semantic-color-interactive-subtle-stroke: #E2D8CA;
+  --cds-semantic-color-interactive-outlined-stroke: #3A332C;
+  --cds-semantic-color-interactive-outlined-text: #3A332C;
+  --cds-semantic-color-interactive-control-background: #FFFFFF;
+  --cds-semantic-color-interactive-control-stroke: #00000080;
+  --cds-semantic-color-interactive-control-text: #26221D;
+  --cds-semantic-color-interactive-card-background: #FFFFFF;
+  --cds-semantic-color-interactive-card-text: #005E0E;
+  --cds-semantic-color-text-feedback-error: #CC0000;
+
+  /* Coop brand palette (live-site tokens) */
+  --coop-green: var(--cds-semantic-color-background-brand-primary);
+  --coop-green-hover: #007a11;
+  --coop-green-active: #006a0f;
+  --coop-accent: var(--cds-semantic-color-background-brand-accent);
+  --coop-dark-green: var(--cds-semantic-color-background-brand-secondary);
+  --coop-light-green: var(--cds-semantic-color-background-brand-tertiary);
+  --coop-secondary-bg: var(--cds-semantic-color-interactive-secondary-background);
+  --coop-dark: #38332E;
+  --coop-bg: var(--cds-semantic-color-background-canvas);
+  --coop-bg-secondary: var(--cds-semantic-color-background-subtle);
+  --coop-border: var(--cds-semantic-color-background-strong);
+
+  /* Semantic aliases (app-internal names, pointed at CDS tokens) */
+  --color-primary: var(--coop-green);
+  --color-primary-hover: var(--coop-green-hover);
+  --color-primary-active: var(--coop-green-active);
+  --color-accent: var(--coop-accent);
   --color-accent-hover: #9ff768;
-  --color-text-primary: #38332E;
-  --color-text-secondary: #5a544e;
-  --color-text-muted: #8a847e;
-  --color-bg-primary: #FBF8F4;
-  --color-bg-secondary: #ffffff;
-  --color-bg-tertiary: #EFE9E1;
-  --color-bg-card: #ffffff;
-  --color-border-light: #E2D8CA;
-  --color-border-medium: #d4c8b8;
-  --color-border-focus: #008A14;
-  --color-danger: #c82829;
-  --color-success: #008A14;
+  --color-text-primary: var(--cds-semantic-color-text-primary);
+  --color-text-secondary: var(--cds-semantic-color-text-secondary);
+  --color-text-muted: #6b6257;
+  --color-bg-primary: var(--cds-semantic-color-background-canvas);
+  --color-bg-secondary: var(--cds-semantic-color-background-elevated);
+  --color-bg-tertiary: var(--cds-semantic-color-background-subtle);
+  --color-bg-card: var(--cds-semantic-color-background-elevated);
+  --color-border-light: var(--cds-semantic-color-background-strong);
+  --color-border-medium: var(--cds-semantic-color-stroke-strong);
+  --color-border-focus: var(--cds-semantic-color-stroke-highlight);
+  --color-danger: var(--cds-semantic-color-text-feedback-error);
+  --color-success: var(--coop-green);
   --color-warning: #f5a623;
 
-  /* Shadows */
+  /* Shadows (subtle; light-mode alpha <0.08) */
   --shadow-sm: 0 1px 2px rgba(56, 51, 46, 0.06);
   --shadow-md: 0 4px 12px rgba(56, 51, 46, 0.08);
-  --shadow-lg: 0 8px 24px rgba(56, 51, 46, 0.1);
-  --shadow-xl: 0 16px 40px rgba(56, 51, 46, 0.12);
+  --shadow-lg: 0 8px 24px rgba(56, 51, 46, 0.07);
+  --shadow-xl: 0 16px 40px rgba(56, 51, 46, 0.07);
 
-  /* Border radius */
-  --radius-sm: 4px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
-  --radius-full: 9999px;
+  /* Border radius — Coop scale (guidelines §6); legacy names alias it */
+  --radius-2xsm: 4px;
+  --radius-xsm: 8px;
+  --radius-sm-token: 12px;
+  --radius-md-token: 16px;
+  --radius-lg-token: 24px;
+  --radius-xlg: 40px;
+  --radius-full: 9999999px;
+  --radius-sm: var(--radius-2xsm);
+  --radius-md: var(--radius-xsm);
+  --radius-lg: var(--radius-sm-token);
+  --radius-xl: var(--radius-md-token);
 
-  /* Spacing */
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
+  /* Spacing — Coop scale (guidelines §5); legacy --space-* alias it */
+  --spacing-3xsm: 2px;
+  --spacing-2xsm: 4px;
+  --spacing-xsm: 8px;
+  --spacing-sm: 12px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+  --spacing-xlg: 40px;
+  --spacing-2xlg: 48px;
+  --spacing-3xlg: 56px;
+  --spacing-4xlg: 64px;
+  --space-1: var(--spacing-2xsm);
+  --space-2: var(--spacing-xsm);
+  --space-3: var(--spacing-sm);
+  --space-4: var(--spacing-md);
   --space-5: 20px;
-  --space-6: 24px;
+  --space-6: var(--spacing-lg);
   --space-8: 32px;
-  --space-10: 40px;
-  --space-12: 48px;
+  --space-10: var(--spacing-xlg);
+  --space-12: var(--spacing-2xlg);
 
-  /* Typography */
-  --font-family-base: 'Coop Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-family-mono: 'SF Mono', 'Fira Code', 'Fira Mono', Menlo, Consolas, monospace;
+  /* ID26 typography tokens (cds-docs foundation/typography: families
+     display/header/intro/accent/body/body-link/pricing; weights regular/
+     bold/black). ID26's typeface is Coop Sans Variable — the only
+     permitted font (bundled woff2 below, registered as 'Coop Sans
+     Variable' per @coop/cds-fonts experimental/fonts.css). Sizes follow
+     the guideline hierarchy since CDS publishes no px values. */
+  --cds-semantic-typography-display-font-family: 'Coop Sans Variable', sans-serif;
+  --cds-semantic-typography-header-font-family: 'Coop Sans Variable', sans-serif;
+  --cds-semantic-typography-body-font-family: 'Coop Sans Variable', sans-serif;
+  --cds-semantic-typography-display-font-size-lg: 1.75rem;
+  --cds-semantic-typography-display-font-weight-bold: 700;
+  --cds-semantic-typography-display-line-height-lg: 1.2;
+  --cds-semantic-typography-header-font-size-md: 1.25rem;
+  --cds-semantic-typography-header-font-weight-bold: 700;
+  --cds-semantic-typography-header-line-height-md: 1.25;
+  --cds-semantic-typography-body-font-size-md: 1rem;
+  --cds-semantic-typography-body-font-weight-regular: 400;
+  --cds-semantic-typography-body-line-height-md: 1.5;
+
+  /* Typography: Coop Sans Variable is the ONLY permitted typeface.
+     No system/Arial fallbacks as a design choice (guidelines §2/§11);
+     the generic sans-serif keyword remains only as the last-resort
+     engine fallback if the bundled font fails to load. */
+  --font-family-base: 'Coop Sans Variable', sans-serif;
+  --font-family-mono: 'Coop Sans Variable', sans-serif;
 
   --font-size-xs: 0.75rem;
   --font-size-sm: 0.875rem;
@@ -58,6 +161,9 @@
   --font-size-3xl: 1.875rem;
   --font-size-4xl: 2.25rem;
 
+  /* Guideline hierarchy: body 400, labels/buttons 500-600, headings/main 700.
+     --font-weight-bold was referenced by recipe-detail/nutrition rules;
+     restore it at 700 rather than leaving dangling var() references. */
   --font-weight-normal: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
@@ -73,21 +179,51 @@
   --transition-slow: 350ms ease;
 }
 
-/* Dark mode */
+/* Dark mode — CDS dark token values (colour page, Light/Dark pairs).
+   NOTE: CDS primary interactive is #008A14 in BOTH themes (white text still
+   passes AA on it); the previous #8EF54F primary in dark was wrong. */
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-bg-primary: #1a1a18;
-    --color-bg-secondary: #24221f;
-    --color-bg-tertiary: #2d2a27;
-    --color-bg-card: #2d2a27;
-    --color-bg-hover: #3a3632;
-    --color-text-primary: #f5f3ef;
-    --color-text-secondary: #d4d0c8;
+    --cds-semantic-color-background-canvas: #1A1714;
+    --cds-semantic-color-background-elevated: #26221D;
+    --cds-semantic-color-background-sheet: #26221D;
+    --cds-semantic-color-background-subtle: #3A332C;
+    --cds-semantic-color-background-strong: #4B4339;
+    --cds-semantic-color-background-brand-secondary: #005E0E;
+    --cds-semantic-color-background-brand-tertiary: #003307;
+    --cds-semantic-color-text-primary: #FFFFFF;
+    --cds-semantic-color-text-secondary: #E2D8CA;
+    --cds-semantic-color-text-tertiary: #FFFFFF;
+    --cds-semantic-color-text-highlight: #52AF60;
+    --cds-semantic-color-icon-primary: #FFFFFF;
+    --cds-semantic-color-icon-secondary: #E2D8CA;
+    --cds-semantic-color-icon-highlight: #52AF60;
+    --cds-semantic-color-stroke-divider: #FFFFFF33;
+    --cds-semantic-color-stroke-subtle: #FFFFFF26;
+    --cds-semantic-color-stroke-strong: #A5947F;
+    --cds-semantic-color-stroke-highlight: #52AF60;
+    --cds-semantic-color-interactive-secondary-background: #7AC285;
+    --cds-semantic-color-interactive-secondary-text: #003307;
+    --cds-semantic-color-interactive-subtle-background: #3A332C;
+    --cds-semantic-color-interactive-subtle-stroke: #5C5347;
+    --cds-semantic-color-interactive-outlined-stroke: #D7C9B8;
+    --cds-semantic-color-interactive-outlined-text: #D7C9B8;
+    --cds-semantic-color-interactive-control-background: #5C5347;
+    --cds-semantic-color-interactive-control-stroke: #FFFFFF80;
+    --cds-semantic-color-interactive-control-text: #FFFFFF;
+    --cds-semantic-color-interactive-card-background: #26221D;
+    --cds-semantic-color-interactive-card-text: #FFFFFF;
+    --cds-semantic-color-text-feedback-error: #EB8E8E;
+    --color-bg-primary: var(--cds-semantic-color-background-canvas);
+    --color-bg-secondary: var(--cds-semantic-color-background-elevated);
+    --color-bg-tertiary: var(--cds-semantic-color-background-subtle);
+    --color-bg-card: var(--cds-semantic-color-background-elevated);
+    --color-bg-hover: var(--cds-semantic-color-background-subtle);
+    --color-text-primary: var(--cds-semantic-color-text-primary);
+    --color-text-secondary: var(--cds-semantic-color-text-secondary);
     --color-text-muted: #a8a098;
-    --color-border-light: #3a3632;
-    --color-border-medium: #4a4540;
-    --color-primary: #8EF54F;
-    --color-primary-hover: #9ff768;
+    --color-border-light: var(--cds-semantic-color-background-strong);
+    --color-border-medium: var(--cds-semantic-color-stroke-strong);
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
     --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.3);
     --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.4);
@@ -171,20 +307,55 @@
   border-left: 4px solid var(--color-primary, #FB8C00);
 }
 
-/* ChatGPT theme detection */
-:root[data-theme="dark"] {
-  --color-bg-primary: #1a1a18;
-  --color-bg-secondary: #24221f;
-  --color-bg-tertiary: #2d2a27;
-  --color-bg-card: #2d2a27;
-  --color-bg-hover: #3a3632;
-  --color-text-primary: #f5f3ef;
-  --color-text-secondary: #d4d0c8;
+/* Host theme (ChatGPT/MCP host via onhostcontextchanged in mcp-app.tsx).
+   CDS ID26 selectors (cds-code Tokens.md): light = `.theme-id26-light`
+   (base :root values above); dark = `.theme-dark.theme-id26-dark`.
+   We also keep the SDK's [data-theme="dark"] for @openai/apps-sdk-ui.
+   Values must mirror the prefers-color-scheme dark block above — until
+   the private @coop/cds-tokens ID26 sheets are importable, classic
+   documented pairs stand in for ID26 (see header note at :root). */
+:root[data-theme="dark"],
+:root.theme-dark.theme-id26-dark {
+  --cds-semantic-color-background-canvas: #1A1714;
+  --cds-semantic-color-background-elevated: #26221D;
+  --cds-semantic-color-background-sheet: #26221D;
+  --cds-semantic-color-background-subtle: #3A332C;
+  --cds-semantic-color-background-strong: #4B4339;
+  --cds-semantic-color-background-brand-secondary: #005E0E;
+  --cds-semantic-color-background-brand-tertiary: #003307;
+  --cds-semantic-color-text-primary: #FFFFFF;
+  --cds-semantic-color-text-secondary: #E2D8CA;
+  --cds-semantic-color-text-tertiary: #FFFFFF;
+  --cds-semantic-color-text-highlight: #52AF60;
+  --cds-semantic-color-icon-primary: #FFFFFF;
+  --cds-semantic-color-icon-secondary: #E2D8CA;
+  --cds-semantic-color-icon-highlight: #52AF60;
+  --cds-semantic-color-stroke-divider: #FFFFFF33;
+  --cds-semantic-color-stroke-subtle: #FFFFFF26;
+  --cds-semantic-color-stroke-strong: #A5947F;
+  --cds-semantic-color-stroke-highlight: #52AF60;
+  --cds-semantic-color-interactive-secondary-background: #7AC285;
+  --cds-semantic-color-interactive-secondary-text: #003307;
+  --cds-semantic-color-interactive-subtle-background: #3A332C;
+  --cds-semantic-color-interactive-subtle-stroke: #5C5347;
+  --cds-semantic-color-interactive-outlined-stroke: #D7C9B8;
+  --cds-semantic-color-interactive-outlined-text: #D7C9B8;
+  --cds-semantic-color-interactive-control-background: #5C5347;
+  --cds-semantic-color-interactive-control-stroke: #FFFFFF80;
+  --cds-semantic-color-interactive-control-text: #FFFFFF;
+  --cds-semantic-color-interactive-card-background: #26221D;
+  --cds-semantic-color-interactive-card-text: #FFFFFF;
+  --cds-semantic-color-text-feedback-error: #EB8E8E;
+  --color-bg-primary: var(--cds-semantic-color-background-canvas);
+  --color-bg-secondary: var(--cds-semantic-color-background-elevated);
+  --color-bg-tertiary: var(--cds-semantic-color-background-subtle);
+  --color-bg-card: var(--cds-semantic-color-background-elevated);
+  --color-bg-hover: var(--cds-semantic-color-background-subtle);
+  --color-text-primary: var(--cds-semantic-color-text-primary);
+  --color-text-secondary: var(--cds-semantic-color-text-secondary);
   --color-text-muted: #a8a098;
-  --color-border-light: #3a3632;
-  --color-border-medium: #4a4540;
-  --color-primary: #8EF54F;
-  --color-primary-hover: #9ff768;
+  --color-border-light: var(--cds-semantic-color-background-strong);
+  --color-border-medium: var(--cds-semantic-color-stroke-strong);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.3);
   --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.4);
@@ -213,11 +384,22 @@ body {
   min-height: 100vh;
 }
 
-/* Coop Sans Variable Font */
+/* Coop Sans must reach every control explicitly — browser defaults and the
+   SDK's own resets do not inherit body font into buttons/inputs/selects. */
+button, input, select, textarea {
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+}
+
+/* Coop Sans Variable Font — ID26 face from @coop/cds-fonts
+   experimental/fonts.css entry (bundled locally, single-file build).
+   Registered under its official family name 'Coop Sans Variable'. */
 @font-face {
-  font-family: 'Coop Sans';
+  font-family: 'Coop Sans Variable';
   src: url('../assets/CoopSansVariableVF.woff2') format('woff2-variations');
-  font-weight: 100 900;
+  font-weight: 300 900;
   font-stretch: 75% 125%;
   font-display: swap;
   font-style: normal;
@@ -254,80 +436,114 @@ body {
   background: var(--color-text-muted);
 }
 
-/* Override @openai/apps-sdk-ui component styles with Coop theme */
-[data-slot="button"] {
-  --button-background: var(--color-primary);
-  --button-background-hover: var(--color-primary-hover);
-  --button-background-active: var(--color-primary-active);
-  --button-foreground: var(--color-bg-secondary);
+/* Override @openai/apps-sdk-ui component styles with Coop theme.
+   NOTE: the SDK Button/Badge read --*-background-color / --*-color vars on
+   .Button[data-variant][data-color] (Button.module.css), NOT the
+   --button-background / [data-slot] names used here previously — those
+   overrides were dead and buttons/badges fell back to SDK gray defaults.
+   The SDK semantic tokens (--color-background-primary-solid etc., mapped
+   to Coop below at :root) already drive primary/secondary/success; what
+   still needs Coop treatment is the outline variant's border/foreground
+   and explicit primary/secondary/ghost/disabled states. */
+/* CDS Button themes (cds-code Button.md; values: cds-docs colour page).
+   SDK mapping: solid+primary = CDS primary, soft+secondary = CDS secondary,
+   ghost+secondary = CDS subtle, outline = CDS outlined (viewer uses
+   outline+secondary for "Visa filter"/"Jämför" — treated as outlined). */
+.recipe-viewer .Button {
+  font-family: var(--font-family-base);
+  font-weight: 600;
+  border-radius: var(--radius-xsm);
+  min-height: 44px;
+}
+.recipe-viewer .Button[data-variant="solid"][data-color="primary"] {
+  --button-background-color: var(--cds-semantic-color-interactive-primary-background);
+  --button-background-color-hover: var(--cds-semantic-color-interactive-primary-background);
+  --button-background-color-active: var(--cds-semantic-color-interactive-primary-background);
+  --button-color: var(--cds-semantic-color-interactive-primary-text);
+  --button-border-color: transparent;
+  font-weight: 600;
+}
+/* CDS secondary: #A3D5AB bg / #004D0B text (light), #7AC285 / #003307 (dark) */
+.recipe-viewer .Button[data-variant="soft"][data-color="secondary"] {
+  --button-background-color: var(--cds-semantic-color-interactive-secondary-background);
+  --button-background-color-hover: var(--cds-semantic-color-interactive-secondary-background);
+  --button-background-color-active: var(--cds-semantic-color-interactive-secondary-background);
+  --button-color: var(--cds-semantic-color-interactive-secondary-text);
+  --button-border-color: transparent;
+}
+/* CDS outlined: transparent bg, official stroke/text tokens */
+.recipe-viewer .Button[data-variant="outline"] {
+  --button-border-color: var(--cds-semantic-color-interactive-outlined-stroke);
+  --button-color: var(--cds-semantic-color-interactive-outlined-text);
+  --button-background-color: transparent;
+}
+.recipe-viewer .Button[data-variant="outline"][data-color="secondary"]:hover {
+  --button-border-color: var(--cds-semantic-color-stroke-highlight);
+  --button-color: var(--cds-semantic-color-text-highlight);
+}
+/* CDS subtle: canvas fill + strong stroke, primary text */
+.recipe-viewer .Button[data-variant="ghost"][data-color="secondary"] {
+  --button-background-color: var(--cds-semantic-color-interactive-subtle-background);
+  --button-border-color: var(--cds-semantic-color-interactive-subtle-stroke);
+  --button-color: var(--cds-semantic-color-text-primary);
+}
+.recipe-viewer .Button[data-variant="ghost"][data-color="secondary"]:hover {
+  --button-color: var(--cds-semantic-color-text-highlight);
+}
+.recipe-viewer .Button[data-disabled] {
+  opacity: 0.55;
+}
+.recipe-viewer .Button:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
 }
 
-[data-slot="button"][data-variant="secondary"] {
-  --button-background: var(--color-bg-tertiary);
-  --button-background-hover: var(--color-bg-hover);
-  --button-foreground: var(--color-text-primary);
-  --button-border: var(--color-border-light);
+/* Category/metadata labels are read-only → CDS Badge (cds-code Badge.md:
+   decorative pill, theme+subtle, short label), NOT Tag (Tag = selectable/
+   dismissible only). Viewer wraps them in flex rows; gap must be >=8px
+   (was 1px = the "concatenated strings" bug). */
+.recipe-viewer [data-variant="soft"] {
+  background-color: var(--cds-semantic-color-background-subtle);
+  color: var(--cds-semantic-color-text-secondary);
+  border: 1px solid var(--cds-semantic-color-stroke-strong);
+  border-radius: var(--radius-full);
+  padding: var(--spacing-2xsm) var(--spacing-sm);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
-[data-slot="button"][data-variant="outline"] {
-  --button-background: transparent;
-  --button-background-hover: var(--color-primary);
-  --button-foreground: var(--color-primary);
-  --button-foreground-hover: var(--color-bg-secondary);
-  --button-border: var(--color-primary);
-}
-
-[data-slot="button"][data-variant="ghost"] {
-  --button-background: transparent;
-  --button-background-hover: var(--color-bg-hover);
-  --button-foreground: var(--color-text-secondary);
-  --button-foreground-hover: var(--color-text-primary);
-}
-
-/* Card overrides */
-[data-slot="card"] {
-  --card-background: var(--color-bg-card);
-  --card-border: var(--color-border-light);
-  --card-shadow: var(--shadow-sm);
-}
-
-/* Input overrides */
-[data-slot="input"] {
-  --input-background: var(--color-bg-secondary);
-  --input-border: var(--color-border-light);
-  --input-border-focus: var(--color-border-focus);
-  --input-foreground: var(--color-text-primary);
-  --input-placeholder: var(--color-text-muted);
-}
-
-/* Badge overrides */
-[data-slot="badge"][data-variant="primary"] {
-  --badge-background: color-mix(in srgb, var(--color-primary) 15%, transparent);
-  --badge-foreground: var(--color-primary);
-}
-
-[data-slot="badge"][data-variant="success"] {
-  --badge-background: color-mix(in srgb, var(--color-success) 15%, transparent);
-  --badge-foreground: var(--color-success);
-}
-
-[data-slot="badge"][data-variant="neutral"] {
-  --badge-background: var(--color-bg-tertiary);
-  --badge-foreground: var(--color-text-secondary);
-  --badge-border: var(--color-border-light);
-}
-
-/* Recipe Card Component */
+/* CDS Card: bordered shell, medium radius, medium padding by default;
+   consistent within a group (cds-docs card page). Local Card.tsx already
+   renders bg-card + 1px border-light; align radius/hover to CDS here. */
 .recipe-card {
   display: flex;
   flex-direction: column;
   height: 100%;
-  transition: all var(--transition-normal);
+  border-radius: var(--radius-md-token);
+  transition: box-shadow var(--transition-normal), border-color var(--transition-normal);
 }
 
 .recipe-card:hover {
   box-shadow: var(--shadow-md);
-  border-color: var(--color-primary);
+  border-color: var(--cds-semantic-color-stroke-strong);
+}
+
+/* CDS fields: medium controls are 40px (SearchField/TextField guidance);
+   large search is 48px. Visible border + highlight focus, Coop Sans. */
+.recipe-viewer input:not([type="checkbox"]):not([type="radio"]),
+.recipe-viewer select,
+.recipe-viewer textarea {
+  min-height: 40px;
+  border-color: var(--cds-semantic-color-interactive-control-stroke);
+  border-radius: var(--radius-xsm);
+}
+.recipe-viewer input:focus-visible,
+.recipe-viewer select:focus-visible,
+.recipe-viewer textarea:focus-visible {
+  outline: 2px solid var(--cds-semantic-color-stroke-highlight);
+  outline-offset: 1px;
+  border-color: var(--cds-semantic-color-stroke-highlight);
 }
 
 .recipe-card-image {
@@ -849,11 +1065,16 @@ body {
   font-family: var(--font-family-base);
 }
 
+/* Headings use the theme's primary text color (not hard-coded Dark Green,
+   which is 1.07:1 on the dark canvas — the reported invisible-heading bug).
+   Dark Green is retained only as the light-theme brand accent via .rv-brand-name. */
 .recipe-viewer h1,
 .recipe-viewer h2,
 .recipe-viewer h3 {
-  color: var(--coop-dark-green);
+  color: var(--color-text-primary);
   font-family: var(--font-family-base);
+  font-weight: 600;
+  line-height: 1.2;
 }
 
 .rv-pad {
@@ -911,50 +1132,66 @@ body {
   }
 }
 
-/* Map Coop palette onto SDK tokens (--color-background-primary-solid,
-   --color-surface, --color-ring) that apps-sdk-ui actually reads. */
+/* Map the CDS semantic tokens (defined at top of file) onto SDK tokens
+   (--color-background-primary-solid, --color-surface, --color-ring) that
+   @openai/apps-sdk-ui actually reads. Single source of truth: everything
+   points at --cds-semantic-* so light/dark switching happens in exactly
+   one place (top :root + dark blocks). Host theme arrives via
+   onhostcontextchanged (mcp-app.tsx sets [data-theme] + .theme-dark). */
 :root {
-  --font-sans: 'Coop Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
-  --color-text: #38332E;
-  --color-text-secondary: #5a544e;
-  --color-text-tertiary: #8a847e;
-  --color-surface: #ffffff;
-  --color-surface-secondary: #FBF8F4;
-  --color-surface-tertiary: #EFE9E1;
-  --color-surface-elevated: #ffffff;
-  --color-border: #E2D8CA;
-  --color-border-subtle: #EFE9E1;
-  --color-ring: #008A14;
-  --color-background-primary-solid: #008A14;
-  --color-background-primary-solid-hover: #007a11;
-  --color-background-primary-solid-active: #006a0f;
-  --color-text-primary-solid: #ffffff;
-  --color-background-success-solid: #008A14;
-  --color-background-success-solid-hover: #007a11;
-  --color-background-success-solid-active: #006a0f;
-  --color-text-success-solid: #ffffff;
-  --color-background-secondary-soft: #EFE9E1;
-  --color-background-secondary-soft-hover: #E2D8CA;
+  --font-sans: 'Coop Sans Variable', sans-serif;
+  --color-text: var(--cds-semantic-color-text-primary);
+  --color-text-secondary: var(--cds-semantic-color-text-secondary);
+  --color-text-tertiary: #6b6257;
+  --color-surface: var(--cds-semantic-color-background-elevated);
+  --color-surface-secondary: var(--cds-semantic-color-background-canvas);
+  --color-surface-tertiary: var(--cds-semantic-color-background-subtle);
+  --color-surface-elevated: var(--cds-semantic-color-background-elevated);
+  --color-border: var(--cds-semantic-color-stroke-strong);
+  --color-border-subtle: var(--cds-semantic-color-background-subtle);
+  --color-ring: var(--cds-semantic-color-stroke-highlight);
+  --color-background-primary-solid: var(--cds-semantic-color-interactive-primary-background);
+  --color-background-primary-solid-hover: var(--coop-green-hover);
+  --color-background-primary-solid-active: var(--coop-green-active);
+  --color-text-primary-solid: var(--cds-semantic-color-interactive-primary-text);
+  --color-background-success-solid: var(--cds-semantic-color-interactive-primary-background);
+  --color-background-success-solid-hover: var(--coop-green-hover);
+  --color-background-success-solid-active: var(--coop-green-active);
+  --color-text-success-solid: var(--cds-semantic-color-interactive-primary-text);
+  --color-background-secondary-soft: var(--cds-semantic-color-background-subtle);
+  --color-background-secondary-soft-hover: var(--cds-semantic-color-background-strong);
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-text: #f5f3ef;
-    --color-surface: #24221f;
-    --color-surface-secondary: #1a1a18;
-    --color-surface-elevated: #2d2a27;
-    --color-border: #4a4540;
+    --color-text-tertiary: #b8b1a5;
   }
 }
-body, .recipe-viewer { font-family: var(--font-sans); background: #FBF8F4; }
+:root[data-theme="dark"],
+:root.theme-dark {
+  --color-text-tertiary: #b8b1a5;
+}
+/* SDK component CSS also scopes dark values under [data-theme="dark"] with
+   its own gray palette; our token remapping above wins for vars it reads,
+   and the .recipe-viewer button rules pin the interactive colors. */
+/* Theme-aware surfaces: track the host theme (data-theme set in mcp-app.tsx)
+   and the OS preference fallback. Previously body/.recipe-viewer hard-coded
+   the light bg and .rv-* block sat after the dark rules, so a dark host
+   rendered light surfaces with near-black headings. */
+body, .recipe-viewer { font-family: var(--font-sans); background: var(--color-bg-primary); color: var(--color-text-primary); }
+:root[data-theme="dark"] body, :root[data-theme="dark"] .recipe-viewer,
+:root.theme-dark body, :root.theme-dark .recipe-viewer { background: var(--color-bg-primary); }
+@media (prefers-color-scheme: dark) {
+  body, .recipe-viewer { background: var(--color-bg-primary); }
+}
 .rv-brand { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 4px 0 16px; }
-.rv-brand-name { font-size: 28px; font-weight: 800; color: #003D09; letter-spacing: -0.02em; }
-.rv-brand-sub { font-size: 14px; color: #5a544e; }
-.rv-card-img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: #EFE9E1; border-radius: 12px 12px 0 0; }
-.rv-hero-img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: #EFE9E1; border-radius: 12px; }
-.rv-compare-img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: #EFE9E1; border-radius: 12px 12px 0 0; }
-.rv-img-placeholder.rv-card-img, .rv-img-placeholder.rv-compare-img { display: flex; align-items: center; justify-content: center; color: #8a847e; }
-.rv-img-placeholder.rv-hero-img { display: flex; align-items: center; justify-content: center; color: #8a847e; min-height: 180px; }
-.rv-rating-chip { display: inline-flex; align-items: center; gap: 4px; background: rgba(255,255,255,.92); border-radius: 9999px; padding: 4px 8px; font-size: 12px; font-weight: 600; color: #38332E; }
+.rv-brand-name { font-size: 28px; font-weight: 700; color: var(--color-text-primary); letter-spacing: -0.02em; }
+.rv-brand-sub { font-size: 14px; color: var(--color-text-secondary); }
+.rv-card-img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: var(--coop-bg-secondary); border-radius: var(--radius-sm-token) var(--radius-sm-token) 0 0; }
+.rv-hero-img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: var(--coop-bg-secondary); border-radius: var(--radius-md-token); }
+.rv-compare-img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: var(--coop-bg-secondary); border-radius: var(--radius-sm-token) var(--radius-sm-token) 0 0; }
+.rv-img-placeholder.rv-card-img, .rv-img-placeholder.rv-compare-img { display: flex; align-items: center; justify-content: center; color: var(--color-text-tertiary); }
+.rv-img-placeholder.rv-hero-img { display: flex; align-items: center; justify-content: center; color: var(--color-text-tertiary); min-height: 180px; }
+.rv-rating-chip { display: inline-flex; align-items: center; gap: var(--spacing-2xsm); background: var(--color-bg-secondary); border: 1px solid var(--color-border-light); border-radius: var(--radius-full); padding: var(--spacing-2xsm) var(--spacing-xsm); font-size: 12px; font-weight: 600; color: var(--color-text-primary); }
 .rv-field { min-width: min(200px, 100%); }
 .rv-hint-xs { min-width: min(300px, 100%); }
 img { max-width: 100%; }

@@ -32,14 +32,16 @@ export function Text({
     normal: 'font-normal',
     medium: 'font-medium',
     semibold: 'font-semibold',
-    bold: 'font-bold',
+    // typography hard rule: no weight >600. 'bold' kept as API compat alias.
+    bold: 'font-semibold',
   };
 
+  // Coop tokens, not generic gray/blue (blue primary was the wrong brand).
   const colorClasses = {
-    default: 'text-gray-900 dark:text-gray-100',
-    muted: 'text-gray-500 dark:text-gray-400',
-    primary: 'text-blue-600 dark:text-blue-400',
-    secondary: 'text-gray-600 dark:text-gray-300',
+    default: 'text-[var(--color-text-primary)]',
+    muted: 'text-[var(--color-text-tertiary)]',
+    primary: 'text-[var(--coop-green)]',
+    secondary: 'text-[var(--color-text-secondary)]',
   };
 
   return (

@@ -5,7 +5,7 @@ export interface SeparatorProps {
 
 export function Separator({ className = '', orientation = 'horizontal' }: SeparatorProps) {
   if (orientation === 'vertical') {
-    return <div className={`h-full w-px bg-gray-200 dark:bg-gray-700 ${className}`} role="separator" />;
+    return <div className={`h-full w-px bg-[var(--color-border-light)] ${className}`} role="separator" />;
   }
-  return <hr className={`border-gray-200 dark:border-gray-700 ${className}`} role="separator" />;
+  return <hr className={`border-[var(--color-border-light)] ${className}`} role="separator" />;
 }
