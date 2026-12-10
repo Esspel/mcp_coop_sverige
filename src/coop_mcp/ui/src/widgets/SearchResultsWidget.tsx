@@ -18,6 +18,11 @@ import {
 import { useMcpTool, McpToolResult } from '../hooks/useMcpTool';
 import * as Icons from '@openai/apps-sdk-ui/components/Icon';
 
+interface CondFilter {
+  field?: string;
+  value: string;
+}
+
 interface SearchParams {
   query?: string;
   ingredients?: string[];
@@ -29,20 +34,25 @@ interface SearchParams {
   special_diet?: string[];
   limit?: number;
   sort_by?: string;
-  must?: string;
-  should?: string;
-  must_not?: string;
+  must?: CondFilter[] | string;
+  should?: CondFilter[] | string;
+  must_not?: CondFilter[] | string;
+  exclude_ids?: (number | string)[];
 }
 
 interface Recipe {
   id: number | string;
+  recipe_id?: number | string;
   name: string;
   description?: string;
   url?: string;
   image?: string;
+  image_url?: string;
   rating?: number;
-  cooking_time?: number;
-  servings?: number;
+  cooking_time?: number | string;
+  cooking_time_minutes?: number;
+  difficulty?: string;
+  servings?: number | string;
   categories?: string[];
 }
 
@@ -76,10 +86,41 @@ export function getRecipeTheme(categories: string[] | undefined): string {
 }
 
 interface SearchResultData {
-  items: Recipe[];
+  items?: Recipe[];
+  recipes?: Recipe[];
   total: number;
+  returned?: number;
   categories?: string[];
+  facets?: unknown;
   filter_metadata?: Record<string, unknown>;
+}
+
+function resultRecipes(data: SearchResultData): Recipe[] {
+  const list = data.recipes ?? data.items ?? [];
+  const seen = new Set<string>();
+  return list.filter((r) => {
+    const key = String(r.id ?? r.recipe_id ?? r.name);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function parseCondInput(text: string): CondFilter[] | undefined {
+  const trimmed = text.trim();
+  if (!trimmed) return undefined;
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (Array.isArray(parsed)) return parsed as CondFilter[];
+    if (parsed && typeof parsed === 'object') return [parsed as CondFilter];
+  } catch {
+    // Fall through to plain-value parsing.
+  }
+  return trimmed
+    .split(',')
+    .map((v) => v.trim())
+    .filter(Boolean)
+    .map((value) => (/^ingredients?:/i.test(value) ? { field: 'ingredients', value: value.replace(/^ingredients?:\s*/i, '').trim() } : { value }));
 }
 
 interface SearchResultsWidgetProps {
@@ -89,7 +130,7 @@ interface SearchResultsWidgetProps {
 
 export function SearchResultsWidget({ initialArgs, initialResult }: SearchResultsWidgetProps) {
   const { callTool, loading: toolLoading, lastError, isConnected } = useMcpTool();
-  const [recipes, setRecipes] = useState<Recipe[]>(initialResult?.items ?? []);
+  const [recipes, setRecipes] = useState<Recipe[]>(initialResult ? resultRecipes(initialResult) : []);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(initialArgs ? null : 'Enter a search query');
   const [total, setTotal] = useState(initialResult?.total ?? 0);
@@ -110,11 +151,16 @@ export function SearchResultsWidget({ initialArgs, initialResult }: SearchResult
       setError(null);
 
       try {
-        // Clean up params - remove undefined values
+        // Clean up params - remove undefined values; must/should/must_not go out as {field,value} objects, never raw strings
         const cleanParams: Record<string, unknown> = {};
         Object.entries(params).forEach(([key, value]) => {
           if (value !== undefined && value !== '' && value !== null) {
             if (Array.isArray(value) && value.length === 0) return;
+            if ((key === 'must' || key === 'should' || key === 'must_not') && typeof value === 'string') {
+              const parsed = parseCondInput(value);
+              if (parsed && parsed.length > 0) cleanParams[key] = parsed;
+              return;
+            }
             cleanParams[key] = value;
           }
         });
@@ -129,7 +175,7 @@ export function SearchResultsWidget({ initialArgs, initialResult }: SearchResult
           setRecipes([]);
           setTotal(0);
         } else if (result.data) {
-          setRecipes(result.data.items ?? []);
+          setRecipes(resultRecipes(result.data));
           setTotal(result.data.total ?? 0);
           if (result.data.categories) {
             setCategories(result.data.categories);
@@ -157,7 +203,7 @@ export function SearchResultsWidget({ initialArgs, initialResult }: SearchResult
   // Handle initial result if provided
   useEffect(() => {
     if (initialResult && !initialArgs) {
-      setRecipes(initialResult.items ?? []);
+      setRecipes(resultRecipes(initialResult));
       setTotal(initialResult.total ?? 0);
       if (initialResult.categories) {
         setCategories(initialResult.categories);
@@ -176,7 +222,7 @@ export function SearchResultsWidget({ initialArgs, initialResult }: SearchResult
   );
 
   const handleParamChange = useCallback(
-    (key: string, value: string | number | string[] | { value: string; label: string } | undefined) => {
+    (key: string, value: string | number | string[] | { value: string; label: string } | { value: string; label: string }[] | undefined) => {
       const actualValue = value && typeof value === 'object' && 'value' in value ? value.value : value;
       setSearchParams((prev) => ({ ...prev, [key]: actualValue }));
     },
@@ -368,25 +414,25 @@ export function SearchResultsWidget({ initialArgs, initialResult }: SearchResult
                         placeholder="Alla"
                         options={[
                           { value: '', label: 'Alla' },
-                          { value: 'Vegetariskt', label: 'Vegetariskt' },
+                          { value: 'vegetariskt (lakto-ovo)', label: 'Vegetariskt (lakto-ovo)' },
                           { value: 'Veganskt', label: 'Veganskt' },
                           { value: 'Glutenfritt', label: 'Glutenfritt' },
                           { value: 'Laktosfritt', label: 'Laktosfritt' },
+                          { value: 'Mjölkproteinfritt', label: 'Mjölkproteinfritt' },
+                          { value: 'Äggfritt', label: 'Äggfritt' },
                           { value: 'Nötfritt', label: 'Nötfritt' },
-                          { value: 'Lågfodmap', label: 'Lågfodmap' },
-                          { value: 'Keto', label: 'Keto' },
                         ]}
                       />
                     </Flex>
 
                     <Flex className="flex-1" style={{ minWidth: '200px' }} gap="2">
                       <Text size="sm" weight="medium" color="secondary" className="self-center w-24">
-                        Must (ALLA)
+                        Måste innehålla (ALLA)
                       </Text>
                       <Input
                         type="text"
-                        placeholder='t.ex. categories: "Middag"'
-                        value={searchParams.must ?? ''}
+                        placeholder='t.ex. kyckling, Middag — eller ingredients: lax'
+                        value={typeof searchParams.must === 'string' ? searchParams.must : (searchParams.must ?? []).map((c) => c.value).join(', ')}
                         onChange={(e) => handleParamChange('must', e.target.value || undefined)}
                         size="sm"
                       />
@@ -394,12 +440,12 @@ export function SearchResultsWidget({ initialArgs, initialResult }: SearchResult
 
                     <Flex className="flex-1" style={{ minWidth: '200px' }} gap="2">
                       <Text size="sm" weight="medium" color="secondary" className="self-center w-24">
-                        Should (MINST EN)
+                        Minst en av (OR)
                       </Text>
                       <Input
                         type="text"
-                        placeholder='t.ex. ingredients: "lax"'
-                        value={searchParams.should ?? ''}
+                        placeholder='t.ex. lax, torsk'
+                        value={typeof searchParams.should === 'string' ? searchParams.should : (searchParams.should ?? []).map((c) => c.value).join(', ')}
                         onChange={(e) => handleParamChange('should', e.target.value || undefined)}
                         size="sm"
                       />
@@ -407,12 +453,12 @@ export function SearchResultsWidget({ initialArgs, initialResult }: SearchResult
 
                     <Flex className="flex-1" style={{ minWidth: '200px' }} gap="2">
                       <Text size="sm" weight="medium" color="secondary" className="self-center w-24">
-                        MustNot (INGEN)
+                        Utan (aldrig)
                       </Text>
                       <Input
                         type="text"
-                        placeholder='t.ex. categories: "Nötter"'
-                        value={searchParams.must_not ?? ''}
+                        placeholder='t.ex. ingredients: svamp'
+                        value={typeof searchParams.must_not === 'string' ? searchParams.must_not : (searchParams.must_not ?? []).map((c) => (c.field ? `${c.field}: ${c.value}` : c.value)).join(', ')}
                         onChange={(e) => handleParamChange('must_not', e.target.value || undefined)}
                         size="sm"
                       />
@@ -421,7 +467,7 @@ export function SearchResultsWidget({ initialArgs, initialResult }: SearchResult
                     {/* Filter semantics info */}
                     <Flex className="flex-1" style={{ minWidth: '300px' }} gap="2">
                       <Text size="xs" color="secondary" className="self-center">
-                        Semantik: Must=AND (alla måste matcha), Should=OR (minst en), MustNot=EXKLUDERA, Ingredienser=OR (minst en), Kategori/Måltid/Svårighet/Specialkost=OR inom samma attribut
+                        Semantik: Måste=ALLA, Minst en=OR, Utan=aldrig. Specialkost är en etikett — kontrollera alltid hela ingredienslistan vid allergi.
                       </Text>
                     </Flex>
 
@@ -431,7 +477,7 @@ export function SearchResultsWidget({ initialArgs, initialResult }: SearchResult
                       </Text>
                       <Select
                         value={searchParams.limit !== undefined ? String(searchParams.limit) : ''}
-                        onChange={(value) => handleParamChange('limit', value ? parseInt(value) : undefined)}
+                        onChange={(value) => handleParamChange('limit', value ? parseInt(typeof value === 'string' ? value : value.value) : undefined)}
                         placeholder="10"
                         options={[
                           { value: '', label: '10' },
@@ -471,16 +517,16 @@ export function SearchResultsWidget({ initialArgs, initialResult }: SearchResult
         {recipes.length > 0 ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {recipes.map((recipe) => (
-              <Card key={recipe.id} className={`recipe-card h-full ${getRecipeTheme(recipe.categories)}`}>
-                {recipe.image && (
+              <Card key={recipe.id ?? recipe.recipe_id ?? recipe.name} className={`recipe-card h-full ${getRecipeTheme(recipe.categories)}`}>
+                {(recipe.image ?? recipe.image_url) && (
                   <div className="relative h-40 w-full overflow-hidden rounded-t-lg">
                     <img
-                      src={recipe.image}
+                      src={recipe.image ?? recipe.image_url}
                       alt={recipe.name}
                       className="w-full h-full object-cover transition-transform duration-300 hover:scale-105"
                       loading="lazy"
                     />
-                    {recipe.rating && (
+                    {recipe.rating !== undefined && recipe.rating !== null && recipe.rating > 0 && (
                       <div className="absolute bottom-2 right-2 bg-white/90 backdrop-blur-sm rounded-full px-2 py-1 text-xs font-medium flex items-center gap-1">
                         <Icon name="star" size={12} className="text-warning" />
                         {recipe.rating.toFixed(1)}
@@ -496,16 +542,27 @@ export function SearchResultsWidget({ initialArgs, initialResult }: SearchResult
                     <CardDescription className="text-sm line-clamp-3 mb-3 flex-1">{recipe.description}</CardDescription>
                   )}
                   <Flex gap="2" wrap="wrap" className="mb-3">
-                    {recipe.cooking_time && (
+                    {(recipe.cooking_time_minutes ?? recipe.cooking_time) !== undefined && (recipe.cooking_time_minutes ?? recipe.cooking_time) !== '' && (
                       <Badge variant="soft" color="secondary" size="sm">
                         <Icon name="clock" size={12} className="mr-1" />
-                        {recipe.cooking_time} min
+                        {typeof recipe.cooking_time === 'string' && recipe.cooking_time.trim() ? recipe.cooking_time : `${recipe.cooking_time_minutes} min`}
                       </Badge>
                     )}
-                    {recipe.servings && (
+                    {recipe.difficulty && (
+                      <Badge variant="soft" color="secondary" size="sm">
+                        {recipe.difficulty}
+                      </Badge>
+                    )}
+                    {recipe.servings !== undefined && recipe.servings !== '' && (
                       <Badge variant="soft" color="secondary" size="sm">
                         <Icon name="users" size={12} className="mr-1" />
                         {recipe.servings} portioner
+                      </Badge>
+                    )}
+                    {recipe.rating !== undefined && recipe.rating !== null && recipe.rating > 0 && !(recipe.image ?? recipe.image_url) && (
+                      <Badge variant="soft" color="secondary" size="sm">
+                        <Icon name="star" size={12} className="mr-1 text-warning" />
+                        {recipe.rating.toFixed(1)}
                       </Badge>
                     )}
                   </Flex>
@@ -523,25 +580,36 @@ export function SearchResultsWidget({ initialArgs, initialResult }: SearchResult
                       )}
                     </Flex>
                   )}
-                  <Button
-                    color="primary"
-                    variant="solid"
-                    size="sm"
-                    className="w-full mt-auto"
-                    onClick={() => {
-                      // Navigate to recipe detail - would trigger tool input for get_recipe
-                      window.parent.postMessage(
-                        {
-                          type: 'tool-input',
-                          tool: 'get_recipe',
-                          arguments: { recipe_id: recipe.id },
-                        },
-                        '*'
-                      );
-                    }}
-                  >
-                    Visa recept
-                  </Button>
+                  <Flex gap="2" className="w-full mt-auto">
+                    <Button
+                      color="primary"
+                      variant="solid"
+                      size="sm"
+                      className="flex-1"
+                      onClick={() => {
+                        window.parent.postMessage(
+                          {
+                            type: 'tool-input',
+                            tool: 'get_recipe',
+                            arguments: { recipe_id: recipe.id ?? recipe.recipe_id },
+                          },
+                          '*'
+                        );
+                      }}
+                    >
+                      Visa recept
+                    </Button>
+                    {recipe.url && (
+                      <Button
+                        color="secondary"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => window.open(recipe.url, '_blank', 'noopener')}
+                      >
+                        Coop.se
+                      </Button>
+                    )}
+                  </Flex>
                 </CardContent>
               </Card>
             ))}

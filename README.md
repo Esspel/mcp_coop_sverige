@@ -134,11 +134,21 @@ Server runs on `0.0.0.0:8000` with MCP endpoint at `/mcp`.
 
 ## Filter Semantics (Recipe Search)
 
-- **ingredients**: OR — recipe must contain at least one listed ingredient
-- **category / meal_type / difficulty / special_diet**: Combined with OR within same attribute, AND across different attributes
-- **must**: AND — all conditions must match
+Upstream Coop search supports only `query` + `category` server-side; all
+other filters are applied client-side to the returned page.
+
+- **ingredients**: OR — recipe contains at least one listed ingredient
+- **category / meal_type / difficulty / special_diet**: matched against the recipe's flat `categories` list; OR within a group, AND across groups
+- **must**: AND — all `{field, value}` conditions must match (`field`: `ingredients` | `categories` | `name`)
 - **should**: OR — at least one must match (excludes none-matching)
-- **must_not**: NOT — exclude matches
+- **must_not**: NOT — exclude matches (use for concrete foods, e.g. `{field: "ingredients", value: "svamp"}`)
+- **exclude_ids**: hide already-shown recipe ids (refinement / meal-plan replacement)
+- **Response**: `total` = upstream match count, `returned` = recipes actually returned
+
+Dietary labels (in `special_diet`) are not ingredient guarantees: matching
+is substring-based on structured fields, so always verify the full
+ingredient list for allergies. Rating `0`/missing votes means *unrated*.
+See `docs/CONTEXT.md` for the full semantics and meal-planning guidance.
 
 ## Scale Recipe
 

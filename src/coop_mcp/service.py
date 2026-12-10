@@ -105,6 +105,7 @@ def parse_servings(value: int | float | str | None) -> int:
 def get_client() -> "CoopAsyncClient":
     """Get the Coop client from FastMCP server instance."""
     from .mcp_server import mcp
+
     client = getattr(mcp, "coop_client", None)
     if client is None:
         raise RuntimeError("Coop API client not configured")
@@ -170,10 +171,7 @@ def _original_servings(detail_dict: dict[str, Any]) -> int:
                 return parse_servings(val)
             except ValueError:
                 continue
-    raise ValueError(
-        "Could not determine original servings: Coop recipe has no usable "
-        "servings/numberOfServings/yieldValue value"
-    )
+    raise ValueError("Could not determine original servings: Coop recipe has no usable servings/numberOfServings/yieldValue value")
 
 
 async def _fetch_detail(recipe_id: Any = None, url: str | None = None) -> dict[str, Any]:
@@ -218,6 +216,7 @@ async def search_recipes(
     must: list[dict[str, Any]] | None = None,
     should: list[dict[str, Any]] | None = None,
     must_not: list[dict[str, Any]] | None = None,
+    exclude_ids: list[int | str] | None = None,
 ) -> dict[str, Any]:
     """Search recipes using the Coop API."""
     client = get_client()
@@ -235,6 +234,7 @@ async def search_recipes(
         must=must,
         should=should,
         must_not=must_not,
+        exclude_ids=exclude_ids,
     )
     return _normalize_search_response(result)
 
@@ -363,24 +363,57 @@ async def compare_recipes(
             continue
         norm = _normalize_detail_response(detail_dict)
         ext = detail_dict.get("externalId") or detail_dict.get("external_id")
-        recipes.append({
-            "recipe_id": ext or norm["recipe_id"],
-            "external_id": ext,
-            "id": norm["id"],
-            "name": norm["name"],
-            "description": norm["description"],
-            "image_url": norm["image_url"],
-            "servings": norm["servings"],
-            "cooking_time_minutes": norm["cooking_time_minutes"],
-            "prep_time_minutes": norm["prep_time_minutes"],
-            "difficulty": norm["difficulty"],
-            "rating": norm["rating"],
-            "calories_per_serving": norm["calories_per_serving"],
-            "ingredients": norm["ingredients"],
-        })
+        recipes.append(
+            {
+                "recipe_id": ext or norm["recipe_id"],
+                "external_id": ext,
+                "id": norm["id"],
+                "name": norm["name"],
+                "description": norm["description"],
+                "image_url": norm["image_url"],
+                "servings": norm["servings"],
+                "cooking_time_minutes": norm["cooking_time_minutes"],
+                "prep_time_minutes": norm["prep_time_minutes"],
+                "difficulty": norm["difficulty"],
+                "rating": norm["rating"],
+                "calories_per_serving": norm["calories_per_serving"],
+                "ingredients": norm["ingredients"],
+            }
+        )
     if not recipes:
         raise CoopAPIError(f"Could not retrieve any recipes for comparison: {errors}")
-    return {"recipes": recipes, "count": len(recipes), "errors": errors}
+
+    for recipe in recipes:
+        recipe["ingredients_count"] = len(recipe.get("ingredients") or [])
+
+    # Common/different scalar fields (present values only; missing stays absent).
+    fields = ("servings", "cooking_time_minutes", "prep_time_minutes", "difficulty", "rating", "calories_per_serving")
+    common: dict[str, Any] = {}
+    differences: dict[str, dict[str, Any]] = {}
+    for field in fields:
+        values = {str(r.get("name") or r.get("id")): r.get(field) for r in recipes}
+        present = [v for v in values.values() if v is not None]
+        if not present:
+            continue
+        if len(set(present)) == 1 and len(present) == len(values):
+            common[field] = present[0]
+        else:
+            differences[field] = values
+
+    def _names(recipe: dict[str, Any]) -> set[str]:
+        return {str(i.get("name", "")).lower() for i in recipe.get("ingredients") or [] if i.get("name")}
+
+    shared = set.intersection(*[_names(r) for r in recipes]) if len(recipes) > 1 else set()
+    if shared:
+        common["shared_ingredients"] = sorted(shared)
+
+    return {
+        "recipes": recipes,
+        "count": len(recipes),
+        "total": len(recipes),
+        "errors": errors,
+        "comparison": {"common": common, "differences": differences},
+    }
 
 
 async def get_recipe_categories() -> dict[str, Any]:
@@ -621,9 +654,7 @@ async def get_store_info(ledger_account_number: str | int) -> dict[str, Any]:
 async def get_sorting_groups(store_ledger_account_number: str | int) -> dict[str, Any]:
     """Get sorting groups for a store."""
     client = get_client()
-    groups = await client.get_sorting_groups(
-        store_ledger_account_number=store_ledger_account_number
-    )
+    groups = await client.get_sorting_groups(store_ledger_account_number=store_ledger_account_number)
     return {"sorting_groups": [_normalize_sorting_group(g) for g in groups]}
 
 
@@ -647,37 +678,85 @@ async def get_purchase_history(
 # ============================================================
 
 
+def _first(item: dict[str, Any], *keys: str) -> Any:
+    """First non-None value among keys (0/'' preserved — unlike `or` chains)."""
+    for key in keys:
+        if item.get(key) is not None:
+            return item[key]
+    return None
+
+
+def _str_list(value: Any) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    out: list[str] = []
+    for entry in value:
+        if isinstance(entry, str) and entry:
+            out.append(entry)
+        elif isinstance(entry, dict):
+            for key in ("value", "name", "item"):
+                if isinstance(entry.get(key), str) and entry[key]:
+                    out.append(entry[key])
+                    break
+    return out
+
+
+def _parse_minutes_value(value: Any) -> int | None:
+    from .coop_api import _parse_minutes
+
+    return _parse_minutes(value)
+
+
 def _normalize_search_response(data: dict[str, Any]) -> dict[str, Any]:
-    """Normalize search response to expected format."""
-    results = data.get("results", {})
-    items = results.get("items", [])
-    total = results.get("count", len(items))
-    facets = results.get("facets", [])
+    """Normalize search response; total = upstream matches, returned = len(recipes).
+
+    URLs always pass through safe_coop_url (SSRF hardening retained).
+    """
+    results = data.get("results", {}) if isinstance(data, dict) else {}
+    items = results.get("items", []) or []
+    total = results.get("count")
+    if not isinstance(total, int):
+        total = len(items)
+    facets = results.get("facets", []) or []
 
     recipes = []
+    seen_ids: set[str] = set()
     for item in items:
+        if not isinstance(item, dict):
+            continue
+        recipe_id = _first(item, "id", "recipe_id", "externalId")
+        key = str(recipe_id) if recipe_id is not None else None
+        if key is not None:
+            if key in seen_ids:
+                continue
+            seen_ids.add(key)
+        image = _first(item, "imageUrl", "image_url", "image")
+        raw_time = _first(item, "cookingTime", "cooking_time", "totalTime", "total_time")
         recipes.append(
             {
-                "id": item.get("id"),
-                "recipe_id": item.get("id"),
-                "name": item.get("name"),
-                "description": item.get("description") or item.get("shortDescription"),
-                "url": safe_coop_url(item.get("url"), item.get("id")),
-                "image_url": item.get("imageUrl") or item.get("image") or item.get("image_url"),
-                "rating": item.get("averageRating") if item.get("averageRating") is not None else item.get("average_rating"),
-                "cooking_time": item.get("cookingTime") or item.get("cooking_time"),
-                "servings": next((item.get(k) for k in ("yieldValue", "servings", "yield_value") if item.get(k) is not None), None),
-                "categories": [
-                    c.get("value") or c.get("item") or c.get("name") if isinstance(c, dict) else c
-                    for c in item.get("categories", [])
-                    if (c.get("value") or c.get("item") or c.get("name") if isinstance(c, dict) else c)
-                ],
+                "id": recipe_id,
+                "recipe_id": recipe_id,
+                "name": _first(item, "name", "title") or "",
+                "description": _first(item, "description", "shortDescription", "preamble"),
+                "url": safe_coop_url(item.get("url"), recipe_id),
+                "image_url": image,
+                "image": image,
+                "rating": _first(item, "averageRating", "average_rating", "rating"),
+                "number_of_votes": _first(item, "numberOfVotes", "number_of_votes"),
+                "cooking_time": raw_time,
+                "cooking_time_minutes": _parse_minutes_value(raw_time),
+                "difficulty": _first(item, "difficulty"),
+                "servings": _first(item, "yieldValue", "yield_value", "servings", "numberOfServings"),
+                "categories": _str_list(item.get("categories")),
+                "ingredients": _str_list(item.get("ingredients")),
             }
         )
 
     return {
         "recipes": recipes,
+        "items": recipes,
         "total": total,
+        "returned": len(recipes),
         "facets": facets,
     }
 
@@ -687,21 +766,81 @@ def _normalize_detail_response(detail: Any) -> dict[str, Any]:
     d = _plain(detail) if not isinstance(detail, dict) else detail
     ingredients = _detail_ingredients(d) if isinstance(d, dict) else []
     servings = _get(d, "servings", "numberOfServings", "yieldValue", "yield_value")
+    image = _get(d, "imageUrl", "image_url", "image")
+
+    # Ingredient groups from recipePart[] (part name preserved).
+    ingredient_groups: list[dict[str, Any]] = []
+    parts = d.get("recipePart") or d.get("parts") or []
+    if isinstance(parts, list):
+        for part in parts:
+            part_dict = _plain(part) if not isinstance(part, dict) else part
+            part_ingredients = part_dict.get("ingredients") or []
+            if part_ingredients:
+                ingredient_groups.append({"name": str(part_dict.get("name") or ""), "ingredients": [ingredient_to_dict(i) for i in parse_ingredients(part_ingredients)]})
+
+    # Instructions: list as-is, or HTML/text split into steps.
+    raw_instructions = _get(d, "instructions", "cookingInstructions", "cooking_instructions")
+    instructions: list[str] = []
+    if isinstance(raw_instructions, list):
+        instructions = [str(s.get("text") or s.get("description") or s) if isinstance(s, dict) else str(s) for s in raw_instructions]
+    elif isinstance(raw_instructions, str) and raw_instructions.strip():
+        text = re.sub(r"<[^>]+>", "\n", raw_instructions)
+        instructions = [s.strip() for s in re.split(r"\n+", text) if s.strip()]
+
+    # Nutrition only when non-zero (0 = not provided upstream).
+    nutrition: dict[str, Any] = {}
+    nutrition_fields = (
+        ("protein_gram", "proteinGram", "protein_gram"),
+        ("carb_gram", "carbGram", "carb_gram"),
+        ("fat_gram", "fatGram", "fat_gram"),
+        ("calories_per_serving", "energyValueKcal", "caloriesPerServing", "calories"),
+    )
+    for public, *keys in nutrition_fields:
+        value = _get(d, *keys)
+        if isinstance(value, (int, float)) and value:
+            nutrition[public] = value
+
+    categories_raw = _get(d, "categories") or []
+    categories: list[str] = []
+    for entry in categories_raw if isinstance(categories_raw, list) else []:
+        if isinstance(entry, str):
+            categories.append(entry)
+        elif isinstance(entry, dict):
+            inner = entry.get("categories")
+            if isinstance(inner, list):
+                categories.extend(str(i) for i in inner if isinstance(i, str))
+            elif isinstance(entry.get("item"), str):
+                categories.append(entry["item"])
+
+    ext_id = _get(d, "external_id", "externalId", "recipe_id", "id", "recipeId")
+    url = safe_coop_url(_get(d, "url") or _get(d, "relativeUrl"), ext_id)
     result: dict[str, Any] = {
         "id": _get(d, "id", "recipe_id", "recipeId"),
         "external_id": _get(d, "externalId", "external_id"),
-        "recipe_id": _get(d, "external_id", "externalId", "recipe_id", "id", "recipeId"),
-        "name": _get(d, "name", "title"),
-        "description": _get(d, "description", "preamble", "shortDescription"),
-        "image_url": _get(d, "imageUrl", "image_url", "image"),
+        "recipe_id": ext_id,
+        "name": _get(d, "name", "title") or "",
+        "description": _get(d, "description", "preamble", "shortDescription", "longDescription"),
+        "url": url,
+        "image_url": image,
+        "image": image,
+        "imageUrl": image,
         "servings": servings,
-        "cooking_time_minutes": _get(d, "cookingTimeMinutes", "cookingTime", "cook_time", "cooking_time"),
-        "prep_time_minutes": _get(d, "prepTimeMinutes", "prepTime", "prep_time", "preparationTime"),
+        "cooking_time_minutes": _parse_minutes_value(_get(d, "cookingTimeMinutes", "cookingTime", "cook_time", "cooking_time")),
+        "cook_time": _parse_minutes_value(_get(d, "cookingTimeMinutes", "cookingTime", "cook_time", "cooking_time")),
+        "prep_time": _parse_minutes_value(_get(d, "prepTimeMinutes", "preparationTime", "prepTime", "prep_time")),
+        "total_time": _parse_minutes_value(_get(d, "totalTimeMinutes", "totalTime", "total_time")),
+        "prep_time_minutes": _parse_minutes_value(_get(d, "prepTimeMinutes", "preparationTime", "prepTime", "prep_time")),
         "difficulty": _get(d, "difficulty"),
         "rating": _get(d, "rating", "averageRating", "avgRating", "average_rating"),
-        "calories_per_serving": _get(d, "caloriesPerServing", "calories"),
+        "number_of_votes": _get(d, "numberOfVotes", "number_of_votes"),
+        "calories_per_serving": nutrition.get("calories_per_serving"),
+        "categories": categories,
+        "instructions": instructions,
+        "nutrition": nutrition,
         "ingredients": [ingredient_to_dict(ing) for ing in parse_ingredients(ingredients or [])],
     }
+    if ingredient_groups:
+        result["ingredient_groups"] = ingredient_groups
     scaled = _get(d, "scaled_ingredients")
     if scaled is not None:
         result["scaled_ingredients"] = [ingredient_to_dict(ing) for ing in parse_ingredients(scaled)]
@@ -763,15 +902,17 @@ def _normalize_loyalty_timeline(timeline: Any) -> dict[str, Any]:
     levels = []
     for lvl in d.get("levels") or []:
         if isinstance(lvl, dict):
-            levels.append({
-                "id": lvl.get("id"),
-                "label": lvl.get("label") or "",
-                "current": lvl.get("current") if lvl.get("current") is not None else False,
-                "amount_required": lvl.get("amount_required", lvl.get("amountRequired", 0.0)),
-                "amount_remaining": lvl.get("amount_remaining", lvl.get("amountRemaining", 0.0)),
-                "percentage": lvl.get("percentage", 0.0),
-                "monetary_earnings": lvl.get("monetary_earnings", lvl.get("monetaryEarnings", 0.0)),
-            })
+            levels.append(
+                {
+                    "id": lvl.get("id"),
+                    "label": lvl.get("label") or "",
+                    "current": lvl.get("current") if lvl.get("current") is not None else False,
+                    "amount_required": lvl.get("amount_required", lvl.get("amountRequired", 0.0)),
+                    "amount_remaining": lvl.get("amount_remaining", lvl.get("amountRemaining", 0.0)),
+                    "percentage": lvl.get("percentage", 0.0),
+                    "monetary_earnings": lvl.get("monetary_earnings", lvl.get("monetaryEarnings", 0.0)),
+                }
+            )
         else:
             levels.append(_plain(lvl))
     return {
@@ -910,9 +1051,7 @@ def _normalize_global_search_response(data: dict[str, Any]) -> dict[str, Any]:
                 "servings": item.get("servings"),
                 "rating": item.get("averageRating"),
                 "url": safe_coop_url(item.get("url"), item.get("id")),
-                "ingredients": [
-                    ing.get("name") for ing in item.get("ingredients", []) if ing.get("name")
-                ],
+                "ingredients": [ing.get("name") for ing in item.get("ingredients", []) if ing.get("name")],
             }
             for item in data.get("recipesResults", {}).get("items", [])
         ],
@@ -931,22 +1070,15 @@ def _normalize_global_search_response(data: dict[str, Any]) -> dict[str, Any]:
 
 def _normalize_purchase_history(history: Any) -> dict[str, Any]:
     """Normalize purchase history."""
-    purchases = getattr(history, "purchases", None) or (
-        history.get("purchases", []) if isinstance(history, dict) else []
-    )
+    purchases = getattr(history, "purchases", None) or (history.get("purchases", []) if isinstance(history, dict) else [])
     return {
         "purchases": [
             {
-                "date": getattr(p, "date", None)
-                or (p.get("date") if isinstance(p, dict) else None),
-                "store_id": getattr(p, "store_id", None)
-                or (p.get("storeId") if isinstance(p, dict) else None),
-                "store_name": getattr(p, "store_name", None)
-                or (p.get("storeName") if isinstance(p, dict) else None),
-                "total_amount": getattr(p, "total_amount", None)
-                or (p.get("totalAmount") if isinstance(p, dict) else None),
-                "items": getattr(p, "items", None)
-                or (p.get("items", []) if isinstance(p, dict) else []),
+                "date": getattr(p, "date", None) or (p.get("date") if isinstance(p, dict) else None),
+                "store_id": getattr(p, "store_id", None) or (p.get("storeId") if isinstance(p, dict) else None),
+                "store_name": getattr(p, "store_name", None) or (p.get("storeName") if isinstance(p, dict) else None),
+                "total_amount": getattr(p, "total_amount", None) or (p.get("totalAmount") if isinstance(p, dict) else None),
+                "items": getattr(p, "items", None) or (p.get("items", []) if isinstance(p, dict) else []),
             }
             for p in purchases
         ],

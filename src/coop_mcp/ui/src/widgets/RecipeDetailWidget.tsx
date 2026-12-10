@@ -47,16 +47,21 @@ export function getRecipeTheme(categories: string[] | undefined): string {
 
 interface Recipe {
   id: number | string;
+  recipe_id?: number | string;
   name: string;
   description?: string;
   url?: string;
   image?: string;
+  image_url?: string;
+  imageUrl?: string;
   rating?: number;
-  servings?: number;
+  difficulty?: string;
+  servings?: number | string;
   categories?: string[];
-  cook_time?: number;
-  prep_time?: number;
-  total_time?: number;
+  cook_time?: number | string;
+  cooking_time_minutes?: number;
+  prep_time?: number | string;
+  total_time?: number | string;
   oven_temp?: number;
   ingredients?: any[];
   ingredient_groups?: Array<{ name: string; ingredients: any[] }>;
@@ -65,7 +70,9 @@ interface Recipe {
     protein_gram?: number;
     carb_gram?: number;
     fat_gram?: number;
+    calories_per_serving?: number;
   };
+  calories_per_serving?: number;
 }
 
 interface ScaledIngredientGroup {
@@ -99,8 +106,8 @@ export function RecipeDetailWidget({ initialArgs, initialResult }: RecipeDetailW
   const { callTool, loading, lastError, isConnected } = useMcpTool();
   const [error, setError] = useState<string | null>(null);
   const [recipe, setRecipe] = useState<RecipeDetailResult | null>(null);
-  const [currentServings, setCurrentServings] = useState<number>(initialArgs?.servings || 0);
-  const [originalServings, setOriginalServings] = useState<number>(0);
+  const [currentServings, setCurrentServings] = useState<number | string>(initialArgs?.servings || 0);
+  const [originalServings, setOriginalServings] = useState<number | string>(0);
   const [isScaled, setIsScaled] = useState(false);
   const [scalingInProgress, setScalingInProgress] = useState(false);
 
@@ -179,8 +186,9 @@ export function RecipeDetailWidget({ initialArgs, initialResult }: RecipeDetailW
     }
   }, [recipe, originalServings, scalingInProgress, callTool]);
 
-  const formatTime = (minutes?: number) => {
+  const formatTime = (minutes?: number | string) => {
     if (!minutes) return '—';
+    if (typeof minutes === 'string') return minutes;
     const h = Math.floor(minutes / 60);
     const m = minutes % 60;
     return h > 0 ? `${h}h ${m}min` : `${m}min`;
@@ -188,24 +196,27 @@ export function RecipeDetailWidget({ initialArgs, initialResult }: RecipeDetailW
 
   const formatQuantity = (ing: any) => {
     if (ing.scaled_quantity_text) return ing.scaled_quantity_text;
-    if (ing.quantity_min !== undefined && ing.quantity_max !== undefined) {
+    if (ing.quantity_min !== undefined && ing.quantity_min !== null && ing.quantity_max !== undefined && ing.quantity_max !== null) {
       if (ing.quantity_min === ing.quantity_max) {
         return `${ing.quantity_min}${ing.unit ? ` ${ing.unit}` : ''}`;
       }
-      return `${ing.quantity_min}-${ing.quantity_max}${ing.unit ? ` ${ing.unit}` : ''}`;
+      return `${ing.quantity_min}–${ing.quantity_max}${ing.unit ? ` ${ing.unit}` : ''}`;
     }
-    if (ing.quantity_min !== undefined) {
+    if (ing.quantity_min !== undefined && ing.quantity_min !== null) {
       return `${ing.quantity_min}${ing.unit ? ` ${ing.unit}` : ''}`;
     }
-    return '—';
+    return 'enligt originalreceptet';
   };
 
   const renderIngredient = (ing: any) => (
     <Flex align="center" gap="2" key={ing.key || ing.name} className="py-1">
-      <Text size="sm" color="secondary" className="w-24 shrink-0">
+      <Text size="sm" color="primary" className="flex-1">
         {ing.prefix ? `${ing.prefix} ` : ''}{ing.name}
+        {ing.original_text && ing.original_text !== ing.name && ing.quantity_min == null && (
+          <Text size="xs" color="secondary"> — {ing.original_text}</Text>
+        )}
       </Text>
-      <Text size="sm" weight="medium" color="primary" className="flex-1 text-right">
+      <Text size="sm" weight="medium" color="primary" className="shrink-0 text-right">
         {formatQuantity(ing)}
       </Text>
     </Flex>
@@ -262,9 +273,9 @@ export function RecipeDetailWidget({ initialArgs, initialResult }: RecipeDetailW
       <div className="widget-main p-4">
         <div className="space-y-6 max-w-3xl mx-auto">
           {/* Header with image */}
-          {recipe.image && (
+          {(recipe.image ?? recipe.image_url ?? recipe.imageUrl) && (
             <div className="relative h-48 w-full rounded-lg overflow-hidden">
-              <img src={recipe.image} alt={recipe.name} className="w-full h-full object-cover" />
+              <img src={recipe.image ?? recipe.image_url ?? recipe.imageUrl} alt={recipe.name} className="w-full h-full object-cover" />
             </div>
           )}
 
@@ -273,10 +284,15 @@ export function RecipeDetailWidget({ initialArgs, initialResult }: RecipeDetailW
             <Text weight="bold" size="2xl" className="mb-2">{recipe.name}</Text>
             {recipe.description && <Text color="secondary" className="mb-4">{recipe.description}</Text>}
             {recipe.url && (
-              <Button color="secondary" variant="ghost" size="sm" onClick={() => window.open(recipe.url, '_blank')}>
+              <Button color="secondary" variant="ghost" size="sm" onClick={() => window.open(recipe.url, '_blank', 'noopener')}>
                 <Icon name="externalLink" size={14} className="mr-1" />
                 Visa på Coop.se
               </Button>
+            )}
+            {recipe.difficulty && (
+              <Badge color="secondary" variant="soft" size="md" className="ml-2">
+                {recipe.difficulty}
+              </Badge>
             )}
           </div>
 
@@ -303,16 +319,16 @@ export function RecipeDetailWidget({ initialArgs, initialResult }: RecipeDetailW
                 {formatTime(recipe.total_time)}
               </Badge>
             )}
-            {recipe.cook_time && (
+            {(recipe.cook_time ?? recipe.cooking_time_minutes) !== undefined && (recipe.cook_time ?? recipe.cooking_time_minutes) !== null && (
               <Badge color="secondary" variant="soft" size="md">
                 <Icon name="clock" size={12} className="mr-1" />
-                Tillagning: {formatTime(recipe.cook_time)}
+                Tillagning: {typeof (recipe.cook_time ?? recipe.cooking_time_minutes) === 'string' ? (recipe.cook_time ?? recipe.cooking_time_minutes) : formatTime((recipe.cook_time ?? recipe.cooking_time_minutes) as number)}
               </Badge>
             )}
-            {recipe.prep_time && (
+            {recipe.prep_time !== undefined && recipe.prep_time !== null && recipe.prep_time !== '' && (
               <Badge color="secondary" variant="soft" size="md">
                 <Icon name="clock" size={12} className="mr-1" />
-                Förberedelse: {formatTime(recipe.prep_time)}
+                Förberedelse: {typeof recipe.prep_time === 'string' ? recipe.prep_time : formatTime(recipe.prep_time)}
               </Badge>
             )}
             {recipe.oven_temp && (
@@ -337,7 +353,7 @@ export function RecipeDetailWidget({ initialArgs, initialResult }: RecipeDetailW
                     Justera portioner:
                   </Text>
                   <Flex align="center" gap="2">
-                    <Button color="secondary" variant="outline" size="sm" onClick={() => handleScale(Math.max(1, currentServings - 1))} disabled={scalingInProgress || currentServings <= 1}>
+                    <Button color="secondary" variant="outline" size="sm" onClick={() => handleScale(Math.max(1, Number(currentServings) - 1))} disabled={scalingInProgress || Number(currentServings) <= 1}>
                       <Icon name="chevronLeft" size={16} />
                     </Button>
                     <Input
@@ -354,13 +370,13 @@ export function RecipeDetailWidget({ initialArgs, initialResult }: RecipeDetailW
                       className="w-20 text-center"
                       size="sm"
                     />
-                    <Button color="secondary" variant="outline" size="sm" onClick={() => handleScale(Math.min(50, currentServings + 1))} disabled={scalingInProgress || currentServings >= 50}>
+                    <Button color="secondary" variant="outline" size="sm" onClick={() => handleScale(Math.min(50, Number(currentServings) + 1))} disabled={scalingInProgress || Number(currentServings) >= 50}>
                       <Icon name="chevronRight" size={16} />
                     </Button>
                   </Flex>
                 </Flex>
                 {isScaled && (
-                  <Button color="secondary" variant="ghost" size="sm" onClick={() => handleScale(originalServings)}>
+                  <Button color="secondary" variant="ghost" size="sm" onClick={() => handleScale(Number(originalServings))}>
                     Återställ till original ({originalServings})
                   </Button>
                 )}

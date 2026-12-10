@@ -47,19 +47,38 @@ interface SearchParams {
 }
 
 interface SearchResultData {
-  items: Array<{
+  items?: Array<{
     id: number | string;
     name: string;
     description?: string;
     url?: string;
     image?: string;
+    image_url?: string;
     rating?: number;
-    cooking_time?: number;
-    servings?: number;
+    cooking_time?: number | string;
+    cooking_time_minutes?: number;
+    difficulty?: string;
+    servings?: number | string;
+    categories?: string[];
+  }>;
+  recipes?: Array<{
+    id: number | string;
+    name: string;
+    description?: string;
+    url?: string;
+    image?: string;
+    image_url?: string;
+    rating?: number;
+    cooking_time?: number | string;
+    cooking_time_minutes?: number;
+    difficulty?: string;
+    servings?: number | string;
     categories?: string[];
   }>;
   total: number;
+  returned?: number;
   categories?: string[];
+  facets?: unknown;
   filter_metadata?: Record<string, unknown>;
 }
 

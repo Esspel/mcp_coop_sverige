@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
 import aiohttp
@@ -10,6 +11,148 @@ from coop_api import CoopAsyncClient as CoopAsyncClientBase
 from coop_api.exceptions import CoopAPIError
 
 logger = logging.getLogger(__name__)
+
+
+def _parse_minutes(value: Any) -> int | None:
+    """Parse '30 minuter' / '45 min' / 30 / '1 timme 15 min' to minutes, else None."""
+    if isinstance(value, (int, float)):
+        return int(value) if value > 0 else None
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = value.strip().lower()
+    hours = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:timme|timmar|tider|h)\b", text)
+    minutes = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:minuter|min)\b", text)
+    if hours or minutes:
+        total = 0.0
+        if hours:
+            total += float(hours.group(1).replace(",", ".")) * 60
+        if minutes:
+            total += float(minutes.group(1).replace(",", "."))
+        return int(total) if total > 0 else None
+    bare = re.search(r"^\s*(\d+(?:[.,]\d+)?)\s*$", text)
+    return int(float(bare.group(1).replace(",", "."))) if bare else None
+
+
+def _item_rating(item: dict[str, Any]) -> float | None:
+    """Rating where 0/missing votes mean unrated (None), never a low score."""
+    raw = item.get("averageRating", item.get("average_rating", item.get("rating")))
+    votes = item.get("number_of_votes", item.get("numberOfVotes"))
+    if votes == 0:
+        return None
+    if isinstance(raw, (int, float)) and raw > 0:
+        return float(raw)
+    return None
+
+
+def _item_time_minutes(item: dict[str, Any]) -> int | None:
+    for key in ("cooking_time", "cookingTime", "total_time", "totalTime"):
+        parsed = _parse_minutes(item.get(key))
+        if parsed is not None:
+            return parsed
+    return None
+
+
+def _item_text(item: dict[str, Any]) -> str:
+    parts: list[str] = []
+    name = item.get("name")
+    if isinstance(name, str):
+        parts.append(name)
+    categories = item.get("categories") or []
+    if isinstance(categories, list):
+        for c in categories:
+            if isinstance(c, str):
+                parts.append(c)
+            elif isinstance(c, dict):
+                for v in (c.get("value"), c.get("name"), c.get("item")):
+                    if isinstance(v, str):
+                        parts.append(v)
+                        break
+    ingredients = item.get("ingredients") or []
+    if isinstance(ingredients, list):
+        for ing in ingredients:
+            if isinstance(ing, str):
+                parts.append(ing)
+            elif isinstance(ing, dict) and isinstance(ing.get("name"), str):
+                parts.append(ing["name"])
+    return " ".join(parts).lower()
+
+
+def _field_values(item: dict[str, Any], field: str | None) -> list[str]:
+    if field in (None, "categories", "category"):
+        values: list[str] = []
+        for c in item.get("categories") or []:
+            if isinstance(c, str):
+                values.append(c)
+            elif isinstance(c, dict):
+                for v in (c.get("value"), c.get("name"), c.get("item")):
+                    if isinstance(v, str):
+                        values.append(v)
+                        break
+        return values
+    if field == "ingredients":
+        values = []
+        for ing in item.get("ingredients") or []:
+            if isinstance(ing, str):
+                values.append(ing)
+            elif isinstance(ing, dict) and isinstance(ing.get("name"), str):
+                values.append(ing["name"])
+        return values
+    if field == "name":
+        name = item.get("name")
+        return [name] if isinstance(name, str) and name else []
+    return []
+
+
+def _cond_match(item: dict[str, Any], cond: dict[str, Any]) -> bool:
+    """Match one {field, value} condition (or plain string) against a search item.
+
+    fields: ingredients | categories (alias category/meal_type/difficulty/
+    special_diet) | name | <any> (free text over name+categories+ingredients).
+    """
+    if isinstance(cond, str):
+        field, value = None, cond
+    elif isinstance(cond, dict):
+        field = cond.get("field") or cond.get("attribute") or cond.get("attributeName")
+        value = cond.get("value") or cond.get("values") or cond.get("item") or cond.get("name") or ""
+        if isinstance(value, list):
+            return any(_cond_match(item, {"field": field, "value": v}) for v in value)
+    else:
+        return False
+    if not isinstance(value, str) or not value.strip():
+        return False
+    needle = value.strip().lower()
+    if field in ("meal_type", "difficulty", "special_diet", "specialDiet"):
+        field = "categories"
+    if field in ("ingredients", "categories", "category", "name"):
+        values = _field_values(item, field)
+        return any(needle == v.strip().lower() for v in values) or any(needle in v.lower() for v in values)
+    return needle in _item_text(item)
+
+
+def _facet_group_values(data: dict[str, Any], label: str) -> list[str]:
+    """Values under one facet group label (real nested tree; legacy fallback)."""
+    values: list[str] = []
+    seen: set[str] = set()
+
+    def _walk(nodes: Any) -> None:
+        for node in nodes or []:
+            if not isinstance(node, dict):
+                continue
+            _walk(node.get("categories"))
+            name = node.get("item") or node.get("value") or node.get("name")
+            if isinstance(name, str) and name and name not in seen:
+                seen.add(name)
+                values.append(name)
+
+    for facet in (data.get("results") or {}).get("facets") or []:
+        if not isinstance(facet, dict):
+            continue
+        for entry in facet.get("items") or []:
+            if isinstance(entry, dict) and (entry.get("item") == label or entry.get("name") == label):
+                _walk(entry.get("categories") or [])
+        if facet.get("name") == label:
+            _walk(facet.get("values") or [])
+    return values
 
 
 def _to_dict(obj: Any) -> dict[str, Any]:
@@ -28,14 +171,13 @@ def _to_dict(obj: Any) -> dict[str, Any]:
 class CoopAsyncClient:
     """Wrapper providing the interface expected by the MCP service layer.
 
-    This is a thin wrapper that delegates all API calls to the coop-api library.
-    Local filtering logic has been removed - filtering should be done server-side.
-    The underlying coop-api library handles subscription keys internally based on the API endpoint.
+    Upstream search supports only query + categories server-side, so all
+    other recipe filters are applied client-side in search_recipes (they
+    cannot see beyond the returned page). The underlying coop-api library
+    handles subscription keys internally based on the API endpoint.
     """
 
-    def __init__(
-        self, session: aiohttp.ClientSession | None = None, session_cookie: str = ""
-    ) -> None:
+    def __init__(self, session: aiohttp.ClientSession | None = None, session_cookie: str = "") -> None:
         """Initialize the wrapper.
 
         Args:
@@ -83,7 +225,7 @@ class CoopAsyncClient:
     async def search_recipes(
         self,
         query: str = "",
-        limit: int = 20,
+        limit: int | None = 20,
         ingredients: list[str] | None = None,
         category: str | None = None,
         meal_type: list[str] | None = None,
@@ -95,71 +237,59 @@ class CoopAsyncClient:
         should: list[dict[str, Any]] | None = None,
         must_not: list[dict[str, Any]] | None = None,
         sort_by: str | None = None,
+        exclude_ids: list[int | str] | None = None,
     ) -> dict[str, Any]:
         """Search recipes using public endpoint (no session cookie required).
 
-        Note: Upstream library only supports query and category filters server-side.
-        Other filters (ingredients, meal_type, difficulty, etc.) are applied client-side.
+        Upstream supports only query and category server-side; every other
+        filter is applied client-side to the returned page. Upstream
+        ``count`` is left as the total match count; how many recipes are
+        actually returned is len(results.items) after filtering.
         """
         client = await self._ensure_client()
         categories = [category] if category else None
         result = await client.search_recipes(query=query, categories=categories)
         raw = getattr(result, "raw", result)
         if not isinstance(raw, dict):
-            return {}
+            return {"results": {"count": 0, "items": [], "facets": []}}
 
-        # Client-side filtering for parameters upstream doesn't support
-        items = raw.get("results", {}).get("items", [])
+        items = raw.get("results", {}).get("items", []) or []
 
         if ingredients:
-            items = [
-                item
-                for item in items
-                if any(ing.lower() in (item.get("name") or "").lower() for ing in ingredients)
-            ]
-
+            items = [it for it in items if any(_cond_match(it, {"field": "ingredients", "value": ing}) for ing in ingredients)]
         if meal_type:
-            items = [
-                item
-                for item in items
-                if any(mt.lower() in (item.get("meal_type") or "").lower() for mt in meal_type)
-            ]
-
+            items = [it for it in items if any(_cond_match(it, {"field": "categories", "value": mt}) for mt in meal_type)]
         if difficulty:
-            items = [
-                item
-                for item in items
-                if difficulty.lower() in (item.get("difficulty") or "").lower()
-            ]
-
-        if max_time_minutes is not None:
-            items = [
-                item
-                for item in items
-                if (item.get("cooking_time") or 0) <= max_time_minutes
-            ]
-
-        if min_rating is not None:
-            items = [
-                item
-                for item in items
-                if (item.get("average_rating") or 0) >= min_rating
-            ]
-
+            items = [it for it in items if _cond_match(it, {"field": "categories", "value": difficulty})]
         if special_diet:
-            items = [
-                item
-                for item in items
-                if any(sd.lower() in (item.get("special_diet") or "").lower() for sd in special_diet)
-            ]
+            items = [it for it in items if any(_cond_match(it, {"field": "categories", "value": sd}) for sd in special_diet)]
+        if max_time_minutes is not None:
+            items = [it for it in items if (t := _item_time_minutes(it)) is not None and t <= max_time_minutes]
+        if min_rating is not None:
+            items = [it for it in items if (r := _item_rating(it)) is not None and r >= min_rating]
+        if must:
+            items = [it for it in items if all(_cond_match(it, c) for c in must)]
+        if should:
+            items = [it for it in items if any(_cond_match(it, c) for c in should)]
+        if must_not:
+            items = [it for it in items if not any(_cond_match(it, c) for c in must_not)]
+        if exclude_ids:
+            excluded = {str(i) for i in exclude_ids}
+            items = [it for it in items if str(it.get("id")) not in excluded]
 
-        # Apply limit
+        if sort_by == "rating":
+            items = sorted(items, key=lambda it: (_item_rating(it) is None, -(_item_rating(it) or 0)))
+        elif sort_by in ("cooking_time", "time"):
+            items = sorted(items, key=lambda it: (_item_time_minutes(it) is None, _item_time_minutes(it) or 0))
+        elif sort_by == "name":
+            items = sorted(items, key=lambda it: str(it.get("name") or "").lower())
+
+        if limit is None:
+            limit = 20
         if limit:
             items = items[:limit]
 
-        # Rebuild response with filtered items
-        raw["results"]["items"] = items
-        raw["results"]["count"] = len(items)
+        raw = {**raw, "results": {**raw.get("results", {}), "items": items}}
         return raw
 
     # Global search - uses public endpoint
@@ -176,7 +306,7 @@ class CoopAsyncClient:
     ) -> dict[str, Any]:
         """Global search across products, recipes, and articles using public endpoint."""
         client = await self._ensure_client()
-        result = await client.global_search(
+        result = await client.global_search(  # type: ignore[attr-defined]
             query=query,
             store=store,
             results_take=results_take,
@@ -197,9 +327,7 @@ class CoopAsyncClient:
             return result.to_dict()
         return _to_dict(result)
 
-    async def get_recipes_by_external_ids(
-        self, external_ids: list[int | str]
-    ) -> list[dict[str, Any]]:
+    async def get_recipes_by_external_ids(self, external_ids: list[int | str]) -> list[dict[str, Any]]:
         """Get multiple recipes by external IDs.
 
         shortcut: upstream joins IDs as ``recipeIds=a,b`` which Coop rejects
@@ -267,18 +395,67 @@ class CoopAsyncClient:
         result = await client.search_recipes(query="")
         return self._facet_names(getattr(result, "raw", result), ("categories", "category"))
 
+    @staticmethod
+    def _facet_groups(raw: Any) -> dict[str, list[str]]:
+        """Group facet values by their top-level label (Typ av rätt, Måltid, …).
+
+        Real shape: results.facets[0].items = [{item: "Typ av rätt",
+        categories: [{item, categories:[...]}]}, ...]. Empty groups omitted.
+        """
+        groups: dict[str, list[str]] = {}
+        if not isinstance(raw, dict):
+            return groups
+        for facet in (raw.get("results") or {}).get("facets") or []:
+            if not isinstance(facet, dict):
+                continue
+            for entry in facet.get("items") or []:
+                if not isinstance(entry, dict):
+                    continue
+                label = entry.get("item") or entry.get("name") or ""
+                values: list[str] = []
+                seen: set[str] = set()
+
+                def _walk(nodes: Any) -> None:
+                    for node in nodes or []:
+                        if not isinstance(node, dict):
+                            continue
+                        _walk(node.get("categories"))
+                        name = node.get("item") or node.get("value") or node.get("name")
+                        if isinstance(name, str) and name and name not in seen:
+                            seen.add(name)
+                            values.append(name)
+
+                _walk(entry.get("categories") or [])
+                if label and values:
+                    groups.setdefault(str(label), []).extend(values)
+            legacy_name = facet.get("name")
+            if legacy_name:
+                legacy_values = CoopAsyncClient._facet_names(raw, (str(legacy_name),))
+                if legacy_values:
+                    groups.setdefault(str(legacy_name), []).extend(legacy_values)
+        return groups
+
     async def get_filter_metadata(self) -> dict[str, list[str]]:
-        """Get filter metadata. Only ``categories`` facet is returned upstream;
-        other keys stay empty lists (documented, not faked)."""
+        """Get filter metadata: grouped facet values plus legacy aliases
+        (categories/meal_types/difficulties/special_diets)."""
         client = await self._ensure_client()
         result = await client.search_recipes(query="")
         raw = getattr(result, "raw", result)
-        return {
-            "categories": self._facet_names(raw, ("categories", "category")),
-            "meal_types": self._facet_names(raw, ("meal_type", "mealTypes")),
-            "difficulties": self._facet_names(raw, ("difficulty", "difficulties")),
-            "special_diets": self._facet_names(raw, ("special_diet", "specialDiets")),
-        }
+        groups = self._facet_groups(raw)
+        aliases = {"categories": "Typ av rätt", "meal_types": "Måltid", "difficulties": "Svårighetsgrad", "special_diets": "Specialkost"}
+        for alias, source in aliases.items():
+            if source in groups:
+                groups[alias] = groups[source]
+        if "Vegetariskt/veganskt" in groups:
+            merged = list(groups.get("special_diets", []))
+            merged.extend(v for v in groups["Vegetariskt/veganskt"] if v not in merged)
+            groups["special_diets"] = merged
+            groups.setdefault("special_diet", merged)
+        legacy_sources = {"categories": ("categories", "category"), "meal_types": ("meal_type", "mealTypes"), "difficulties": ("difficulty", "difficulties"), "special_diets": ("special_diet", "specialDiets")}
+        for key, names in legacy_sources.items():
+            if key not in groups or not groups[key]:
+                groups[key] = self._facet_names(raw, names)
+        return groups
 
     # ------------------------------------------------------------------
     # Static helpers for filter metadata extraction (delegate to _facet_names)
@@ -303,7 +480,15 @@ class CoopAsyncClient:
 
     @staticmethod
     def extract_special_diets(data: dict[str, Any]) -> list[str]:
-        return CoopAsyncClient._extract(data, "special_diet", "specialDiets")
+        """Values under Specialkost + Vegetariskt/veganskt (legacy: special_diet)."""
+        values = _facet_group_values(data, "Specialkost") + _facet_group_values(data, "Vegetariskt/veganskt") + CoopAsyncClient._extract(data, "special_diet", "specialDiets")
+        seen: set[str] = set()
+        unique: list[str] = []
+        for value in values:
+            if value not in seen:
+                seen.add(value)
+                unique.append(value)
+        return unique
 
     # Store lookup - uses public endpoint
     async def get_stores_by_coordinates(self, latitude: float, longitude: float) -> list[dict[str, Any]]:
@@ -419,9 +604,7 @@ class CoopAsyncClient:
             external_ingredient_id=external_ingredient_id,
         )
 
-    async def delete_item_from_shopping_list(
-        self, shopping_list_id: str | int, product_id: str | int | list[str | int]
-    ) -> Any:
+    async def delete_item_from_shopping_list(self, shopping_list_id: str | int, product_id: str | int | list[str | int]) -> Any:
         """Delete shopping list item (requires session cookie)."""
         client = await self._ensure_client()
         return await client.delete_item_from_shopping_list(
@@ -435,9 +618,7 @@ class CoopAsyncClient:
         return await client.execute_shopping_list_actions(actions)
 
     # Personal offers - requires authentication
-    async def get_personal_offers(
-        self, store_ledger: str | int | None = None
-    ) -> list[dict[str, Any]]:
+    async def get_personal_offers(self, store_ledger: str | int | None = None) -> list[dict[str, Any]]:
         """Get personal offers (requires session cookie)."""
         client = await self._ensure_client()
         result = await client.get_personal_offers(store_ledger=store_ledger)

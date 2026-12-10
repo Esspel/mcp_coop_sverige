@@ -52,28 +52,41 @@ export function getRecipeTheme(categories: string[] | undefined): string {
 }
 
 interface Recipe {
-  id: number | string;
+  id?: number | string;
+  recipe_id?: number | string;
   name: string;
   description?: string;
   url?: string;
   image?: string;
+  image_url?: string;
   rating?: number;
-  servings?: number;
+  difficulty?: string;
+  servings?: number | string;
   categories?: string[];
-  cook_time?: number;
-  prep_time?: number;
-  total_time?: number;
+  cook_time?: number | string;
+  cooking_time_minutes?: number;
+  prep_time?: number | string;
+  prep_time_minutes?: number;
+  total_time?: number | string;
   ingredients_count?: number;
+  ingredients?: any[];
+  calories_per_serving?: number;
   nutrition?: {
     protein_gram?: number;
     carb_gram?: number;
     fat_gram?: number;
+    calories_per_serving?: number;
   };
+}
+
+function recipeId(r: Recipe): string {
+  return String(r.id ?? r.recipe_id ?? r.name);
 }
 
 interface ComparisonResult {
   recipes: Recipe[];
-  total: number;
+  total?: number;
+  count?: number;
   comparison?: {
     common: Record<string, any>;
     differences: Record<string, Record<string, any>>;
@@ -150,8 +163,7 @@ export function RecipeComparisonWidget({ initialArgs, initialResult }: Compariso
       compareRecipes(initialArgs.recipe_ids);
     } else if (initialResult) {
       setComparisonData(initialResult);
-      // Extract recipe IDs from initial result
-      setSelectedRecipeIds(initialResult.recipes.map((r) => r.id));
+      setSelectedRecipeIds(initialResult.recipes.map((r) => r.id ?? r.recipe_id ?? r.name));
     }
   }, []); // Only run once on mount
 
@@ -161,20 +173,47 @@ export function RecipeComparisonWidget({ initialArgs, initialResult }: Compariso
     }
   }, [selectedRecipeIds, compareRecipes]);
 
-  const formatTime = (minutes?: number) => {
-    if (!minutes) return '—';
-    const h = Math.floor(minutes / 60);
-    const m = minutes % 60;
+  const formatTime = (value?: number | string) => {
+    if (value === undefined || value === null || value === '') return '—';
+    if (typeof value === 'string') return value;
+    if (!value) return '—';
+    const h = Math.floor(value / 60);
+    const m = value % 60;
     return h > 0 ? `${h}h ${m}min` : `${m}min`;
   };
 
-  const getDifficultyLabel = (time?: number) => {
-    if (!time) return '—';
-    if (time <= 20) return 'Snabb';
-    if (time <= 45) return 'Enkel';
-    if (time <= 90) return 'Medel';
-    return 'Avancerad';
-  };
+  const recipeTime = (r: Recipe) => r.total_time ?? r.cooking_time_minutes ?? r.cook_time;
+  const recipePrep = (r: Recipe) => r.prep_time ?? r.prep_time_minutes;
+  const recipeCook = (r: Recipe) => r.cook_time ?? r.cooking_time_minutes;
+  const recipeImage = (r: Recipe) => r.image ?? r.image_url;
+  const recipeCalories = (r: Recipe) => r.nutrition?.calories_per_serving ?? r.calories_per_serving;
+
+  const handleAddFromSearch = useCallback(async () => {
+    const query = searchQuery.trim();
+    if (!query) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const found = await callTool<{ recipes?: Recipe[]; items?: Recipe[] }>('search_recipes', { query, limit: 5 });
+      if (found.isError || !found.data) {
+        setError(found.error || 'Sökningen misslyckades');
+        return;
+      }
+      const candidates = found.data.recipes ?? found.data.items ?? [];
+      const next = candidates.find((c) => !selectedRecipeIds.includes(c.id ?? c.recipe_id ?? c.name));
+      if (!next) {
+        setError('Inga nya recept hittades för den sökningen');
+        return;
+      }
+      const nextIds = [...selectedRecipeIds, next.id ?? next.recipe_id ?? next.name];
+      setSelectedRecipeIds(nextIds);
+      await compareRecipes(nextIds);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Sökningen misslyckades');
+    } finally {
+      setLoading(false);
+    }
+  }, [searchQuery, selectedRecipeIds, callTool, compareRecipes]);
 
   if (loading || toolLoading) {
     return (
@@ -225,6 +264,15 @@ export function RecipeComparisonWidget({ initialArgs, initialResult }: Compariso
                 className="flex-1 min-w-[250px]"
               />
               <Button
+                color="secondary"
+                variant="outline"
+                onClick={handleAddFromSearch}
+                disabled={!searchQuery.trim() || loading || selectedRecipeIds.length >= 5}
+                size="lg"
+              >
+                Lägg till översta träffen
+              </Button>
+              <Button
                 color="primary"
                 variant="solid"
                 onClick={handleCompare}
@@ -238,17 +286,17 @@ export function RecipeComparisonWidget({ initialArgs, initialResult }: Compariso
             {selectedRecipeIds.length > 0 && comparisonData && (
               <Flex gap="2" wrap="wrap">
                 {comparisonData.recipes
-                  .filter((r) => selectedRecipeIds.includes(r.id))
+                  .filter((r) => selectedRecipeIds.some((id) => String(id) === recipeId(r)))
                   .map((recipe) => (
                     <Badge
-                      key={recipe.id}
+                      key={recipeId(recipe)}
                       color="secondary"
                       variant="soft"
                       size="md"
                       className="gap-1"
                     >
-                      {recipe.image && (
-                        <img src={recipe.image} alt="" className="w-5 h-5 rounded" />
+                      {recipeImage(recipe) && (
+                        <img src={recipeImage(recipe)} alt="" className="w-5 h-5 rounded" />
                       )}
                       {recipe.name}
                     </Badge>
@@ -272,11 +320,11 @@ export function RecipeComparisonWidget({ initialArgs, initialResult }: Compariso
             {/* Recipe Overview Cards */}
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
               {comparisonData.recipes.map((recipe) => (
-                <Card key={recipe.id} className={`comparison-card ${getRecipeTheme(recipe.categories)}`}>
-                  {recipe.image && (
+                <Card key={recipeId(recipe)} className={`comparison-card ${getRecipeTheme(recipe.categories)}`}>
+                  {recipeImage(recipe) && (
                     <div className="relative h-32 w-full overflow-hidden rounded-t-lg">
                       <img
-                        src={recipe.image}
+                        src={recipeImage(recipe)}
                         alt={recipe.name}
                         className="w-full h-full object-cover"
                       />
@@ -285,19 +333,19 @@ export function RecipeComparisonWidget({ initialArgs, initialResult }: Compariso
                   <CardContent className="p-3">
                     <CardTitle className="text-sm line-clamp-2 mb-2">{recipe.name}</CardTitle>
                     <Flex gap="1" wrap="wrap" className="mb-2">
-                      {recipe.servings && (
+                      {recipe.servings !== undefined && recipe.servings !== '' && recipe.servings !== null && (
                         <Badge color="secondary" variant="soft" size="sm">
                           <Icon name="users" size={10} className="mr-1" />
                           {recipe.servings}p
                         </Badge>
                       )}
-                      {recipe.total_time && (
+                      {recipeTime(recipe) !== undefined && recipeTime(recipe) !== null && recipeTime(recipe) !== '' && (
                         <Badge color="secondary" variant="soft" size="sm">
                           <Icon name="clock" size={10} className="mr-1" />
-                          {formatTime(recipe.total_time)}
+                          {formatTime(recipeTime(recipe))}
                         </Badge>
                       )}
-                      {recipe.rating && (
+                      {recipe.rating !== undefined && recipe.rating !== null && recipe.rating > 0 && (
                         <Badge color="warning" variant="soft" size="sm">
                           <Icon name="star" size={10} className="mr-1" />
                           {recipe.rating.toFixed(1)}
@@ -326,7 +374,7 @@ export function RecipeComparisonWidget({ initialArgs, initialResult }: Compariso
                       <TableRow>
                         <TableHead>Egenskap</TableHead>
                         {comparisonData.recipes.map((recipe) => (
-                          <TableHead key={recipe.id} className="text-center">
+                          <TableHead key={recipeId(recipe)} className="text-center">
                             <Text weight="medium" size="sm">{recipe.name}</Text>
                           </TableHead>
                         ))}
@@ -339,7 +387,7 @@ export function RecipeComparisonWidget({ initialArgs, initialResult }: Compariso
                           <Text weight="medium" size="sm">Portioner</Text>
                         </TableCell>
                         {comparisonData.recipes.map((recipe) => (
-                          <TableCell key={recipe.id} className="text-center">
+                          <TableCell key={recipeId(recipe)} className="text-center">
                             {recipe.servings ?? '—'}
                           </TableCell>
                         ))}
@@ -351,61 +399,61 @@ export function RecipeComparisonWidget({ initialArgs, initialResult }: Compariso
                           <Text weight="medium" size="sm">Total tid</Text>
                         </TableCell>
                         {comparisonData.recipes.map((recipe) => (
-                          <TableCell key={recipe.id} className="text-center">
-                            {formatTime(recipe.total_time)}
+                          <TableCell key={recipeId(recipe)} className="text-center">
+                            {formatTime(recipeTime(recipe))}
                           </TableCell>
                         ))}
                       </TableRow>
 
                       {/* Prep time */}
-                      {comparisonData.recipes.some((r) => r.prep_time) && (
+                      {comparisonData.recipes.some((r) => recipePrep(r) !== undefined && recipePrep(r) !== null && recipePrep(r) !== '') && (
                         <TableRow>
                           <TableCell>
                             <Text weight="medium" size="sm">Förberedelse</Text>
                           </TableCell>
                           {comparisonData.recipes.map((recipe) => (
-                            <TableCell key={recipe.id} className="text-center">
-                              {formatTime(recipe.prep_time)}
+                            <TableCell key={recipeId(recipe)} className="text-center">
+                              {formatTime(recipePrep(recipe))}
                             </TableCell>
                           ))}
                         </TableRow>
                       )}
 
                       {/* Cook time */}
-                      {comparisonData.recipes.some((r) => r.cook_time) && (
+                      {comparisonData.recipes.some((r) => recipeCook(r) !== undefined && recipeCook(r) !== null && recipeCook(r) !== '') && (
                         <TableRow>
                           <TableCell>
                             <Text weight="medium" size="sm">Tillagning</Text>
                           </TableCell>
                           {comparisonData.recipes.map((recipe) => (
-                            <TableCell key={recipe.id} className="text-center">
-                              {formatTime(recipe.cook_time)}
+                            <TableCell key={recipeId(recipe)} className="text-center">
+                              {formatTime(recipeCook(recipe))}
                             </TableCell>
                           ))}
                         </TableRow>
                       )}
 
-                      {/* Difficulty */}
+                      {/* Difficulty — only what Coop reports; never derived from time */}
                       <TableRow>
                         <TableCell>
                           <Text weight="medium" size="sm">Svårighet</Text>
                         </TableCell>
                         {comparisonData.recipes.map((recipe) => (
-                          <TableCell key={recipe.id} className="text-center">
-                            {getDifficultyLabel(recipe.total_time)}
+                          <TableCell key={recipeId(recipe)} className="text-center">
+                            {recipe.difficulty ?? '—'}
                           </TableCell>
                         ))}
                       </TableRow>
 
                       {/* Rating */}
-                      {comparisonData.recipes.some((r) => r.rating) && (
+                      {comparisonData.recipes.some((r) => r.rating !== undefined && r.rating !== null && r.rating > 0) && (
                         <TableRow>
                           <TableCell>
                             <Text weight="medium" size="sm">Betyg</Text>
                           </TableCell>
                           {comparisonData.recipes.map((recipe) => (
-                            <TableCell key={recipe.id} className="text-center">
-                              {recipe.rating ? (
+                            <TableCell key={recipeId(recipe)} className="text-center">
+                              {recipe.rating !== undefined && recipe.rating !== null && recipe.rating > 0 ? (
                                 <Flex align="center" justify="center" gap="1">
                                   <Icon name="star" size={12} className="text-warning" />
                                   {recipe.rating.toFixed(1)}
@@ -425,7 +473,7 @@ export function RecipeComparisonWidget({ initialArgs, initialResult }: Compariso
                             <Text weight="medium" size="sm">Kategorier</Text>
                           </TableCell>
                           {comparisonData.recipes.map((recipe) => (
-                            <TableCell key={recipe.id} className="text-center">
+                            <TableCell key={recipeId(recipe)} className="text-center">
                               {recipe.categories && recipe.categories.length > 0 ? (
                                 <Flex gap="1" justify="center" wrap="wrap">
                                   {recipe.categories.map((cat, idx) => (
@@ -450,7 +498,7 @@ export function RecipeComparisonWidget({ initialArgs, initialResult }: Compariso
                               <Text weight="medium" size="sm">Protein (g/portion)</Text>
                             </TableCell>
                             {comparisonData.recipes.map((recipe) => (
-                              <TableCell key={recipe.id} className="text-center">
+                              <TableCell key={recipeId(recipe)} className="text-center">
                                 {recipe.nutrition?.protein_gram ?? '—'}
                               </TableCell>
                             ))}
@@ -460,7 +508,7 @@ export function RecipeComparisonWidget({ initialArgs, initialResult }: Compariso
                               <Text weight="medium" size="sm">Kolhydrater (g/portion)</Text>
                             </TableCell>
                             {comparisonData.recipes.map((recipe) => (
-                              <TableCell key={recipe.id} className="text-center">
+                              <TableCell key={recipeId(recipe)} className="text-center">
                                 {recipe.nutrition?.carb_gram ?? '—'}
                               </TableCell>
                             ))}
@@ -470,7 +518,7 @@ export function RecipeComparisonWidget({ initialArgs, initialResult }: Compariso
                               <Text weight="medium" size="sm">Fett (g/portion)</Text>
                             </TableCell>
                             {comparisonData.recipes.map((recipe) => (
-                              <TableCell key={recipe.id} className="text-center">
+                              <TableCell key={recipeId(recipe)} className="text-center">
                                 {recipe.nutrition?.fat_gram ?? '—'}
                               </TableCell>
                             ))}
@@ -479,14 +527,27 @@ export function RecipeComparisonWidget({ initialArgs, initialResult }: Compariso
                       )}
 
                       {/* Ingredients count */}
-                      {comparisonData.recipes.some((r) => r.ingredients_count) && (
+                      {comparisonData.recipes.some((r) => r.ingredients_count !== undefined || (r.ingredients && r.ingredients.length > 0)) && (
                         <TableRow>
                           <TableCell>
                             <Text weight="medium" size="sm">Antal ingredienser</Text>
                           </TableCell>
                           {comparisonData.recipes.map((recipe) => (
-                            <TableCell key={recipe.id} className="text-center">
-                              {recipe.ingredients_count ?? '—'}
+                            <TableCell key={recipeId(recipe)} className="text-center">
+                              {recipe.ingredients_count ?? recipe.ingredients?.length ?? '—'}
+                            </TableCell>
+                          ))}
+                        </TableRow>
+                      )}
+
+                      {comparisonData.recipes.some((r) => recipeCalories(r) !== undefined && recipeCalories(r) !== null) && (
+                        <TableRow>
+                          <TableCell>
+                            <Text weight="medium" size="sm">Energi (kcal/portion)</Text>
+                          </TableCell>
+                          {comparisonData.recipes.map((recipe) => (
+                            <TableCell key={recipeId(recipe)} className="text-center">
+                              {recipeCalories(recipe) ?? '—'}
                             </TableCell>
                           ))}
                         </TableRow>
@@ -501,7 +562,7 @@ export function RecipeComparisonWidget({ initialArgs, initialResult }: Compariso
                                 <Text weight="medium" size="sm">{key}</Text>
                               </TableCell>
                               {comparisonData.recipes.map((recipe) => (
-                                <TableCell key={recipe.id} className="text-center">
+                                <TableCell key={recipeId(recipe)} className="text-center">
                                   {values[recipe.name] !== undefined
                                     ? String(values[recipe.name])
                                     : '—'}

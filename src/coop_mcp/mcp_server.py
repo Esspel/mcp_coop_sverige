@@ -94,15 +94,60 @@ def create_server() -> FastMCP:
     return mcp
 
 
+SERVER_INSTRUCTIONS = """Coop Sverige MCP server (Swedish user-facing text; recipe data comes from coop.se).
+
+RECIPE WORKFLOW
+1. Use search_recipes for discovery. Call get_recipe_filters / get_recipe_categories first when unsure which values exist — never invent filter values.
+2. Present only recipes the tools returned. Never fabricate recipes, ingredients, times, ratings or nutrition.
+3. `total` = upstream match count; `returned`/`recipes` = what this call actually returned. A client-side filter can make returned < total — say so, and offer to broaden rather
+than silently dropping requirements.
+4. De-duplicate by recipe id when presenting; keep variety.
+
+DIETARY RESTRICTIONS & ALLERGIES (highest priority)
+- Dietary/allergy requirements persist for the whole conversation and across searches. Never drop, weaken or replace one because a search returned nothing. Only the user can
+remove/change one, explicitly.
+- Distinguish labels from ingredient exclusions. Labels (vegetariskt, veganskt, glutenfritt, laktosfritt, mjölkproteinfritt, äggfritt, nötfritt, …) go in special_diet and/or
+category; concrete foods ("no mushrooms", "utan jordnötter") go in must_not with field "ingredients".
+- If a new request conflicts with an active restriction (e.g. "gluten-free chicken" then "make them vegetarian"), ask for clarification instead of silently changing requirements.
+- Coop matching is exact/substring on structured fields only: exclusion cannot catch hidden/derived ingredients (sauces, stocks, garnishes). NEVER claim a recipe is guaranteed
+allergen-free; always tell the user to verify the full ingredient list via get_recipe/get_recipe_ingredients.
+
+SEARCH INTERPRETATION
+- Prefer structured filters over free text; use the most specific field; don't duplicate one requirement in several params; don't add requirements the user didn't state. Free text
+(`query`) is for cuisine/flavour/style/concepts without a dedicated filter.
+- "easy chicken dinner" → difficulty="Enkel" (or categories Enkel/Snabb), ingredients=["kyckling"], query="middag" only if needed. "Italian and creamy" → query="italienskt krämigt"
+(no dedicated cuisine filter). "chicken or salmon" → should=[{field:ingredients,value:kyckling},{field:ingredients,value:lax}] or ingredients (OR). "no mushrooms" →
+must_not=[{field:ingredients,value:svamp}]. "quick vegetarian" → special_diet=["Vegetariskt"], max_time_minutes≈30. "using potatoes and carrots" → ingredients=["potatis","morot"]
+(OR semantics). Ambiguous mood requests ("something for a cold evening") → one broad search, no invented restrictions.
+- must = all conditions required (AND). should = at least one (OR; recipes matching none are excluded). must_not = none may match (NOT). ingredients = at least one listed (OR).
+category/meal_type/difficulty/special_diet match against the recipe's flat categories list. Different filter groups combine with AND.
+- All filters except query/category are applied client-side to the single page Coop returns — they cannot see beyond it. If results are empty, retry broader (drop
+optional/preference filters first, never dietary ones) and report what changed.
+- Ranking: mandatory requirements first, then stated preferences, then relevance; rating only as a tiebreak unless the user asked for highly rated (then sort_by="rating" or
+min_rating). Rating 0 or null = unrated, NOT a bad rating — never rank unrated below rated-by-default without saying so. sort_by: "rating" | "cooking_time" | "name".
+- Refinement: use exclude_ids with previously shown ids to get more results without repeats; keep every active requirement when re-searching.
+
+MEAL PLANNING
+- Three courses: search each course separately (meal_type/categories Förrätt, Huvudrätt, Efterrätt), common dietary rules on every search, course-specific rules only on that
+course; vary main ingredient, lighter starter before heavier main, complementary dessert.
+- Weekly plan: one search per day/meal, same dietary rules everywhere, vary proteins and meal types, replace a single recipe via exclude_ids without changing the rest of the plan.
+Never invent recipes to fill a plan.
+
+INGREDIENTS & SCALING
+- get_recipe_ingredients preserves groups, original quantities/units and textual amounts; missing quantity ≠ zero. Don't merge incompatible units; don't assume servings.
+- scale_recipe: original servings come from the recipe (`servings`); if absent the tool errors — ask the user, never invent a baseline. Non-numeric/textual quantities ("en nypa",
+"ca 1 msk") pass through unscaled; units are preserved.
+
+LOYALTY / LISTS / OFFERS / STORES
+- Shopping-list, offer, loyalty and purchase tools require authentication; on auth errors explain that COOP_SESSION_COOKIE must be configured instead of retrying. Confirm before
+destructive list/offer changes."""
+
+
 # Create FastMCP server instance with FastMCPApp provider
 mcp = FastMCP(
     name="Coop Recept",
     lifespan=lifespan,
-    instructions=(
-        "Coop Sverige recipe tools. "
-        "Search recipes, get details, scale ingredients, compare recipes, "
-        "manage shopping lists, loyalty balance, personal offers, and stores."
-    ),
+    instructions=SERVER_INSTRUCTIONS,
 )
 
 # Add FastMCPApp as a provider so its tools/resources are available
@@ -163,11 +208,14 @@ async def health_check(request: Request) -> JSONResponse:
 @mcp.tool(
     name="search_recipes",
     description=(
-        "Search Coop recipes by query, ingredients, and/or category "
-        "with advanced Must/Should/MustNot filter logic. "
-        "Returns structured search results with recipe IDs, names, descriptions, "
-        "images, ratings, cooking times, servings, and URLs. "
-        "Also displays an interactive search results UI in MCP Apps-compatible hosts."
+        "Search Coop recipes. Prefer structured filters over free text; use `query` only for cuisine/flavour/style with no dedicated filter. "
+        "Semantics: must=AND (all), should=OR (at least one; none-matching excluded), must_not=NOT (none), ingredients=at least one (OR), "
+        "category/meal_type/difficulty/special_diet match the recipe's categories list (OR within a group, AND across groups). "
+        "must/should/must_not items are objects {field, value} (field: ingredients|categories|name; plain strings = free text) or {field, values}. "
+        "Only query+category are server-side at Coop; all other filters run client-side over the returned page, so empty results ≠ no such recipes exist — broaden optional filters first, never dietary ones. "
+        "Dietary labels go in special_diet; concrete excluded foods in must_not[{field:ingredients}]. Never claim allergen-free. "
+        "Response: total=upstream matches, returned=len(recipes) (de-duplicated). exclude_ids hides already-shown recipes. sort_by: rating|cooking_time|name (rating 0/null = unrated). "
+        "Shows interactive search UI in MCP Apps hosts. Use get_recipe_filters for valid values before filtering."
     ),
     meta=SEARCH_UI_META,
 )
@@ -185,6 +233,7 @@ async def search_recipes(
     must: list[dict[str, Any]] | None = None,
     should: list[dict[str, Any]] | None = None,
     must_not: list[dict[str, Any]] | None = None,
+    exclude_ids: list[int | str] | None = None,
 ) -> dict[str, Any]:
 
     if query and len(query) > 200:
@@ -209,6 +258,7 @@ async def search_recipes(
             must=must,
             should=should,
             must_not=must_not,
+            exclude_ids=exclude_ids,
         )
         return result
     except CoopAPIError as e:
@@ -222,9 +272,9 @@ async def search_recipes(
 @mcp.tool(
     name="get_recipe",
     description=(
-        "Get full recipe details by ID or URL. Returns structured recipe data "
-        "with ingredients, instructions, nutrition info, images, and metadata. "
-        "Also displays an interactive recipe detail UI in MCP Apps-compatible hosts."
+        "Get full recipe details by recipe_id or Coop url (exactly one). Returns name, description, image, servings, "
+        "times, difficulty, rating, categories, instructions, nutrition (only when present; 0/absent = not provided), flat ingredients plus ingredient_groups when the recipe has parts. "
+        "Use before claiming anything about allergens, servings or nutrition. Also shows the interactive detail UI."
     ),
     meta=RECIPE_DETAIL_UI_META,
 )
@@ -249,9 +299,9 @@ async def get_recipe(
 @mcp.tool(
     name="get_recipe_ingredients",
     description=(
-        "Get parsed ingredient list for a recipe by ID or URL. "
-        "Returns structured ingredients with quantities, units, and notes. "
-        "Useful for shopping list generation."
+        "Get parsed ingredients for one recipe by recipe_id or url. Each item: original_text, name, quantity_min/quantity_max (ranges kept), unit, prefix (ca/cirka), scalable. "
+        "Missing/textual quantities (e.g. 'en nypa', 'smör till stekning', quantity 0) are non-scalable and must not be treated as zero or invented. "
+        "Use for shopping lists and allergy verification; do not merge incompatible units."
     ),
 )
 async def get_recipe_ingredients(
@@ -275,9 +325,9 @@ async def get_recipe_ingredients(
 @mcp.tool(
     name="scale_recipe",
     description=(
-        "Scale recipe ingredients to different serving count. "
-        "Returns scaled ingredient quantities and measurements. "
-        "Also updates the interactive recipe detail UI in MCP Apps-compatible hosts."
+        "Scale a recipe's ingredients to `servings` (target count, positive int) by recipe_id or url; returns original_servings, target_servings and scaled_ingredients with units preserved. "
+        "If the recipe has no usable original servings the tool errors — ask the user for the intended baseline, never invent one. "
+        "Textual/missing quantities pass through unscaled (scalable=false). Also updates the interactive detail UI."
     ),
     meta=RECIPE_DETAIL_UI_META,
 )
@@ -308,10 +358,9 @@ async def scale_recipe(
 @mcp.tool(
     name="compare_recipes",
     description=(
-        "Compare multiple recipes side by side. "
-        "Returns structured comparison data with ingredients, nutrition, "
-        "cooking times, and ratings. "
-        "Also displays an interactive comparison UI in MCP Apps-compatible hosts."
+        "Compare 2-5 recipes by recipe_ids or urls (same-kind list; do not mix). Returns per-recipe details (ingredients, servings, times, difficulty, rating, nutrition when present) "
+        "plus comparison.common (fields identical in all recipes + shared_ingredients) and comparison.differences. Missing fields stay absent — never infer difficulty from cooking time or compare incompatible units. "
+        "Also shows the interactive comparison UI."
     ),
     meta=RECIPE_COMPARISON_UI_META,
 )
@@ -343,7 +392,7 @@ async def compare_recipes(
 
 @mcp.tool(
     name="get_recipe_categories",
-    description="Get available recipe categories from Coop.",
+    description="List Coop recipe categories (from search facets). Call before using category= in search_recipes instead of guessing values.",
 )
 async def get_recipe_categories() -> dict[str, Any]:
     try:
@@ -360,8 +409,8 @@ async def get_recipe_categories() -> dict[str, Any]:
 @mcp.tool(
     name="get_recipe_filters",
     description=(
-        "Get available recipe filter options "
-        "(categories, meal types, difficulties, special diets)."
+        "Get valid filter values grouped by facet (Typ av rätt, Specialkost, Måltid, Svårighetsgrad, Vegetariskt/veganskt, Ingrediens, Tillagningssätt, Världens mat). "
+        "Call before searching with category/meal_type/difficulty/special_diet; values are Swedish labels exactly as Coop stores them (e.g. 'vegetariskt (lakto-ovo)')."
     ),
 )
 async def get_recipe_filters() -> dict[str, Any]:
@@ -383,10 +432,7 @@ async def get_recipe_filters() -> dict[str, Any]:
 
 @mcp.tool(
     name="get_loyalty_balance",
-    description=(
-        "Get Coop loyalty balance (MedMera points, cash balance, "
-        "and membership tier info). Requires session cookie authentication."
-    ),
+    description=("Get Coop loyalty balance (MedMera points, cash balance, and membership tier info). Requires session cookie authentication."),
 )
 async def get_loyalty_balance() -> dict[str, Any]:
     try:
@@ -402,10 +448,7 @@ async def get_loyalty_balance() -> dict[str, Any]:
 
 @mcp.tool(
     name="get_loyalty_summary",
-    description=(
-        "Get yearly loyalty summary with total points earned, spent, "
-        "and purchase statistics. Requires session cookie authentication."
-    ),
+    description=("Get yearly loyalty summary with total points earned, spent, and purchase statistics. Requires session cookie authentication."),
 )
 async def get_loyalty_summary(year: int | None = None) -> dict[str, Any]:
     try:
@@ -423,10 +466,7 @@ async def get_loyalty_summary(year: int | None = None) -> dict[str, Any]:
 
 @mcp.tool(
     name="get_loyalty_timeline",
-    description=(
-        "Get loyalty timeline with recent transactions, points events, "
-        "and rewards history. Requires session cookie authentication."
-    ),
+    description=("Get loyalty timeline with recent transactions, points events, and rewards history. Requires session cookie authentication."),
 )
 async def get_loyalty_timeline(limit: int = 50) -> dict[str, Any]:
     try:
@@ -449,9 +489,7 @@ async def get_loyalty_timeline(limit: int = 50) -> dict[str, Any]:
 
 @mcp.tool(
     name="get_shopping_lists",
-    description=(
-        "Get all shopping lists for the authenticated user. Requires session cookie authentication."
-    ),
+    description=("Get all shopping lists for the authenticated user. Requires session cookie authentication."),
 )
 async def get_shopping_lists() -> dict[str, Any]:
     try:
@@ -586,9 +624,7 @@ async def delete_shopping_list_item(
 
 @mcp.tool(
     name="toggle_shopping_list_item",
-    description=(
-        "Toggle checked state of a shopping list item. Requires session cookie authentication."
-    ),
+    description=("Toggle checked state of a shopping list item. Requires session cookie authentication."),
 )
 async def toggle_shopping_list_item(
     shopping_list_id: str | int,
@@ -612,10 +648,7 @@ async def toggle_shopping_list_item(
 
 @mcp.tool(
     name="execute_shopping_list_actions",
-    description=(
-        "Execute multiple shopping list actions in batch (add, update, delete items). "
-        "Requires session cookie authentication."
-    ),
+    description=("Execute multiple shopping list actions in batch (add, update, delete items). Requires session cookie authentication."),
 )
 async def execute_shopping_list_actions(
     actions: list[dict[str, Any]],
@@ -636,9 +669,7 @@ async def execute_shopping_list_actions(
 
 @mcp.tool(
     name="add_offer_to_shopping_list",
-    description=(
-        "Add a personal offer to a shopping list. Requires session cookie authentication."
-    ),
+    description=("Add a personal offer to a shopping list. Requires session cookie authentication."),
 )
 async def add_offer_to_shopping_list(
     shopping_list_id: str | int,
@@ -665,9 +696,7 @@ async def add_offer_to_shopping_list(
 
 @mcp.tool(
     name="get_personal_offers",
-    description=(
-        "Get personal offers for the authenticated user. Requires session cookie authentication."
-    ),
+    description=("Get personal offers for the authenticated user. Requires session cookie authentication."),
 )
 async def get_personal_offers(
     category: str | None = None,
@@ -691,9 +720,7 @@ async def get_personal_offers(
 
 @mcp.tool(
     name="activate_offer",
-    description=(
-        "Activate a personal offer by identifier. Requires session cookie authentication."
-    ),
+    description=("Activate a personal offer by identifier. Requires session cookie authentication."),
 )
 async def activate_offer(identifier: str) -> dict[str, Any]:
     if not identifier:
@@ -712,9 +739,7 @@ async def activate_offer(identifier: str) -> dict[str, Any]:
 
 @mcp.tool(
     name="deactivate_offer",
-    description=(
-        "Deactivate a personal offer by identifier. Requires session cookie authentication."
-    ),
+    description=("Deactivate a personal offer by identifier. Requires session cookie authentication."),
 )
 async def deactivate_offer(identifier: str) -> dict[str, Any]:
     if not identifier:
@@ -738,9 +763,7 @@ async def deactivate_offer(identifier: str) -> dict[str, Any]:
 
 @mcp.tool(
     name="get_favorite_stores",
-    description=(
-        "Get favorite stores for the authenticated user. Requires session cookie authentication."
-    ),
+    description=("Get favorite stores for the authenticated user. Requires session cookie authentication."),
 )
 async def get_favorite_stores() -> dict[str, Any]:
     try:
@@ -798,9 +821,7 @@ async def get_store_info(ledger_account_number: str | int) -> dict[str, Any]:
 )
 async def get_sorting_groups(store_ledger_account_number: str | int) -> dict[str, Any]:
     try:
-        result = await service.get_sorting_groups(
-            store_ledger_account_number=store_ledger_account_number
-        )
+        result = await service.get_sorting_groups(store_ledger_account_number=store_ledger_account_number)
         return result
     except CoopAPIError as e:
         logger.error("Coop API error in get_sorting_groups: %s", e)
@@ -817,9 +838,7 @@ async def get_sorting_groups(store_ledger_account_number: str | int) -> dict[str
 
 @mcp.tool(
     name="get_purchase_history",
-    description=(
-        "Get purchase history for the authenticated user. Requires session cookie authentication."
-    ),
+    description=("Get purchase history for the authenticated user. Requires session cookie authentication."),
 )
 async def get_purchase_history(
     year: int,
