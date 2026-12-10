@@ -232,6 +232,20 @@ function strList(data: unknown, ...keys: string[]): string[] {
   return [];
 }
 
+/** Image with https normalization + consistent branded fallback on error/missing. */
+function RecipeImage({ src, name, className }: { src?: string; name: string; className: string }) {
+  const [failed, setFailed] = useState(false);
+  const url = src?.startsWith('http://') ? `https://${src.slice(7)}` : src;
+  if (!url || failed) {
+    return (
+      <div className={`rv-img-placeholder ${className}`} aria-hidden="true">
+        <Icon name="bookOpen" size={32} />
+      </div>
+    );
+  }
+  return <img src={url} alt={name} className={className} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />;
+}
+
 // ---------- component ----------
 
 type View = 'search' | 'detail' | 'compare';
@@ -606,6 +620,10 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
 
     return (
       <div className="widget-main rv-pad">
+        <div className="rv-brand">
+          <span className="rv-brand-name">Coop Recept</span>
+          <span className="rv-brand-sub">Sök, jämför och skala recept från Coop</span>
+        </div>
         <Card className="mb-6">
           <CardContent className="p-4">
             <form
@@ -616,7 +634,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
               className="space-y-4"
             >
               <Flex gap="2" wrap="wrap">
-                <Flex className="flex-1" style={{ minWidth: '280px' }} gap="2">
+                <Flex className="flex-1" style={{ minWidth: 'min(280px, 100%)' }} gap="2">
                   <Input
                     type="search"
                     placeholder="Sök recept (t.ex. tacos, lax, vegetariskt)..."
@@ -799,21 +817,15 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
               const inCompare = compareIds.includes(key);
               return (
                 <Card key={key} className="recipe-card h-full">
-                  {img ? (
-                    <div className="relative h-40 w-full overflow-hidden rounded-t-lg">
-                      <img src={img} alt={recipe.name} className="w-full h-full object-cover" loading="lazy" />
-                      {rated(recipe) !== undefined && (
-                        <div className="absolute bottom-2 right-2 bg-white/90 backdrop-blur-sm rounded-full px-2 py-1 text-xs font-medium flex items-center gap-1">
-                          <Icon name="star" size={12} className="text-warning" />
-                          {rated(recipe)!.toFixed(1)}
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="rv-img-placeholder" aria-hidden="true">
-                      <Icon name="bookOpen" size={32} />
-                    </div>
-                  )}
+                  <div className="relative">
+                    <RecipeImage src={img} name={recipe.name} className="rv-card-img" />
+                    {rated(recipe) !== undefined && (
+                      <div className="absolute bottom-2 right-2 rv-rating-chip">
+                        <Icon name="star" size={12} />
+                        {rated(recipe)!.toFixed(1)}
+                      </div>
+                    )}
+                  </div>
                   <CardContent className="p-4 flex flex-col flex-1">
                     <CardTitle className="text-base line-clamp-2 mb-2">{recipe.name}</CardTitle>
                     {present(recipe.description) && (
@@ -933,11 +945,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
       <div className="widget-main rv-pad">
         {back}
         <div className="space-y-6 max-w-3xl mx-auto">
-          {img && (
-            <div className="relative h-56 sm:h-72 w-full rounded-lg overflow-hidden">
-              <img src={img} alt={detail.name} className="w-full h-full object-cover" />
-            </div>
-          )}
+          <RecipeImage src={img} name={detail.name} className="rv-hero-img" />
 
           <div>
             <Text weight="bold" size="2xl" className="mb-2">{detail.name}</Text>
@@ -1136,11 +1144,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 mb-6">
           {recs.map((r) => (
             <Card key={recipeKey(r)} className="comparison-card h-full">
-              {recipeImage(r) && (
-                <div className="relative h-32 w-full overflow-hidden rounded-t-lg">
-                  <img src={recipeImage(r)} alt={r.name} className="w-full h-full object-cover" />
-                </div>
-              )}
+              <RecipeImage src={recipeImage(r)} name={r.name} className="rv-compare-img" />
               <CardContent className="p-4">
                 <CardTitle className="text-base line-clamp-2 mb-2">{r.name}</CardTitle>
                 <Flex gap="1" wrap="wrap">

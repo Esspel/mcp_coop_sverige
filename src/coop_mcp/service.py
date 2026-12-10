@@ -726,6 +726,15 @@ async def get_purchase_history(
 # ============================================================
 
 
+def _https_image_url(value: Any) -> str | None:
+    """Upstream imageUrls are http:// (e.g. res.cloudinary.com) — blocked as
+    mixed content in the HTTPS MCP-App iframe; the hosts serve HTTPS fine."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    url = value.strip()
+    return f"https://{url[7:]}" if url.startswith("http://") else url
+
+
 def _first(item: dict[str, Any], *keys: str) -> Any:
     """First non-None value among keys (0/'' preserved — unlike `or` chains)."""
     for key in keys:
@@ -790,7 +799,7 @@ def _normalize_search_response(data: dict[str, Any]) -> dict[str, Any]:
             if key in seen_ids:
                 continue
             seen_ids.add(key)
-        image = _first(item, "imageUrl", "image_url", "image")
+        image = _https_image_url(_first(item, "imageUrl", "image_url", "image"))
         raw_time = _first(item, "cookingTime", "cooking_time", "totalTime", "total_time")
         recipes.append(
             {
@@ -842,7 +851,7 @@ def _normalize_detail_response(detail: Any) -> dict[str, Any]:
     d = _plain(detail) if not isinstance(detail, dict) else detail
     ingredients = _detail_ingredients(d) if isinstance(d, dict) else []
     servings = _get(d, "servings", "numberOfServings", "yieldValue", "yield_value")
-    image = _get(d, "imageUrl", "image_url", "image")
+    image = _https_image_url(_get(d, "imageUrl", "image_url", "image"))
 
     # Ingredient groups from recipePart[] (part name preserved).
     ingredient_groups: list[dict[str, Any]] = []

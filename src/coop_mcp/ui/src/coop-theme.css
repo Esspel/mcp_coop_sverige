@@ -910,3 +910,51 @@ body {
     min-width: 100%;
   }
 }
+
+/* Map Coop palette onto SDK tokens (--color-background-primary-solid,
+   --color-surface, --color-ring) that apps-sdk-ui actually reads. */
+:root {
+  --font-sans: 'Coop Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+  --color-text: #38332E;
+  --color-text-secondary: #5a544e;
+  --color-text-tertiary: #8a847e;
+  --color-surface: #ffffff;
+  --color-surface-secondary: #FBF8F4;
+  --color-surface-tertiary: #EFE9E1;
+  --color-surface-elevated: #ffffff;
+  --color-border: #E2D8CA;
+  --color-border-subtle: #EFE9E1;
+  --color-ring: #008A14;
+  --color-background-primary-solid: #008A14;
+  --color-background-primary-solid-hover: #007a11;
+  --color-background-primary-solid-active: #006a0f;
+  --color-text-primary-solid: #ffffff;
+  --color-background-success-solid: #008A14;
+  --color-background-success-solid-hover: #007a11;
+  --color-background-success-solid-active: #006a0f;
+  --color-text-success-solid: #ffffff;
+  --color-background-secondary-soft: #EFE9E1;
+  --color-background-secondary-soft-hover: #E2D8CA;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-text: #f5f3ef;
+    --color-surface: #24221f;
+    --color-surface-secondary: #1a1a18;
+    --color-surface-elevated: #2d2a27;
+    --color-border: #4a4540;
+  }
+}
+body, .recipe-viewer { font-family: var(--font-sans); background: #FBF8F4; }
+.rv-brand { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 4px 0 16px; }
+.rv-brand-name { font-size: 28px; font-weight: 800; color: #003D09; letter-spacing: -0.02em; }
+.rv-brand-sub { font-size: 14px; color: #5a544e; }
+.rv-card-img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: #EFE9E1; border-radius: 12px 12px 0 0; }
+.rv-hero-img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: #EFE9E1; border-radius: 12px; }
+.rv-compare-img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: #EFE9E1; border-radius: 12px 12px 0 0; }
+.rv-img-placeholder.rv-card-img, .rv-img-placeholder.rv-compare-img { display: flex; align-items: center; justify-content: center; color: #8a847e; }
+.rv-img-placeholder.rv-hero-img { display: flex; align-items: center; justify-content: center; color: #8a847e; min-height: 180px; }
+.rv-rating-chip { display: inline-flex; align-items: center; gap: 4px; background: rgba(255,255,255,.92); border-radius: 9999px; padding: 4px 8px; font-size: 12px; font-weight: 600; color: #38332E; }
+.rv-field { min-width: min(200px, 100%); }
+.rv-hint-xs { min-width: min(300px, 100%); }
+img { max-width: 100%; }

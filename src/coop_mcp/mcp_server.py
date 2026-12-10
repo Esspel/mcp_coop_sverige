@@ -203,7 +203,11 @@ if (_bundled_skill := _load_skill()) is not None:
 # ============================================================
 
 
-@mcp.resource(RECIPE_VIEWER_URI, mime_type=RESOURCE_MIME_TYPE)
+@mcp.resource(
+    RECIPE_VIEWER_URI,
+    mime_type=RESOURCE_MIME_TYPE,
+    app=AppConfig(csp=ResourceCSP(resource_domains=_RECIPE_IMAGE_DOMAINS)),
+)
 async def recipe_viewer_ui() -> str:
     """Return the unified recipe viewer UI (search, detail, compare)."""
     if _UI_DIST_DIR.exists():
@@ -326,9 +330,8 @@ async def search_recipes(
     description=(
         "Get full recipe details by recipe_id or Coop url (exactly one). Returns name, description, image, servings, "
         "times, difficulty, rating, categories, instructions, nutrition (only when present; 0/absent = not provided), flat ingredients plus ingredient_groups when the recipe has parts. "
-        "Use before claiming anything about allergens, servings or nutrition. Also shows the interactive detail UI."
+        "Use before claiming anything about allergens, servings or nutrition."
     ),
-    meta=RECIPE_VIEWER_UI_META,
 )
 async def get_recipe(
     recipe_id: int | str | None = None,
@@ -389,9 +392,8 @@ async def get_recipe_ingredients(
         "returns original_servings, target_servings, scaled_ingredients and scaled_ingredient_groups "
         "(recipe parts preserved) with units preserved. Exactly one of recipe_id/url. "
         "If the recipe has no usable original servings the tool errors — ask the user for the intended baseline, never invent one. "
-        "Textual/missing quantities pass through unscaled (scalable=false). Also updates the interactive detail UI."
+        "Textual/missing quantities pass through unscaled (scalable=false)."
     ),
-    meta=RECIPE_VIEWER_UI_META,
 )
 async def scale_recipe(
     servings: int,
@@ -423,10 +425,8 @@ async def scale_recipe(
     name="compare_recipes",
     description=(
         "Compare 2-5 recipes by recipe_ids or urls (same-kind list; do not mix). Returns per-recipe details (ingredients, servings, times, difficulty, rating, nutrition when present) "
-        "plus comparison.common (fields identical in all recipes + shared_ingredients) and comparison.differences. Missing fields stay absent — never infer difficulty from cooking time or compare incompatible units. "
-        "Also shows the interactive comparison UI."
+        "plus comparison.common (fields identical in all recipes + shared_ingredients) and comparison.differences. Missing fields stay absent — never infer difficulty from cooking time or compare incompatible units."
     ),
-    meta=RECIPE_VIEWER_UI_META,
 )
 async def compare_recipes(
     recipe_ids: list[int | str] | None = None,

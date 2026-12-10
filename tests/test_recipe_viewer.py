@@ -1,36 +1,52 @@
-"""Unified recipe viewer: one ui:// resource, old widget URIs gone."""
+"""Unified recipe viewer: exactly one ui:// resource, only search_recipes
+advertises it; other recipe tools stay plain backend tools callable via
+callServerTool. Image CSP lives on the resource itself."""
 
 import pytest
 
-from coop_mcp.mcp_server import RECIPE_VIEWER_URI, mcp
+from coop_mcp.mcp_server import _RECIPE_IMAGE_DOMAINS, RECIPE_VIEWER_URI, mcp
+from coop_mcp.service import _https_image_url
 
 OLD_URIS = {"ui://coop/search", "ui://coop/detail", "ui://coop/compare"}
-VIEWER_TOOLS = {"search_recipes", "get_recipe", "scale_recipe", "compare_recipes"}
+UI_TOOLS = {"search_recipes"}
+BACKEND_TOOLS = {"get_recipe", "scale_recipe", "compare_recipes", "get_recipe_ingredients"}
 
 
 @pytest.mark.asyncio
 async def test_single_viewer_resource_registered():
     resources = await mcp.list_resources()
-    uris = {str(r.uri) for r in resources}
-    assert RECIPE_VIEWER_URI in uris
-    assert not (OLD_URIS & uris)
+    uris = [str(r.uri) for r in resources if str(r.uri).startswith("ui://")]
+    assert uris == [RECIPE_VIEWER_URI]
+    assert not (OLD_URIS & set(uris))
 
 
 @pytest.mark.asyncio
-async def test_recipe_tools_point_at_viewer_non_recipe_tools_do_not():
+async def test_only_search_recipes_advertises_viewer():
     tools = {t.name: t for t in await mcp.list_tools()}
-    for name in VIEWER_TOOLS:
-        ui = (tools[name].meta or {}).get("ui") or {}
-        assert ui.get("resourceUri") == RECIPE_VIEWER_URI, name
-        assert set(ui.get("visibility") or []) == {"model", "app"}, name
-    for name in ("get_recipe_ingredients", "get_recipe_categories", "get_recipe_filters", "get_shopping_lists"):
+    ui = (tools["search_recipes"].meta or {}).get("ui") or {}
+    assert ui.get("resourceUri") == RECIPE_VIEWER_URI
+    assert set(ui.get("visibility") or []) == {"model", "app"}
+    for name in BACKEND_TOOLS:
         ui = (tools[name].meta or {}).get("ui") or {}
         assert "resourceUri" not in ui, name
 
 
 @pytest.mark.asyncio
-async def test_viewer_resource_serves_built_html():
+async def test_viewer_resource_carries_image_csp_without_wildcard():
     result = await mcp.read_resource(RECIPE_VIEWER_URI)
-    content = result.contents[0].content  # type: ignore[attr-defined]
-    assert "<html" in content.lower()
-    assert "UI not built" not in content
+    content = result.contents[0]
+    assert "<html" in content.content.lower()
+    assert "UI not built" not in content.content
+    meta = content.meta or {}
+    csp = (meta.get("ui") or {}).get("csp") or {}
+    domains = csp.get("resourceDomains") or []
+    assert domains == _RECIPE_IMAGE_DOMAINS
+    assert "*" not in domains and all(d.startswith("https://") for d in domains)
+
+
+def test_https_image_url_normalization():
+    assert _https_image_url("http://res.cloudinary.com/coopsverige/image/upload/v1/x.jpg") == "https://res.cloudinary.com/coopsverige/image/upload/v1/x.jpg"
+    assert _https_image_url("https://example.com/x.jpg") == "https://example.com/x.jpg"
+    assert _https_image_url("") is None
+    assert _https_image_url(None) is None
+    assert _https_image_url(123) is None

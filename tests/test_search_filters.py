@@ -143,7 +143,7 @@ def test_normalize_detail_real_shape():
         "recipePart": [{"name": None, "ingredients": [{"name": "havredryck", "quantity": "6.0", "unit": "dl"}, {"name": "smör", "quantity": "0.0", "unit": ""}]}],
     }
     out = service._normalize_detail_response(detail)
-    assert out["image"] == "http://x/753899.jpg"
+    assert out["image"] == "https://x/753899.jpg"  # http upstream normalized for HTTPS iframe
     assert out["servings"] == 4.0
     assert out["cooking_time_minutes"] == 30
     assert out["instructions"] == ["Blanda allt.", "Stek pannkakor."]

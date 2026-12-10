@@ -185,20 +185,27 @@ built to a single `dist/index.html` with vite-plugin-singlefile) replaces the ol
 search/detail/compare widgets. The invoking tool selects the initial view and the
 app then navigates internally, calling the real tools via `callServerTool`:
 
-| Tool | Viewer view |
-|------|-------------|
-| `search_recipes` | Search (query, server-backed filters from `get_recipe_filters`/`get_recipe_categories`, sort) |
-| `get_recipe`, `scale_recipe` | Detail (image, rating+votes, times, nutrition, grouped ingredients, portion scaler → `scale_recipe`) |
-| `compare_recipes` | Comparison table (2–5 recipes picked in search) |
+Only `search_recipes` advertises the viewer (`_meta.ui.resourceUri`); inside the
+viewer, cards open detail and **Jämför** opens comparison, both via
+`callServerTool(get_recipe|scale_recipe|compare_recipes)` — no separate UI
+instances:
 
-All other tools (shopping lists, loyalty, offers, stores, purchase history,
-`get_recipe_ingredients`, categories/filters) stay plain text tools with no UI.
+| Viewer view | Entered from |
+|-------------|--------------|
+| Search (query, server-backed filters, sort) | `search_recipes` result |
+| Detail (image, rating+votes, times, nutrition, grouped ingredients, portion scaler) | card click → `get_recipe`/`scale_recipe` |
+| Comparison table (2–5 recipes picked in search) | **Jämför** → `compare_recipes` |
+
+`get_recipe`, `scale_recipe`, `compare_recipes`, `get_recipe_ingredients` and
+all other tools remain ordinary backend tools with no UI metadata.
 Branding uses the Coop palette (`#008A14`, `#8EF54F`, `#003D09`, `#38332E`,
 `#FBF8F4`, `#EFE9E1`, `#E2D8CA`) and the bundled Coop Sans variable font
 (`ui/assets/CoopSansVariableVF.woff2`, inlined by the single-file build).
 
 Build/run: `cd src/coop_mcp/ui && npm ci && npm run build` (Docker does this
 automatically). Recipe images require the CSP `resourceDomains` declared on the
-tool `_meta` (Coop CDNs). Verified locally via pytest + in-process MCP client;
-full rendering still needs a connected MCP Apps host (e.g. ChatGPT).
+UI resource `_meta` (Coop CDNs); upstream `http://` image URLs are normalized
+to `https://` in `service.py` (mixed content is blocked in HTTPS iframes).
+Verified locally via pytest; full rendering in ChatGPT still needs a connected
+MCP Apps host.
 
