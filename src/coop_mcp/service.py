@@ -241,22 +241,102 @@ async def search_recipes(
     return _normalize_search_response(result)
 
 
+def _norm_store_name(value: Any) -> str:
+    return " ".join(str(value or "").split()).casefold()
+
+
+def _store_ledger_str(value: Any) -> str:
+    """Ledger from a store item (int 75900 -> "075900"; id form works too)."""
+    if isinstance(value, int) and value > 0:
+        return str(value).zfill(6)
+    text = str(value or "").strip()
+    if text.isdigit():
+        return text.zfill(6)
+    match = re.search(r"(\d{4,6})\s*$", text)
+    return match.group(1).zfill(6) if match else ""
+
+
+async def resolve_store_ledger(
+    store_name: str | None = None,
+    store_ledger_account_number: str | int | None = None,
+) -> str:
+    """Resolve exactly one of a store name / 6-digit ledger to a 6-digit ledger string.
+
+    A direct 6-digit ledger passes through without a search. A name is
+    matched (case/whitespace-insensitive) against the public global-search
+    stores section: exact normalized match first, then unambiguous partial
+    (substring). Ambiguous or unmatched names raise ``ValueError`` listing
+    what matched — a ledger is never guessed.
+    """
+    if store_name and store_ledger_account_number not in (None, ""):
+        raise ValueError("Provide either store_name or store_ledger_account_number, not both")
+    if store_ledger_account_number not in (None, ""):
+        # Int ledgers lose the leading zero (75900 = "075900"); strings must be exactly six digits.
+        if isinstance(store_ledger_account_number, int) and not isinstance(store_ledger_account_number, bool):
+            ledger = str(store_ledger_account_number).zfill(6)
+            if not (ledger.isdigit() and len(ledger) == 6):
+                raise ValueError(f"store ledger account number must be six digits, got {store_ledger_account_number!r}")
+            return ledger
+        ledger = str(store_ledger_account_number).strip()
+        if not (ledger.isdigit() and len(ledger) == 6):
+            raise ValueError(f"store ledger account number must be six digits, got {store_ledger_account_number!r}")
+        return ledger
+    if not store_name or not str(store_name).strip():
+        raise ValueError("Either store_name or store_ledger_account_number must be provided")
+
+    client = get_client()
+    needle = _norm_store_name(store_name)
+    raw = await client.global_search(query=str(store_name).strip(), store="253000", stores_take=50, results_take=1, recipes_take=1, editorial_take=1, pointshop_take=1)
+    section = ((raw or {}).get("storesResults") or {}).get("results") or {}
+    stores: list[dict[str, Any]] = []
+    for item in section.get("items") or []:
+        if not isinstance(item, dict):
+            continue
+        ledger = _store_ledger_str(item.get("ledgerAccountNumber") or item.get("id"))
+        if ledger:
+            stores.append({"name": str(item.get("name") or ""), "ledger_account_number": ledger, "city": item.get("city"), "address": item.get("address")})
+    exact = [s for s in stores if _norm_store_name(s["name"]) == needle]
+    matches = exact or [s for s in stores if needle in _norm_store_name(s["name"])]
+    # Dedupe by ledger (exact branch wins over partial duplicates).
+    seen: set[str] = set()
+    unique: list[dict[str, Any]] = []
+    for s in matches:
+        if s["ledger_account_number"] not in seen:
+            seen.add(s["ledger_account_number"])
+            unique.append(s)
+    if len(unique) == 1:
+        return str(unique[0]["ledger_account_number"])
+    if len(unique) > 1:
+        listing = "; ".join(f"{s['name']} ({s['ledger_account_number']}{', ' + str(s['city']) if s.get('city') else ''})" for s in unique)
+        raise ValueError(f"Store name {store_name!r} is ambiguous; matching stores: {listing}. Be more specific or pass store_ledger_account_number.")
+    raise ValueError(f"No Coop store matched {store_name!r}")
+
+
 async def global_search(
     query: str = "",
-    store: str = "253000",
+    store: str | None = None,
+    store_name: str | None = None,
     results_take: int = 4,
+    stores_take: int = 4,
     recipes_take: int = 5,
     editorial_take: int = 4,
     pointshop_take: int = 6,
     include_food_boxes: bool = False,
     raw: bool = False,
 ) -> dict[str, Any]:
-    """Global search across products, recipes, and articles."""
+    """Global search across products, stores, recipes, editorial and pointshop."""
+    if not query or not str(query).strip():
+        raise ValueError("query must not be empty")
+    for label, take in (("results_take", results_take), ("stores_take", stores_take), ("recipes_take", recipes_take), ("editorial_take", editorial_take), ("pointshop_take", pointshop_take)):
+        if not isinstance(take, int) or isinstance(take, bool) or not 1 <= take <= 50:
+            raise ValueError(f"{label} must be an integer between 1 and 50")
+    resolved_store = await resolve_store_ledger(store_name=store_name, store_ledger_account_number=store) if (store_name or store) else "253000"
     client = get_client()
     result = await client.global_search(
-        query=query,
-        store=store,
+        query=str(query).strip(),
+        store=resolved_store,
         results_take=results_take,
+        stores_take=stores_take,
         recipes_take=recipes_take,
         editorial_take=editorial_take,
         pointshop_take=pointshop_take,
@@ -692,18 +772,63 @@ async def get_stores_by_coordinates(
     return {"stores": [_normalize_store(s) for s in stores]}
 
 
-async def get_store_info(ledger_account_number: str | int) -> dict[str, Any]:
-    """Get store info by ledger account number."""
+async def get_store_info(
+    ledger_account_number: str | int | None = None,
+    store_name: str | None = None,
+) -> dict[str, Any]:
+    """Get store info by 6-digit ledger number or by store name (resolved)."""
+    ledger = await resolve_store_ledger(store_name=store_name, store_ledger_account_number=ledger_account_number)
     client = get_client()
-    store = await client.get_store_info(ledger_account_number=ledger_account_number)
+    store = await client.get_store_info(ledger_account_number=ledger)
     return _normalize_store_info(store)
 
 
-async def get_sorting_groups(store_ledger_account_number: str | int) -> dict[str, Any]:
-    """Get sorting groups for a store."""
+async def get_sorting_groups(
+    store_ledger_account_number: str | int | None = None,
+    store_name: str | None = None,
+) -> dict[str, Any]:
+    """Get sorting groups (with their campaign deals) for a store, by ledger or name."""
+    ledger = await resolve_store_ledger(store_name=store_name, store_ledger_account_number=store_ledger_account_number)
     client = get_client()
-    groups = await client.get_sorting_groups(store_ledger_account_number=store_ledger_account_number)
-    return {"sorting_groups": [_normalize_sorting_group(g) for g in groups]}
+    groups = await client.get_sorting_groups(store_ledger_account_number=ledger)
+    return {"store_ledger_account_number": ledger, "sorting_groups": [_normalize_sorting_group(g) for g in groups]}
+
+
+async def get_store_offers(
+    store_name: str | None = None,
+    store_ledger_account_number: str | int | None = None,
+) -> dict[str, Any]:
+    """Get non-personal store offers/campaigns for one store (by name or ledger).
+
+    Uses the same upstream sorting-groups payload as ``get_sorting_groups``
+    but structures the campaigns/products inside each group. Personal member
+    offers live in ``get_personal_offers`` and are never mixed in here.
+    """
+    ledger = await resolve_store_ledger(store_name=store_name, store_ledger_account_number=store_ledger_account_number)
+    resolved_name: str | None = None
+    if store_name:
+        resolved_name = " ".join(str(store_name).split())
+    else:
+        try:
+            resolved_name = (_normalize_store_info(await get_client().get_store_info(ledger_account_number=ledger))).get("name")
+        except CoopAPIError:
+            resolved_name = None
+    client = get_client()
+    get_offers = getattr(client, "get_store_offers", None)
+    if callable(get_offers):
+        try:
+            groups = await get_offers(ledger)
+        except TypeError:
+            groups = await client.get_sorting_groups(store_ledger_account_number=ledger)
+    else:
+        groups = await client.get_sorting_groups(store_ledger_account_number=ledger)
+    normalized = [_normalize_sorting_group(g, with_deals=True) for g in groups]
+    return {
+        "store_ledger_account_number": ledger,
+        "store_name": resolved_name,
+        "sorting_groups": normalized,
+        "offers_count": sum(len(g.get("deals") or []) for g in normalized),
+    }
 
 
 # ============================================================
@@ -1095,61 +1220,194 @@ def _normalize_store_info(info: Any) -> dict[str, Any]:
     }
 
 
-def _normalize_sorting_group(group: Any) -> dict[str, Any]:
-    d = _plain(group) if not isinstance(group, dict) else group
+def _as_dict(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _normalize_deal(campaign: Any) -> dict[str, Any]:
+    """One non-personal deal/campaign. Fields mirror ``Deal.from_dict`` in coop-api."""
+    d = _plain(campaign) if not isinstance(campaign, dict) else campaign
+    content = _as_dict(d.get("content"))
+    price_info = _as_dict(d.get("priceInformation"))
+    splash = _as_dict(price_info.get("unifiedSplash"))
+    val, unit, tag = splash.get("value", ""), splash.get("unit", ""), splash.get("tag", "")
+    price = f"{val} {unit} {tag}".strip() if val else str(price_info.get("price") or price_info.get("discountValue") or "")
+    validity = _as_dict(d.get("validity"))
+    products = []
+    for item in d.get("clusterInteriorOffers") or d.get("clusterItems") or []:
+        if not isinstance(item, dict):
+            continue
+        ic = _as_dict(item.get("content"))
+        vol = " ".join(str(p) for p in (ic.get("weightVolume") or item.get("netVolume"), ic.get("netContentUnit")) if p).strip()
+        products.append(
+            {
+                "ean": item.get("externalId") or ic.get("externalId"),
+                "name": ic.get("title") or item.get("title"),
+                "brand": ic.get("brand"),
+                "volume": vol or None,
+                "campaign_id": item.get("campaignId") or item.get("id"),
+                "image_url": _https_image_url(ic.get("imageUrl") or item.get("image")),
+            }
+        )
     return {
+        "id": _get(d, "id"),
+        "campaign_id": _get(d, "campaignId", "id"),
+        "name": _get(d, "heading", "title", "name") or content.get("title") or "",
+        "brand": content.get("brand") or None,
+        "description": content.get("description") or None,
+        "price": price or None,
+        "is_member_price": bool(price_info.get("isMemberPrice")),
+        "comparison_price": price_info.get("comparativePriceText") or price_info.get("enrichedComparisonPrice") or content.get("comparativePriceText") or None,
+        "valid_from": _get(d, "validFrom", "startDate") or validity.get("from") or price_info.get("validFrom"),
+        "valid_to": _get(d, "validTo", "endDate") or validity.get("to") or price_info.get("validTo"),
+        "image_url": _https_image_url(d.get("imageUrl") or content.get("imageUrl") or d.get("image")),
+        "products": products,
+    }
+
+
+def _normalize_sorting_group(group: Any, *, with_deals: bool = False) -> dict[str, Any]:
+    d = _plain(group) if not isinstance(group, dict) else group
+    out: dict[str, Any] = {
         "id": _get(d, "id", "groupId", "sortingGroupId"),
         "name": _get(d, "name", "title", "label"),
         "parent_id": _get(d, "parent_id", "parentId"),
         "sort_order": _get(d, "sort_order", "sortOrder", "order"),
     }
+    if with_deals:
+        campaigns = d.get("campaigns") or d.get("offers") or d.get("items") or []
+        out["deals"] = [_normalize_deal(c) for c in campaigns if isinstance(c, dict)]
+    return out
+
+
+def _gs_section(data: dict[str, Any], key: str) -> dict[str, Any]:
+    """Global-search section -> inner {count, items}; top `results` is already flat."""
+    section = _as_dict(data.get(key))
+    return _as_dict(section.get("results")) or section
 
 
 def _normalize_global_search_response(data: dict[str, Any]) -> dict[str, Any]:
-    """Normalize global search response to compact structured format."""
+    """Compact structured view of the real global-search payload (nested sections)."""
+    products_sec, stores_sec = _gs_section(data, "results"), _gs_section(data, "storesResults")
+    recipes_sec, editorial_sec = _gs_section(data, "recipesResults"), _gs_section(data, "editorialContentResults")
+    pointshop_sec, categories_sec, related_sec = _gs_section(data, "pointshopResults"), _gs_section(data, "recipeCategoriesResults"), _gs_section(data, "relatedResults")
+
+    def _count(sec: dict[str, Any]) -> int:
+        value = sec.get("count", sec.get("totalCount", 0))
+        return int(value) if isinstance(value, (int, float)) else 0
+
+    products = []
+    for item in products_sec.get("items") or []:
+        if not isinstance(item, dict):
+            continue
+        price_data = _as_dict(item.get("salesPriceData"))
+        products.append(
+            {
+                "type": item.get("type") or "Product",
+                "id": item.get("id"),
+                "ean": item.get("ean") or item.get("id"),
+                "name": item.get("name") or item.get("title"),
+                "manufacturer": item.get("manufacturerName") or item.get("manufacturer"),
+                "description": item.get("description") or None,
+                "price": price_data.get("b2cPrice", item.get("price")),
+                "comparison_price": item.get("comparativePriceText") or item.get("comparisonPrice"),
+                "image_url": _https_image_url(item.get("imageUrl") or item.get("image_url")),
+                "url": safe_coop_url(item.get("url"), None),
+                "campaigns": item.get("campaigns") or item.get("availablePromotions") or [],
+            }
+        )
+    stores = []
+    for item in stores_sec.get("items") or []:
+        if not isinstance(item, dict):
+            continue
+        ledger = _store_ledger_str(item.get("ledgerAccountNumber") or item.get("id"))
+        stores.append(
+            {
+                "type": item.get("type") or "StoresEntity",
+                "id": item.get("id"),
+                "ledger_account_number": ledger or None,
+                "name": item.get("name"),
+                "city": item.get("city"),
+                "address": item.get("address"),
+                "postal_code": item.get("zip") or item.get("postalCode"),
+                "phone": item.get("phone"),
+                "latitude": item.get("latitude"),
+                "longitude": item.get("longitude"),
+                "url": safe_coop_url(item.get("url"), None),
+            }
+        )
+    recipes = []
+    for item in recipes_sec.get("items") or []:
+        if not isinstance(item, dict):
+            continue
+        recipes.append(
+            {
+                "type": item.get("type") or "RecipesEntity",
+                "id": item.get("id"),
+                "name": item.get("name") or item.get("title"),
+                "description": item.get("preamble") or item.get("description"),
+                "cooking_time": item.get("cooking_time") or item.get("cookingTime"),
+                "cooking_time_minutes": _parse_minutes_value(item.get("cooking_time") or item.get("cookingTime")),
+                "servings": item.get("yield_value", item.get("yieldValue", item.get("servings"))),
+                "servings_unit": item.get("yield_unit"),
+                "rating": item.get("average_rating", item.get("averageRating")),
+                "number_of_votes": item.get("number_of_votes", item.get("numberOfVotes")),
+                "url": safe_coop_url(item.get("url"), item.get("id")),
+                "image_url": _https_image_url(item.get("image_url") or item.get("imageUrl")),
+                "ingredients": [str(i.get("name")) for i in (item.get("ingredients") or []) if isinstance(i, dict) and i.get("name")] if isinstance(item.get("ingredients"), list) else [],
+                "categories": _str_list(item.get("categories")),
+            }
+        )
+    articles = []
+    for item in editorial_sec.get("items") or []:
+        if not isinstance(item, dict):
+            continue
+        articles.append(
+            {
+                "type": item.get("type") or "EditorialContentEntity",
+                "id": item.get("id"),
+                "title": item.get("headline") or item.get("title") or item.get("name"),
+                "name": item.get("name"),
+                "description": item.get("preamble") or item.get("description"),
+                "published": item.get("published") or item.get("publishedDate"),
+                "url": safe_coop_url(item.get("url"), None),
+                "image_url": _https_image_url(item.get("imageUrl") or item.get("image_url")),
+            }
+        )
+    pointshop = []
+    for item in pointshop_sec.get("items") or []:
+        if not isinstance(item, dict):
+            continue
+        pointshop.append(
+            {
+                "type": item.get("type") or "PointshopEntity",
+                "id": item.get("id"),
+                "name": item.get("name") or item.get("headline"),
+                "description": item.get("preamble") or item.get("description"),
+                "brand": item.get("brand"),
+                "points": item.get("pointPrice"),
+                "url": safe_coop_url(item.get("url"), None),
+                "image_url": _https_image_url(item.get("imageUrl") or item.get("image_url")),
+            }
+        )
     return {
-        "query_used": data.get("query", ""),
+        "query_used": data.get("queryUsed") or data.get("query", ""),
         "counts": {
-            "products": data.get("results", {}).get("totalCount", 0),
-            "recipes": data.get("recipesResults", {}).get("totalCount", 0),
-            "editorial": data.get("editorialContentResults", {}).get("totalCount", 0),
-            "pointshop": data.get("pointshopResults", {}).get("totalCount", 0),
+            "products": _count(products_sec),
+            "stores": _count(stores_sec),
+            "recipes": _count(recipes_sec),
+            "editorial": _count(editorial_sec),
+            "pointshop": _count(pointshop_sec),
+            "recipe_categories": _count(categories_sec),
+            "related": _count(related_sec),
         },
-        "products": [
-            {
-                "id": item.get("id"),
-                "ean": item.get("ean"),
-                "name": item.get("title"),
-                "manufacturer": item.get("manufacturer"),
-                "packaging": item.get("packaging"),
-                "price": item.get("price"),
-                "comparison_price": item.get("comparisonPrice"),
-                "campaigns": item.get("campaigns", []),
-            }
-            for item in data.get("results", {}).get("items", [])
-        ],
-        "recipes": [
-            {
-                "id": item.get("id"),
-                "name": item.get("title"),
-                "time": item.get("cookingTime"),
-                "servings": item.get("servings"),
-                "rating": item.get("averageRating"),
-                "url": safe_coop_url(item.get("url"), item.get("id")),
-                "ingredients": [ing.get("name") for ing in item.get("ingredients", []) if ing.get("name")],
-            }
-            for item in data.get("recipesResults", {}).get("items", [])
-        ],
-        "articles": [
-            {
-                "id": item.get("id"),
-                "title": item.get("title"),
-                "date": item.get("publishedDate"),
-                "ingress": item.get("description"),
-                "url": safe_coop_url(item.get("url"), item.get("id")),
-            }
-            for item in data.get("editorialContentResults", {}).get("items", [])
-        ],
+        "products": products,
+        "stores": stores,
+        "recipes": recipes,
+        "articles": articles,
+        "pointshop": pointshop,
+        "related_results": [{"type": i.get("type"), "id": i.get("id"), "name": i.get("name") or i.get("title")} for i in (related_sec.get("items") or []) if isinstance(i, dict)],
+        "related_queries": [str(i.get("query")) for i in ((_gs_section(data, "relatedQueries")).get("items") or []) if isinstance(i, dict) and i.get("query")],
+        "spelling_suggestions": [str(i.get("query") or i.get("suggestion") or i) for i in ((_gs_section(data, "spellingSuggestions")).get("items") or []) if i],
     }
 
 

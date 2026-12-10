@@ -664,13 +664,24 @@ class CoopAsyncClient:
         client = await self._ensure_client()
         return await client.add_offer_to_shopping_list(shopping_list_id, offer)
 
-    # Store offers - public endpoint
-    async def get_store_offers(self) -> list[dict[str, Any]]:
-        """Get store offers (public endpoint)."""
+    # Store offers - non-personal campaigns/deals for a store (sorting-groups endpoint)
+    async def get_store_offers(self, ledger_account_number: str | int) -> list[dict[str, Any]]:
+        """Get non-personal store offers. ``ledger_account_number`` must be six digits.
+
+        The upstream ``/dke/offers/sorting-groups/{ledger}`` payload is a list
+        of sorting groups, each with ``campaigns`` (deals/offers). Returned
+        verbatim (list of group dicts); the service layer structures it.
+        """
+        ledger = str(ledger_account_number).strip()
+        if not (ledger.isdigit() and len(ledger) == 6):
+            raise CoopAPIError(f"store ledger account number must be six digits, got {ledger_account_number!r}")
         client = await self._ensure_client()
-        result = await client.get_sorting_groups("")  # This may need a store ID
+        result = await client.get_sorting_groups(ledger)
         if isinstance(result, list):
-            return [item if isinstance(item, dict) else item.model_dump() for item in result]
+            return [item if isinstance(item, dict) else _to_dict(item) or item for item in result]
+        if isinstance(result, dict):
+            groups = result.get("sortingGroups") or result.get("groups") or result.get("items") or []
+            return [g if isinstance(g, dict) else _to_dict(g) or g for g in groups]
         return []
 
     # Purchase history - requires authentication

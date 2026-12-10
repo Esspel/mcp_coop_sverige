@@ -7,13 +7,14 @@ description: Use when helping with Coop recipes, search, scaling, comparison, sh
 
 ## Overview
 
-This skill is the authoritative, continuously maintained guide for AI assistants using the Coop MCP server (`src/coop_mcp/mcp_server.py`). It covers 27 tools:
+This skill is the authoritative, continuously maintained guide for AI assistants using the Coop MCP server (`src/coop_mcp/mcp_server.py`). It covers 29 tools:
 
 - Recipes (public): `search_recipes`, `get_recipe`, `get_recipe_ingredients`, `scale_recipe`, `compare_recipes`, `get_recipe_categories`, `get_recipe_filters`
 - Loyalty (session cookie required): `get_loyalty_balance`, `get_loyalty_summary`, `get_loyalty_bonus_levels`
 - Shopping lists (cookie required; mutating): `get_shopping_lists`, `create_shopping_list`, `delete_shopping_list`, `add_shopping_list_item`, `update_shopping_list_item`, `delete_shopping_list_item`, `toggle_shopping_list_item`, `execute_shopping_list_actions`, `add_offer_to_shopping_list`
-- Personal offers (cookie required; activation mutates): `get_personal_offers`, `activate_offer`
-- Stores: `get_favorite_stores` (cookie), `get_stores_by_coordinates` (public), `get_store_info` (public), `get_sorting_groups` (cookie in practice)
+- Offers: `get_store_offers` (NON-personal store campaigns; cookie in practice), `get_personal_offers` (member-targeted; cookie), `activate_offer` (cookie; activation mutates)
+- Search (public): `global_search` — products, stores, recipes, editorial, pointshop in one call
+- Stores: `get_favorite_stores` (cookie), `get_stores_by_coordinates` (public), `get_store_info` (public; accepts a store **name**), `get_sorting_groups` (cookie in practice; accepts a name)
 - Purchase history (cookie required): `get_purchase_history`
 
 Core principles:
@@ -90,7 +91,8 @@ Conventions for all tools:
 - Correct a malformed parameter and retry at most once. If it still fails, explain the limitation and fall back to plain text/links. Do not invent missing data.
 - `recipe_id` format: digits only (string or int). It is the **external** id (e.g. the `id`/`recipe_id` returned by search), not any internal id. Commas, slashes, decimals, and negatives are rejected. When both `recipe_id` and `url` are accepted, `recipe_id` wins and `url` is ignored (the “exactly one” wording in descriptions is not enforced).
 - `url` inputs must be absolute Coop URLs (`coop.se`/`www.coop.se` allowlist, http/https). Relative paths and foreign hosts are rejected on input. Returned `url` values are made safe server-side; an unsafe upstream URL is replaced with a synthesized `https://www.coop.se/recept/<id>` or `""` — if `url` is `""`, link by recipe name to the search result instead of inventing a URL.
-- Auth: recipe tools, `get_recipe_categories`, `get_recipe_filters`, `get_stores_by_coordinates`, and `get_store_info` are public. Loyalty, shopping lists, personal offers, purchase history, `get_favorite_stores`, and `get_sorting_groups` require `COOP_SESSION_COOKIE` to be configured on the server. On an auth/empty-data error for cookie-gated tools, explain that the session cookie must be configured (see Error handling); do not retry repeatedly.
+- Auth: recipe tools, `get_recipe_categories`, `get_recipe_filters`, `get_stores_by_coordinates`, `get_store_info`, and `global_search` are public. Loyalty, shopping lists, personal offers, purchase history, `get_favorite_stores`, `get_sorting_groups`, and `get_store_offers` require `COOP_SESSION_COOKIE` to be configured on the server. On an auth/empty-data error for cookie-gated tools, explain that the session cookie must be configured (see Error handling); do not retry repeatedly.
+- Store by name: `get_store_info`, `get_sorting_groups`, `get_store_offers`, `get_personal_offers` (via `store_name`), and `global_search` (via `store_name`) accept either a 6-digit ledger number **or a store name** (exactly one). Names are resolved server-side through the public global-search stores section — never invent or guess a ledger number, and never require the user to call `get_favorite_stores` first. Exact (case/whitespace-insensitive) matches win; a partial name must match exactly one store, otherwise the tool returns an error listing the candidate stores (name, ledger, city) — then ask the user to disambiguate instead of picking one yourself.
 
 ### Recipes
 
@@ -241,7 +243,7 @@ Membership/session is required; without a configured cookie these tools fail (se
 
 #### `get_personal_offers` — read-only, cookie
 
-- Parameters: `store_ledger` (str|null, 6-digit store ledger — forwarded upstream as the store filter), `limit` (int, default 50; `0` disables truncation).
+- Parameters: `store_ledger` (str|null, 6-digit store ledger — forwarded upstream as the store filter) **or** `store_name` (store name, resolved to its ledger; exactly one of the two), `limit` (int, default 50; `0` disables truncation). These are member-targeted offers for this user — for public in-store campaigns use `get_store_offers` instead.
 - Output: `{offers: [{identifier, title, description, status, offer_data, raw}]}` — plain dict passthroughs. `identifier` (fallback `id`) is the value needed for activation. There is no enumerated type field in the output; inspect `offer_data`/`raw` for details. `status` values come from the upstream request’s status filter (1, 3, 4) and are not normalised for you — do not infer “active” from status alone without checking the fields present.
 - There is no category filter: upstream offer objects carry no top-level category to filter on. For category/store relevance beyond `store_ledger`, inspect `offer_data`/`raw` yourself and tell the user how you narrowed the list.
 - Empty `{"offers": []}` without filters means no offers were returned for this member/session — it is not proof about offers in general.
@@ -272,12 +274,27 @@ Points are counts (integers where present); monetary fields are SEK. A genuine z
 - This is a **bonus-progress ladder**, not a transaction/event history: there are no transactions or dates in it. Do not present it as purchase/transaction history. (Renamed from `get_loyalty_timeline` — the old name suggested transactions Coop does not expose here.)
 - Missing numeric level fields default to `0.0` upstream-normalised — a `0.0` here cannot be distinguished from a genuinely measured zero. Say “not reported” rather than “0” when a level field is 0.0 and other level fields suggest absent data. Empty data → cookie error as above.
 
+### Store offers and global search
+
+#### `get_store_offers` — read-only, cookie in practice
+
+- Purpose: **non-personal** public in-store campaigns/deals for one store. Not to be confused with `get_personal_offers` (member-targeted, per-user). Upstream this is the same `/dke/offers/sorting-groups/{ledger}` payload as `get_sorting_groups`, structured into deals.
+- Parameters: exactly one of `store_name` (e.g. `Coop Östra Torget Torshälla`, resolved server-side) or `store_ledger_account_number` (6 digits).
+- Output: `{store_ledger_account_number, store_name, sorting_groups: [{id, name, parent_id, sort_order, deals: [...]}], offers_count}`. Each deal: `{id, campaign_id, name, brand, description, price, is_member_price, comparison_price, valid_from, valid_to, image_url, products: [{ean, name, brand, volume, campaign_id, image_url}]}`. Fields are null when upstream does not report them (validity is only present when the campaign carries it). Empty → `sorting_groups: []`, `offers_count: 0`.
+- Errors: unknown/ambiguous store name, invalid ledger, or upstream/auth failure → `{"error": ...}` (check `error` first).
+
+#### `global_search` — read-only, public
+
+- Purpose: one public search across Coop categories — use when the user is not looking for recipes only (for recipes with filters use `search_recipes`).
+- Parameters: `query` (required, non-empty), optional `store` (6-digit ledger) **or** `store_name` (resolved) to scope product prices (default store `253000`), per-section takes `results_take`/`stores_take`/`recipes_take`/`editorial_take`/`pointshop_take` (each 1–50), `include_food_boxes` (bool).
+- Output: `{query_used, counts: {products, stores, recipes, editorial, pointshop, recipe_categories, related}, products, stores, recipes, articles, pointshop, related_results, related_queries, spelling_suggestions}`. Every item carries its upstream `type`: `Product` (id/ean/name/manufacturer/price/comparison_price), `StoresEntity` (ledger_account_number/name/city/address/url — the same data used for name resolution), `RecipesEntity` (cooking_time_minutes/servings/rating/url), `EditorialContentEntity` (articles), `PointshopEntity` (points). Present items labelled by type; never present a product price as available at the user's store unless a store was scoped.
+
 ### Stores
 
 Store identifiers are different things — do not confuse them:
 
-- `ledger_account_number`: exactly **6 digits** (string or int). Required by `get_store_info` and `get_sorting_groups`; anything else is rejected with an error.
-- Store `id`/`storeId`: the id returned inside store objects (e.g. from favourites/coordinate search). It is **not** accepted where a ledger number is required; for offers use `store_ledger` (see offers).
+- `ledger_account_number`: exactly **6 digits** (string; int ledgers are zero-padded: `75900` → `075900`). Accepted by `get_store_info`/`get_sorting_groups`/`get_store_offers` **or** pass `store_name` instead (see “Store by name” in Tool reference conventions) — the server resolves it; anything unresolvable is an error, never a guess.
+- Store `id`/`storeId`: the id returned inside store objects (e.g. from favourites/coordinate search). It is **not** accepted where a ledger number is required; for offers use `store_ledger`/`store_name` (see offers).
 - Coordinates: latitude/longitude floats for `get_stores_by_coordinates`.
 
 #### `get_favorite_stores` — read-only, cookie
@@ -291,13 +308,13 @@ Store identifiers are different things — do not confuse them:
 
 #### `get_store_info` — read-only, public
 
-- Parameters: `ledger_account_number` (str|int, exactly 6 digits). Output: `{id, ledger_account_number, name, address, city, postal_code, latitude, longitude, opening_hours ({} default), holiday_hours ([] default), phone, email, services ([] default), concept, store_type}`. Empty/default collection fields mean “not reported”, not “none”. No distance field.
+- Parameters: exactly one of `ledger_account_number` (str|int, exactly 6 digits; int zero-padded) or `store_name` (resolved). Output: `{id, ledger_account_number, name, address, city, postal_code, latitude, longitude, opening_hours ({} default), holiday_hours ([] default), phone, email, services ([] default), concept, store_type}`. Empty/default collection fields mean “not reported”, not “none”. No distance field.
 
 #### `get_sorting_groups` — read-only, cookie in practice
 
-- Parameters: `store_ledger_account_number` (str|int, exactly 6 digits).
+- Parameters: exactly one of `store_ledger_account_number` (str|int, exactly 6 digits) or `store_name` (resolved).
 - The upstream call requires a bearer token from the session cookie (unlike public `get_store_info`); without it, expect an auth error. The tool description now says so — present it as cookie-gated.
-- Output: `{sorting_groups: [{id, name, parent_id, sort_order}]}` (fields may be null; upstream deal/campaign groupings are dropped by normalisation, so this list is the plain sorting-group hierarchy only). Empty → `{"sorting_groups": []}`. These group names/ids are the `placement` vocabulary context for shopping-list items at that store; use exact names returned.
+- Output: `{store_ledger_account_number, sorting_groups: [{id, name, parent_id, sort_order, deals: [...]}]}`. The `deals` inside each group are the same structured campaigns as in `get_store_offers` (name/brand/price/validity/products when reported); use `get_store_offers` when only offers are wanted. Empty → `{"sorting_groups": []}`. These group names/ids are the `placement` vocabulary context for shopping-list items at that store; use exact names returned.
 
 ### Purchase history
 
@@ -430,7 +447,7 @@ Actual behaviour (verified):
 
 ### Find offers for a store / use offers
 
-1. `get_personal_offers` with optional `store_ledger` (6-digit) for store filtering. For category relevance, inspect `offer_data`/`raw` yourself and say how you filtered.
+1. Public in-store campaigns: `get_store_offers` with `store_name` (e.g. “Coop Östra Torget Torshälla”) or the 6-digit `store_ledger_account_number`. Member-targeted offers: `get_personal_offers` with optional `store_ledger`/`store_name` for store filtering. For category relevance in personal offers, inspect `offer_data`/`raw` yourself and say how you filtered. Never merge the two offer kinds in one answer without labelling them.
 2. To add an offer to a list: confirm list + authorization, `add_offer_to_shopping_list` with the offer dict from step 1, verify by re-listing; on failure fall back to adding the product by name (confirmed).
 3. Activation: explicit authorization, `activate_offer` with the exact `identifier`, then re-fetch offers and report the verified status. Offers cannot be deactivated via the Coop API (see Offers) — never claim deactivation.
 
@@ -442,9 +459,10 @@ Actual behaviour (verified):
 
 ### Store lookup and sorting groups
 
-1. Favourites or nearest: `get_favorite_stores` (cookie) or `get_stores_by_coordinates` (validate coordinates first).
-2. Details: `get_store_info` with the exact 6-digit `ledger_account_number` from step 1 (not the store `id`).
-3. Sorting groups: `get_sorting_groups` with the same ledger number (cookie required in practice). Use returned group names when placing shopping-list items (`placement`).
+1. By name (no ledger needed): pass `store_name` to `get_store_info`, `get_sorting_groups`, `get_store_offers`, or `global_search` — the server resolves it (exact match first, then unambiguous partial; ambiguous names error with the candidates — ask the user to disambiguate, never pick for them).
+2. Favourites or nearest: `get_favorite_stores` (cookie) or `get_stores_by_coordinates` (validate coordinates first) — only needed to discover stores, not as a prerequisite for name-based tools.
+3. Details: `get_store_info` with the exact 6-digit `ledger_account_number` from step 2 (not the store `id`), or with `store_name`.
+4. Sorting groups / store offers: `get_sorting_groups` or `get_store_offers` with the ledger number or `store_name` (cookie required in practice). Use returned group names when placing shopping-list items (`placement`).
 
 ## Maintenance and Continuous Evolution
 

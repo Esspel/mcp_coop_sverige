@@ -765,20 +765,29 @@ async def add_offer_to_shopping_list(
 
 @mcp.tool(
     name="get_personal_offers",
-    description=("Get personal offers for the authenticated user. Optional store_ledger (6-digit) filters upstream by store. Requires session cookie authentication."),
+    description=(
+        "Get personal (member-targeted) offers for the authenticated user — NOT the public store offers (see get_store_offers). "
+        "Optional store_ledger (6-digit) or store_name filters upstream by store; pass exactly one. Requires session cookie authentication."
+    ),
 )
 async def get_personal_offers(
     store_ledger: str | None = None,
+    store_name: str | None = None,
     limit: int = 50,
 ) -> dict[str, Any]:
+    if store_ledger and store_name:
+        return {"error": "Provide either store_ledger or store_name, not both"}
     try:
+        resolved = await service.resolve_store_ledger(store_name=store_name, store_ledger_account_number=store_ledger) if (store_name or store_ledger) else None
         result = await service.get_personal_offers(
-            store_ledger=store_ledger,
+            store_ledger=resolved,
             limit=limit,
         )
         return result
     except CoopAPIError as e:
         logger.error("Coop API error in get_personal_offers: %s", e)
+        return {"error": str(e)}
+    except ValueError as e:
         return {"error": str(e)}
     except Exception:
         logger.exception("Unexpected error in get_personal_offers")
@@ -849,14 +858,25 @@ async def get_stores_by_coordinates(
 
 @mcp.tool(
     name="get_store_info",
-    description=("Get detailed store information by ledger account number."),
+    description=(
+        "Get detailed store information. Pass exactly one of: ledger_account_number (6 digits) "
+        "or store_name (e.g. 'Coop Östra Torget Torshälla', resolved to its ledger number; "
+        "ambiguous partial names return an error listing the matches)."
+    ),
 )
-async def get_store_info(ledger_account_number: str | int) -> dict[str, Any]:
+async def get_store_info(
+    ledger_account_number: str | int | None = None,
+    store_name: str | None = None,
+) -> dict[str, Any]:
+    if bool(ledger_account_number) == bool(store_name):
+        return {"error": "Provide exactly one of ledger_account_number or store_name"}
     try:
-        result = await service.get_store_info(ledger_account_number=ledger_account_number)
+        result = await service.get_store_info(ledger_account_number=ledger_account_number, store_name=store_name)
         return result
     except CoopAPIError as e:
         logger.error("Coop API error in get_store_info: %s", e)
+        return {"error": str(e)}
+    except ValueError as e:
         return {"error": str(e)}
     except Exception:
         logger.exception("Unexpected error in get_store_info")
@@ -865,18 +885,105 @@ async def get_store_info(ledger_account_number: str | int) -> dict[str, Any]:
 
 @mcp.tool(
     name="get_sorting_groups",
-    description=("Get product sorting groups/categories for a store. Requires session cookie authentication (authenticated Coop endpoint, unlike get_store_info)."),
+    description=(
+        "Get product sorting groups/categories (with their campaign deals) for a store. Pass exactly one of: "
+        "store_ledger_account_number (6 digits) or store_name (resolved; ambiguous partial names error with the matches). "
+        "Requires session cookie authentication (authenticated Coop endpoint, unlike get_store_info). "
+        "For a structured offers-only view use get_store_offers."
+    ),
 )
-async def get_sorting_groups(store_ledger_account_number: str | int) -> dict[str, Any]:
+async def get_sorting_groups(
+    store_ledger_account_number: str | int | None = None,
+    store_name: str | None = None,
+) -> dict[str, Any]:
+    if bool(store_ledger_account_number) == bool(store_name):
+        return {"error": "Provide exactly one of store_ledger_account_number or store_name"}
     try:
-        result = await service.get_sorting_groups(store_ledger_account_number=store_ledger_account_number)
+        result = await service.get_sorting_groups(store_ledger_account_number=store_ledger_account_number, store_name=store_name)
         return result
     except CoopAPIError as e:
         logger.error("Coop API error in get_sorting_groups: %s", e)
         return {"error": str(e)}
+    except ValueError as e:
+        return {"error": str(e)}
     except Exception:
         logger.exception("Unexpected error in get_sorting_groups")
         return {"error": "An unexpected error occurred while fetching sorting groups"}
+
+
+@mcp.tool(
+    name="get_store_offers",
+    description=(
+        "Get NON-personal store offers/campaigns for one store (public in-store deals, grouped by sorting group "
+        "with campaign products, prices and validity when reported). Pass exactly one of: store_name "
+        "(e.g. 'Coop Östra Torget Torshälla' — resolved to its ledger number; ambiguous partial names error with the matches) "
+        "or store_ledger_account_number (6 digits). This is NOT get_personal_offers (member-targeted offers, cookie-gated). "
+        "Sorting-groups endpoint requires session cookie in practice."
+    ),
+)
+async def get_store_offers(
+    store_name: str | None = None,
+    store_ledger_account_number: str | int | None = None,
+) -> dict[str, Any]:
+    if bool(store_name) == bool(store_ledger_account_number):
+        return {"error": "Provide exactly one of store_name or store_ledger_account_number"}
+    try:
+        result = await service.get_store_offers(store_name=store_name, store_ledger_account_number=store_ledger_account_number)
+        return result
+    except CoopAPIError as e:
+        logger.error("Coop API error in get_store_offers: %s", e)
+        return {"error": str(e)}
+    except ValueError as e:
+        return {"error": str(e)}
+    except Exception:
+        logger.exception("Unexpected error in get_store_offers")
+        return {"error": "An unexpected error occurred while fetching store offers"}
+
+
+@mcp.tool(
+    name="global_search",
+    description=(
+        "Search across Coop products, stores, recipes, editorial articles and pointshop in one call (public). "
+        "Use for anything that is not recipe-only search (use search_recipes for recipe filters). Each result carries its "
+        "upstream `type` (Product, StoresEntity, RecipesEntity, EditorialContentEntity, PointshopEntity) and section counts. "
+        "Optional store_name or store (6-digit ledger) scopes product prices to a store; default store is 253000. "
+        "Takes are per-section counts (1-50)."
+    ),
+)
+async def global_search(
+    query: str,
+    store: str | None = None,
+    store_name: str | None = None,
+    results_take: int = 4,
+    stores_take: int = 4,
+    recipes_take: int = 5,
+    editorial_take: int = 4,
+    pointshop_take: int = 6,
+    include_food_boxes: bool = False,
+) -> dict[str, Any]:
+    if not query or not query.strip():
+        return {"error": "query must not be empty"}
+    try:
+        result = await service.global_search(
+            query=query,
+            store=store,
+            store_name=store_name,
+            results_take=results_take,
+            stores_take=stores_take,
+            recipes_take=recipes_take,
+            editorial_take=editorial_take,
+            pointshop_take=pointshop_take,
+            include_food_boxes=include_food_boxes,
+        )
+        return result
+    except CoopAPIError as e:
+        logger.error("Coop API error in global_search: %s", e)
+        return {"error": str(e)}
+    except ValueError as e:
+        return {"error": str(e)}
+    except Exception:
+        logger.exception("Unexpected error in global_search")
+        return {"error": "An unexpected error occurred while searching"}
 
 
 # ============================================================

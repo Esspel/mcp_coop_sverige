@@ -115,8 +115,15 @@ Server runs on `0.0.0.0:8000` with MCP endpoint at `/mcp` (or `MCP_API_PATH`).
 
 | Tool | Swedish | Description |
 |------|---------|-------------|
-| `get_personal_offers` | Hämta personliga erbjudanden | Get personal offers |
+| `get_personal_offers` | Hämta personliga erbjudanden | Get personal (member-targeted) offers; optional `store_ledger` or `store_name` filter |
 | `activate_offer` | Aktivera erbjudande | Activate a personal offer (offers cannot be deactivated via the Coop API — no such tool) |
+
+### Store Offers & Global Search Tools
+
+| Tool | Swedish | Description |
+|------|---------|-------------|
+| `get_store_offers` | Hämta butikserbjudanden | Get NON-personal store campaigns/deals for one store (cookie in practice) |
+| `global_search` | Globalt sök | Search products, stores, recipes, articles and pointshop in one call (public) |
 
 ### Store Tools
 
@@ -124,8 +131,10 @@ Server runs on `0.0.0.0:8000` with MCP endpoint at `/mcp` (or `MCP_API_PATH`).
 |------|---------|-------------|
 | `get_favorite_stores` | Hämta favoritbutiker | Get user's favorite stores |
 | `get_stores_by_coordinates` | Hitta butiker nära koordinater | Find stores near coordinates |
-| `get_store_info` | Hämta butiksinfo | Get detailed store information |
-| `get_sorting_groups` | Hämta sorteringsgrupper | Get store sorting groups (aisles) |
+| `get_store_info` | Hämta butiksinfo | Get detailed store information — by 6-digit ledger number **or store name** |
+| `get_sorting_groups` | Hämta sorteringsgrupper | Get store sorting groups (aisles) with campaign deals — by ledger number or store name |
+
+**Store-name resolution:** `get_store_info`, `get_sorting_groups`, `get_store_offers`, `get_personal_offers` (via `store_name`), and `global_search` (via `store_name`) accept either a 6-digit ledger account number or a store name such as `Coop Östra Torget Torshälla`. Names are resolved server-side against the public global-search stores index (exact match first, then an unambiguous partial match); ambiguous names return an error listing the candidate stores, and a ledger number is never guessed. Example: `get_store_offers(store_name="Coop Östra Torget Torshälla")` — the user does not need to know the ledger number, and does not need to call `get_favorite_stores` first.
 
 ### Purchase History Tools (require `COOP_SESSION_COOKIE`)
 
