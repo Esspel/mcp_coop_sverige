@@ -24,6 +24,8 @@ Core principles:
 - Distinguish mandatory requirements, preferences, and exclusions, and keep them distinct across follow-ups (see Preservation).
 - Never claim a filter was enforced if the implementation does not enforce it (see Limitations).
 
+This skill is also discoverable through the MCP Skills extension (SEP-2640 `skills/list`/`skills/get`, URI `skill://coop-mcp/SKILL.md`) for clients that negotiate it; all other clients use the `coop://skill` resource or the `coop_skill` prompt. All three surfaces serve this exact file from the server package.
+
 ## Critical limitations — read first
 
 ### 1. Client-side filtering sees only one upstream page
@@ -368,9 +370,9 @@ Intended architecture: **one unified recipe presentation app**. Recipe tools ret
 
 Actual behaviour (verified):
 
-- Three registered views of one app shell (`ui://coop/search`, `ui://coop/detail`, `ui://coop/compare`), switched by the invoking tool: `search_recipes` → search results; `get_recipe`/`scale_recipe` → recipe detail; `compare_recipes` → comparison. There is no in-app navigation or shared state between views; “Visa recept” in search posts a message to the host to invoke `get_recipe` again.
+- One unified recipe viewer app (`ui://coop/recipe-viewer`, single built `index.html`): `search_recipes` → search view; `get_recipe`/`scale_recipe` → detail view; `compare_recipes` → comparison view. Navigation is in-app state (search → “Visa recept” → detail → scaling/compare) and every view calls the real tools via `callServerTool`; no cross-view host messaging. The old `ui://coop/search|detail|compare` widgets are removed.
 - Search view: cards show image, name, description, time/difficulty/servings/rating badges, ≤3 categories; rating shown only if `rating > 0`. It also offers an in-app filter form that re-calls `search_recipes` (same server/client filter rules apply).
-- Detail view: hero, description, difficulty, servings/time/oven/category badges, nutrition cards (only nutrients present), ingredients (`scaled_ingredient_groups` > `ingredient_groups` > flat `ingredients`, else “no ingredients available”), numbered instructions. **Rating is never displayed in detail**, and vote counts are never displayed anywhere in the app. Rating `0`/null is hidden rather than shown as a score.
+- Detail view: hero image, name, description, difficulty, rating badge with vote count when `rating > 0` (unrated = 0/null renders no badge, never a zero-star claim), servings/time/category badges, nutrition cards (only nutrients present; backend `{}` = not provided), ingredients (`scaled_ingredient_groups` > `ingredient_groups` > flat `ingredients`, else “Inga ingredienser tillgängliga”), portion adjuster calling `scale_recipe`, numbered instructions.
 - Comparison view: overview cards plus a table (servings, total time, prep/cook time when present, difficulty, rating when any recipe is rated, categories, protein/carbs/fat, ingredient count, energy) and the server’s raw `common`/`differences`. Per-recipe `nutrition`/`categories`/`url`/`total_time` are now emitted by `compare_recipes`, so those rows render when present; the raw `differences` section may duplicate table rows (keyed by recipe_id). Difficulty is never derived from time.
 - Scaling: `scale_recipe` returns both flat `scaled_ingredients` (numeric `quantity_min`/`quantity_max`, no `scaled_quantity_text`) and `scaled_ingredient_groups` (recipe parts preserved). The detail view merges the scale result into the loaded recipe and passes the external `recipe_id`, so description/times/instructions survive scaling. **The tool result text remains authoritative**: if the app view ever looks empty after scaling, present the scaled quantities from the `scale_recipe` result (numeric fields, not `original_text`) in text.
 - Recipe detail shows the rating badge when `rating > 0` (unrated = 0/null renders no badge, never a zero-star claim); the nutrition card renders only when at least one nutrient is present (backend `{}` = not provided).

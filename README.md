@@ -161,3 +161,44 @@ The `scale_recipe` tool handles various formats for the original servings value:
 
 If the original servings cannot be determined, the tool returns a clear error message instead of failing with a TypeError.
 
+## Agent Skill (SKILL.md via MCP)
+
+The bundled agent skill (`src/coop_mcp/SKILL.md`, mirrored byte-identically at
+`.claude/skills/coop-mcp/SKILL.md`) is exposed three ways, all serving the same bytes:
+
+1. **MCP Skills extension (SEP-2640)** — clients that negotiate
+   `io.modelcontextprotocol/skills` discover it with `skills/list` and retrieve it
+   with `skills/get` (URI `skill://coop-mcp/SKILL.md`), then read the file as a
+   `skill://coop-mcp/SKILL.md` resource. Implemented via FastMCP's
+   `SkillCatalogProvider` (`Skill.from_files` over the packaged `SKILL.md`).
+2. **Fallback resource** — `coop://skill` (`resources/read`) for any client.
+3. **Fallback prompt** — `coop_skill` (`prompts/get`).
+
+The server `instructions` point clients at the skill. Clients that support
+neither the extension nor resources/prompts will not auto-discover it — that is
+a client limitation, not a server one.
+
+## Recipe Viewer (MCP App)
+
+One unified app (`ui://coop/recipe-viewer`, React + `@modelcontextprotocol/ext-apps`,
+built to a single `dist/index.html` with vite-plugin-singlefile) replaces the old
+search/detail/compare widgets. The invoking tool selects the initial view and the
+app then navigates internally, calling the real tools via `callServerTool`:
+
+| Tool | Viewer view |
+|------|-------------|
+| `search_recipes` | Search (query, server-backed filters from `get_recipe_filters`/`get_recipe_categories`, sort) |
+| `get_recipe`, `scale_recipe` | Detail (image, rating+votes, times, nutrition, grouped ingredients, portion scaler → `scale_recipe`) |
+| `compare_recipes` | Comparison table (2–5 recipes picked in search) |
+
+All other tools (shopping lists, loyalty, offers, stores, purchase history,
+`get_recipe_ingredients`, categories/filters) stay plain text tools with no UI.
+Branding uses the Coop palette (`#008A14`, `#8EF54F`, `#003D09`, `#38332E`,
+`#FBF8F4`, `#EFE9E1`, `#E2D8CA`) and the bundled Coop Sans variable font
+(`ui/assets/CoopSansVariableVF.woff2`, inlined by the single-file build).
+
+Build/run: `cd src/coop_mcp/ui && npm ci && npm run build` (Docker does this
+automatically). Recipe images require the CSP `resourceDomains` declared on the
+tool `_meta` (Coop CDNs). Verified locally via pytest + in-process MCP client;
+full rendering still needs a connected MCP Apps host (e.g. ChatGPT).
+

@@ -12,7 +12,9 @@ import aiohttp
 from coop_api.exceptions import CoopAPIError
 from fastmcp import FastMCP
 from fastmcp.apps import FastMCPApp
-from fastmcp.apps.config import AppConfig
+from fastmcp.apps.config import AppConfig, ResourceCSP
+from fastmcp.skills import Skill
+from fastmcp.skills.provider import SkillCatalogProvider
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
@@ -22,27 +24,21 @@ from .coop_api import CoopAsyncClient
 
 # MCP Apps UI constants - using correct MIME type per MCP Apps spec
 RESOURCE_MIME_TYPE = "text/html;profile=mcp-app"
-SEARCH_RESULTS_URI = "ui://coop/search"
-RECIPE_DETAIL_URI = "ui://coop/detail"
-RECIPE_COMPARISON_URI = "ui://coop/compare"
+# One unified recipe viewer: search -> detail -> compare in a single app
+# shell (old ui://coop/search|detail|compare widgets removed).
+RECIPE_VIEWER_URI = "ui://coop/recipe-viewer"
 
-# UI metadata for tools - links tools to their UI resources
-SEARCH_UI_META = {
+# Recipe photographs come from Coop CDNs (see service image_url values).
+_RECIPE_IMAGE_DOMAINS = ["https://res.cloudinary.com", "https://www.coop-cdn.se", "https://dr.coop.se"]
+
+# UI metadata for recipe tools - links them to the unified viewer.
+# visibility=["model", "app"]: the model may call the tool and the app may
+# call it via callServerTool (searching/scaling inside the viewer).
+RECIPE_VIEWER_UI_META = {
     "ui": AppConfig(
-        resource_uri=SEARCH_RESULTS_URI,
+        resource_uri=RECIPE_VIEWER_URI,
         visibility=["model", "app"],
-    ).model_dump(by_alias=True, exclude_none=True)
-}
-RECIPE_DETAIL_UI_META = {
-    "ui": AppConfig(
-        resource_uri=RECIPE_DETAIL_URI,
-        visibility=["model", "app"],
-    ).model_dump(by_alias=True, exclude_none=True)
-}
-RECIPE_COMPARISON_UI_META = {
-    "ui": AppConfig(
-        resource_uri=RECIPE_COMPARISON_URI,
-        visibility=["model", "app"],
+        csp=ResourceCSP(resource_domains=_RECIPE_IMAGE_DOMAINS),
     ).model_dump(by_alias=True, exclude_none=True)
 }
 
@@ -64,6 +60,25 @@ def _read_skill() -> str:
     except OSError:
         logger.warning("SKILL.md not found at %s", _SKILL_PATH)
         return "# Coop MCP skill\nSKILL.md is missing from this server build."
+
+
+def _load_skill() -> Skill | None:
+    """Snapshot the bundled SKILL.md for the SEP-2640 Skills extension.
+
+    Skill.from_files parses the same frontmatter the extension advertises
+    and digests the exact bytes, so skills/list + skills/get and the
+    skill://coop-mcp/SKILL.md resource always match the file on disk.
+    Returns None (server still starts, coop://skill fallback only) when the
+    packaged file is missing — same degrade as _read_skill.
+    """
+    try:
+        return Skill.from_files({"SKILL.md": _SKILL_PATH.read_bytes()})
+    except Exception:
+        logger.warning("SKILL.md at %s could not be loaded as a skill", _SKILL_PATH, exc_info=True)
+        return None
+
+
+SKILL_SKILL_URI = "skill://coop-mcp/SKILL.md"
 
 
 # Create FastMCP App for MCP Apps UI integration
@@ -153,7 +168,11 @@ INGREDIENTS & SCALING
 "ca 1 msk") pass through unscaled; units are preserved.
 
 FULL AGENT SKILL
-- The complete, authoritative usage guide for this server is bundled with it as the `coop://skill` resource (also exposed as the `coop_skill` prompt). Read it before using tools beyond simple recipe lookup — in particular its sections on client-side filtering limits, rating 0 = unrated, and allergy non-guarantees. `SKILL.md` in the server package is the maintained source of that text; update it in the same change as any tool/schema behaviour change.
+- The complete, authoritative usage guide for this server is bundled with it and discoverable via the MCP Skills extension
+(SEP-2640: `skills/list` / `skills/get`, URI `skill://coop-mcp/SKILL.md`) for clients that negotiate it. Fallback for every
+other client: the `coop://skill` resource, also exposed as the `coop_skill` prompt. Read it before using tools beyond simple
+recipe lookup — in particular its sections on client-side filtering limits, rating 0 = unrated, and allergy non-guarantees.
+`SKILL.md` in the server package is the maintained source of that text; update it in the same change as any tool/schema behaviour change.
 
 LOYALTY / LISTS / OFFERS / STORES
 - Shopping-list, offer, loyalty and purchase tools require authentication; on auth errors explain that COOP_SESSION_COOKIE must be configured instead of retrying. Confirm before
@@ -170,39 +189,27 @@ mcp = FastMCP(
 # Add FastMCPApp as a provider so its tools/resources are available
 mcp.add_provider(app)
 
+# SEP-2640 Skills extension: SkillCatalogProvider registers the extension
+# (skills/list + skills/get) and serves the skill files as
+# skill://coop-mcp/SKILL.md resources, so both extension and plain
+# resources/read clients can retrieve the same bundled SKILL.md.
+if (_bundled_skill := _load_skill()) is not None:
+    _skill_provider = SkillCatalogProvider([_bundled_skill])
+    mcp.add_provider(_skill_provider)
+
 
 # ============================================================
 # RESOURCES (MCP Apps UI)
 # ============================================================
 
 
-@mcp.resource(SEARCH_RESULTS_URI, mime_type=RESOURCE_MIME_TYPE)
-async def search_results_ui() -> str:
-    """Return the search results interactive UI."""
+@mcp.resource(RECIPE_VIEWER_URI, mime_type=RESOURCE_MIME_TYPE)
+async def recipe_viewer_ui() -> str:
+    """Return the unified recipe viewer UI (search, detail, compare)."""
     if _UI_DIST_DIR.exists():
         index_file = _UI_DIST_DIR / "index.html"
         if index_file.exists():
             return index_file.read_text(encoding="utf-8")
-    return "<html><body>UI not built. Run 'npm run build' in src/coop_mcp/ui</body></html>"
-
-
-@mcp.resource(RECIPE_DETAIL_URI, mime_type=RESOURCE_MIME_TYPE)
-async def recipe_detail_ui() -> str:
-    """Return the recipe detail interactive UI."""
-    if _UI_DIST_DIR.exists():
-        detail_file = _UI_DIST_DIR / "detail.html"
-        if detail_file.exists():
-            return detail_file.read_text(encoding="utf-8")
-    return "<html><body>UI not built. Run 'npm run build' in src/coop_mcp/ui</body></html>"
-
-
-@mcp.resource(RECIPE_COMPARISON_URI, mime_type=RESOURCE_MIME_TYPE)
-async def recipe_comparison_ui() -> str:
-    """Return the recipe comparison interactive UI."""
-    if _UI_DIST_DIR.exists():
-        compare_file = _UI_DIST_DIR / "compare.html"
-        if compare_file.exists():
-            return compare_file.read_text(encoding="utf-8")
     return "<html><body>UI not built. Run 'npm run build' in src/coop_mcp/ui</body></html>"
 
 
@@ -262,7 +269,7 @@ async def health_check(request: Request) -> JSONResponse:
         "exclude_ids hides already-shown recipes. sort_by: rating|cooking_time|name (rating 0/null = unrated). "
         "Shows interactive search UI in MCP Apps hosts. Use get_recipe_filters for valid values before filtering."
     ),
-    meta=SEARCH_UI_META,
+    meta=RECIPE_VIEWER_UI_META,
 )
 async def search_recipes(
     query: str = "",
@@ -321,7 +328,7 @@ async def search_recipes(
         "times, difficulty, rating, categories, instructions, nutrition (only when present; 0/absent = not provided), flat ingredients plus ingredient_groups when the recipe has parts. "
         "Use before claiming anything about allergens, servings or nutrition. Also shows the interactive detail UI."
     ),
-    meta=RECIPE_DETAIL_UI_META,
+    meta=RECIPE_VIEWER_UI_META,
 )
 async def get_recipe(
     recipe_id: int | str | None = None,
@@ -384,7 +391,7 @@ async def get_recipe_ingredients(
         "If the recipe has no usable original servings the tool errors — ask the user for the intended baseline, never invent one. "
         "Textual/missing quantities pass through unscaled (scalable=false). Also updates the interactive detail UI."
     ),
-    meta=RECIPE_DETAIL_UI_META,
+    meta=RECIPE_VIEWER_UI_META,
 )
 async def scale_recipe(
     servings: int,
@@ -419,7 +426,7 @@ async def scale_recipe(
         "plus comparison.common (fields identical in all recipes + shared_ingredients) and comparison.differences. Missing fields stay absent — never infer difficulty from cooking time or compare incompatible units. "
         "Also shows the interactive comparison UI."
     ),
-    meta=RECIPE_COMPARISON_UI_META,
+    meta=RECIPE_VIEWER_UI_META,
 )
 async def compare_recipes(
     recipe_ids: list[int | str] | None = None,

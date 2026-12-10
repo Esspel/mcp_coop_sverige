@@ -841,3 +841,72 @@ body {
 .widget-main {
   flex: 1;
 }
+/* Unified recipe viewer (RecipeViewer.tsx) — brand tokens above already use
+   Coop Green #008A14 / Accent #8EF54F / Light #FBF8F4 / Gray #EFE9E1 /
+   Beige #E2D8CA / Dark Gray #38332E; Dark Green #003D09 for headings. */
+.recipe-viewer {
+  --coop-dark-green: #003D09;
+  font-family: var(--font-family-base);
+}
+
+.recipe-viewer h1,
+.recipe-viewer h2,
+.recipe-viewer h3 {
+  color: var(--coop-dark-green);
+  font-family: var(--font-family-base);
+}
+
+.rv-pad {
+  padding: var(--space-4);
+  max-width: 1200px;
+  margin: 0 auto;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.rv-mt {
+  margin-top: var(--space-4);
+}
+
+.rv-error-row {
+  padding-bottom: 0;
+}
+
+.rv-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  flex: 1 1 200px;
+  min-width: 200px;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+}
+
+.rv-hint-xs {
+  flex: 1 1 300px;
+  min-width: 300px;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  align-self: center;
+}
+
+.rv-img-placeholder {
+  height: 10rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-bg-tertiary);
+  color: var(--color-text-muted);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+@media (max-width: 640px) {
+  .rv-pad {
+    padding: var(--space-3);
+  }
+  .rv-field,
+  .rv-hint-xs {
+    min-width: 100%;
+  }
+}

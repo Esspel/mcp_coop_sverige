@@ -15,13 +15,6 @@ export default defineConfig({
     rollupOptions: {
       input: {
         index: path.resolve(__dirname, 'index.html'),
-        detail: path.resolve(__dirname, 'detail.html'),
-        compare: path.resolve(__dirname, 'compare.html'),
-      },
-      output: {
-        assetFileNames: 'assets/[name][extname]',
-        chunkFileNames: 'assets/[name].[hash].js',
-        entryFileNames: 'assets/[name].[hash].js',
       },
     },
   },
