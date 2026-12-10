@@ -52,6 +52,20 @@ logger = logging.getLogger("coop_mcp")
 # Path to the built UI dist directory
 _UI_DIST_DIR = Path(__file__).parent / "ui" / "dist"
 
+# Agent skill bundled with the server (copied via package data; also read from
+# the source tree so a plain checkout without install still finds it).
+SKILL_URI = "coop://skill"
+_SKILL_PATH = Path(__file__).parent / "SKILL.md"
+
+
+def _read_skill() -> str:
+    try:
+        return _SKILL_PATH.read_text(encoding="utf-8")
+    except OSError:
+        logger.warning("SKILL.md not found at %s", _SKILL_PATH)
+        return "# Coop MCP skill\nSKILL.md is missing from this server build."
+
+
 # Create FastMCP App for MCP Apps UI integration
 app = FastMCPApp("Coop Recept")
 
@@ -138,6 +152,9 @@ INGREDIENTS & SCALING
 - scale_recipe: original servings come from the recipe (`servings`); if absent the tool errors — ask the user, never invent a baseline. Non-numeric/textual quantities ("en nypa",
 "ca 1 msk") pass through unscaled; units are preserved.
 
+FULL AGENT SKILL
+- The complete, authoritative usage guide for this server is bundled with it as the `coop://skill` resource (also exposed as the `coop_skill` prompt). Read it before using tools beyond simple recipe lookup — in particular its sections on client-side filtering limits, rating 0 = unrated, and allergy non-guarantees. `SKILL.md` in the server package is the maintained source of that text; update it in the same change as any tool/schema behaviour change.
+
 LOYALTY / LISTS / OFFERS / STORES
 - Shopping-list, offer, loyalty and purchase tools require authentication; on auth errors explain that COOP_SESSION_COOKIE must be configured instead of retrying. Confirm before
 destructive list/offer changes."""
@@ -187,6 +204,31 @@ async def recipe_comparison_ui() -> str:
         if compare_file.exists():
             return compare_file.read_text(encoding="utf-8")
     return "<html><body>UI not built. Run 'npm run build' in src/coop_mcp/ui</body></html>"
+
+
+# ============================================================
+# AGENT SKILL (resource + prompt, readable by any MCP client)
+# ============================================================
+
+
+@mcp.resource(
+    SKILL_URI,
+    name="coop_skill",
+    mime_type="text/markdown",
+    description=("Complete agent skill for this server (SKILL.md): tool reference, search/filter semantics, scaling, comparison, shopping lists, offers, loyalty, stores, error handling, and known limitations."),
+)
+async def coop_skill_resource() -> str:
+    """Return the bundled SKILL.md text."""
+    return _read_skill()
+
+
+@mcp.prompt(
+    name="coop_skill",
+    description=("Loads the full Coop MCP agent skill (SKILL.md): how to use every tool, filter semantics and limits, dietary/allergy handling, ratings, scaling, and multi-step workflows."),
+)
+async def coop_skill_prompt() -> str:
+    """Return the bundled SKILL.md text as a prompt."""
+    return _read_skill()
 
 
 # ============================================================

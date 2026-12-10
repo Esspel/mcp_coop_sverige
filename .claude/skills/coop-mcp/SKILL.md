@@ -1,0 +1,472 @@
+---
+name: coop-mcp
+description: Use when helping with Coop recipes, search, scaling, comparison, shopping lists, personal offers, loyalty points, stores, or purchase history through the Coop MCP server, especially when translating natural-language food requests into supported filters or handling dietary restrictions, ratings, and servings.
+---
+
+# Coop MCP
+
+## Overview
+
+This skill is the authoritative, continuously maintained guide for AI assistants using the Coop MCP server (`src/coop_mcp/mcp_server.py`). It covers 27 tools:
+
+- Recipes (public): `search_recipes`, `get_recipe`, `get_recipe_ingredients`, `scale_recipe`, `compare_recipes`, `get_recipe_categories`, `get_recipe_filters`
+- Loyalty (session cookie required): `get_loyalty_balance`, `get_loyalty_summary`, `get_loyalty_timeline`
+- Shopping lists (cookie required; mutating): `get_shopping_lists`, `create_shopping_list`, `delete_shopping_list`, `add_shopping_list_item`, `update_shopping_list_item`, `delete_shopping_list_item`, `toggle_shopping_list_item`, `execute_shopping_list_actions`, `add_offer_to_shopping_list`
+- Personal offers (cookie required; activation mutates): `get_personal_offers`, `activate_offer`, `deactivate_offer`
+- Stores: `get_favorite_stores` (cookie), `get_stores_by_coordinates` (public), `get_store_info` (public), `get_sorting_groups` (cookie in practice)
+- Purchase history (cookie required): `get_purchase_history`
+
+Core principles:
+
+- Never invent requirements the user has not expressed. Interpreting an expressed preference is not inventing; adding an unexpressed restriction is.
+- Never invent recipe ids, URLs, ratings, quantities, servings, store numbers, offer identifiers, or list ids. Copy identifiers exactly from prior tool results in this conversation.
+- Always check for an `error` key in a tool result before interpreting it. Tools return `{"error": "..."}` as a normal result rather than raising; an error dict mistaken for data reads as “empty”.
+- Distinguish mandatory requirements, preferences, and exclusions, and keep them distinct across follow-ups (see Preservation).
+- Never claim a filter was enforced if the implementation does not enforce it (see Limitations).
+
+## Critical limitations — read first
+
+### 1. Client-side filtering sees only one upstream page
+
+`search_recipes` sends only `query` and `category` to the Coop API. The API returns a single result page (its size is chosen upstream; there is no pagination, `take`, or `skip` parameter). Every other filter — `ingredients`, `meal_type`, `difficulty`, `max_time_minutes`, `min_rating`, `special_diet`, `must`/`should`/`must_not`, `exclude_ids`, and `sort_by` — is applied afterwards, in this server, over that one page only (`src/coop_mcp/coop_api.py` search path).
+
+Consequences the assistant must state and act on:
+
+- Zero returned recipes does **not** mean no matching recipes exist. It means no matching recipes were in the single page the API returned for that `query`/`category`.
+- `total` is the upstream count for the `query`/`category`, unchanged by client filtering. It is not the count of recipes matching your filters. `returned` is the count after filtering and limiting.
+- To look wider, change the server-side inputs (`query`, `category`) — for example with a broader or differently worded query — rather than only re-filtering the same page. Prefer the most specific `query`/`category` the user’s request supports, because a broad query’s page may crowd out the relevant recipes.
+- Never silently weaken restrictions because a page came back empty. Explain that the returned page contained no match for all requirements, and offer a broader server-side search.
+
+### 2. Ratings: 0, missing, and no votes mean “unrated”
+
+- A returned `rating` of `0`, `rating: null`, `number_of_votes: 0`, or `number_of_votes: null` means the recipe is **unrated**. It does not mean a 0-star or poor rating.
+- Server-side filtering/sorting already treats rating `0`, missing rating, and zero votes as unrated (`_item_rating` in `coop_api.py`): `min_rating` always excludes unrated recipes (even `min_rating: 0`), and sorting by rating places unrated recipes last.
+- Search/detail output preserves a raw `0` rather than converting it to null, so check `number_of_votes` as well as `rating` before describing quality.
+- Never describe a recipe as low-rated, poorly rated, or “0 stars” from these values. Say “unrated”. Never rank an unrated recipe below a poorly rated one on the basis of `0`.
+- There is no dedicated “highly rated only” guarantee beyond sorting/filtering the returned page: for “highly rated” requests, apply the user’s real requirements as filters, sort by `rating`, pick the best-rated from what returned, and say plainly if none returned is highly rated.
+- Unknown cooking time is `null`, never `0` (see Time). Do not treat unknown time as zero minutes.
+
+### 3. Allergies: filters are not an allergy guarantee
+
+- Ingredient/dietary filtering matches against structured recipe fields (ingredient names, categories/facets) by exact-or-substring, case-insensitive matching. It cannot detect hidden, derived, or sub-ingredients (for example an allergen contained in a sauce or a ready-made component whose name does not contain the allergen term).
+- **Never describe any recipe, search result, or shopping list as allergy-safe, allergen-free, guaranteed safe, or safe for a person with an allergy/intolerance**, based on these tools.
+- For any allergy/intolerance request: apply the exclusion filters, then **check the actual ingredient list** (`get_recipe_ingredients` or `get_recipe`) for every recipe you present, and direct the user to verify the complete ingredient list on the original Coop recipe page before cooking.
+- State the limitation explicitly whenever you present results for an allergy/intolerance request, even if the returned ingredients appear clean.
+
+## Preservation of user requirements
+
+Dietary restrictions, ingredient exclusions, and other mandatory requirements expressed by the user must remain in force for the whole task:
+
+- They must stay unchanged even when a search returns zero results, the user adds a new preference, or the user asks for alternatives.
+- Add new requirements alongside existing ones; never substitute new requirements for existing mandatory ones.
+- Remove a restriction only when the user explicitly asks to remove it.
+- When the user asks for “more results” or alternatives, re-run the search with the same mandatory requirements plus any additions, and put already-shown recipes in `exclude_ids` (use their `id`/`recipe_id` from prior results) instead of dropping filters.
+- A fresh, unrelated request resets the task; restrictions from an earlier task do not automatically carry over.
+
+Correct merge (existing exclusion preserved):
+
+```json
+{"query": "pasta", "must_not": [{"field": "ingredients", "value": "fläsk"}, {"field": "ingredients", "value": "nötter"}]}
+```
+
+Incorrect merge (existing exclusion silently dropped on a follow-up):
+
+```json
+{"query": "pasta", "must": [{"field": "ingredients", "value": "tomat"}]}
+```
+
+Narrow exception: if the user explicitly asks to mix in something that contradicts an existing restriction (e.g. “include one with peanuts anyway”), run a separate search for that exception, release only the conflicting restriction for that search, keep all others, and label the exception recipes clearly as exceptions.
+
+If requirements conflict (e.g. “vegetarian” and “with chicken” as mandatory), ask a clarifying question **before** searching. Do not search until the conflict is resolved, unless the user explicitly frames it as a mix-in exception above.
+
+## Tool reference
+
+Conventions for all tools:
+
+- Every tool returns a dict. Errors are returned as `{"error": "<message>"}` with MCP success — check the `error` key first.
+- `ValueError`s are only converted to a specific error message in `scale_recipe`, `get_loyalty_summary`, and `get_loyalty_timeline`; elsewhere an invalid-parameter `ValueError` surfaces as a generic “An unexpected error occurred …” message. Treat a generic error after an id/parameter call as possibly your input, and re-check identifiers before retrying.
+- Correct a malformed parameter and retry at most once. If it still fails, explain the limitation and fall back to plain text/links. Do not invent missing data.
+- `recipe_id` format: digits only (string or int). It is the **external** id (e.g. the `id`/`recipe_id` returned by search), not any internal id. Commas, slashes, decimals, and negatives are rejected. When both `recipe_id` and `url` are accepted, `recipe_id` wins and `url` is ignored (the “exactly one” wording in descriptions is not enforced).
+- `url` inputs must be absolute Coop URLs (`coop.se`/`www.coop.se` allowlist, http/https). Relative paths and foreign hosts are rejected on input. Returned `url` values are made safe server-side; an unsafe upstream URL is replaced with a synthesized `https://www.coop.se/recept/<id>` or `""` — if `url` is `""`, link by recipe name to the search result instead of inventing a URL.
+- Auth: recipe tools, `get_recipe_categories`, `get_recipe_filters`, `get_stores_by_coordinates`, and `get_store_info` are public. Loyalty, shopping lists, personal offers, purchase history, `get_favorite_stores`, and `get_sorting_groups` require `COOP_SESSION_COOKIE` to be configured on the server. On an auth/empty-data error for cookie-gated tools, explain that the session cookie must be configured (see Error handling); do not retry repeatedly.
+
+### Recipes
+
+#### `search_recipes` — read-only, public
+
+- Purpose: find recipes matching natural-language and structured criteria. Retrieves and filters data; the host’s recipe app renders results when available (see MCP App).
+- Parameters (all optional):
+  - `query` (string, default `""`): free text, server-side. Silently truncated to 200 characters. This and `category` are the only server-side inputs.
+  - `category` (string|null): exact Swedish category/facet label, server-side (e.g. values from `get_recipe_categories`/`get_recipe_filters`). This is a facet match, not free text — use a discovered label, never an invented one.
+  - `ingredients` (list[str]|null): client-side; a recipe matches if **any** listed ingredient name matches (OR).
+  - `meal_type` (list[str]|null): client-side OR against recipe categories.
+  - `difficulty` (string|null): single value, client-side against categories.
+  - `special_diet` (list[str]|null): client-side OR against categories/facets; use exact Swedish labels from `get_recipe_filters` (e.g. `vegetariskt (lakto-ovo)`, `Glutenfritt`).
+  - `max_time_minutes` (int|null): client-side; only recipes with a **known** time ≤ the value pass. Unknown time is excluded, never treated as 0.
+  - `min_rating` (float|null): client-side; unrated recipes (rating 0/null or no votes) are always excluded.
+  - `sort_by` (string|null): `rating`, `cooking_time`, or `name` (`time` is also accepted as an alias for `cooking_time`). Any other value is silently ignored — do not rely on it. Rating sort puts unrated last; time sort puts unknown time last.
+  - `limit` (int|null, default 20): must be 1–50, otherwise `{"error": "limit must be between 1 and 50"}`. Applied **after** filtering and sorting.
+  - `must` / `should` / `must_not` (list of conditions|null): each condition is `{"field": ..., "value": ...}`, or `{"field": ..., "values": [...]}` (OR within values), or a plain string (free text). Recognised fields: `ingredients`, `categories` (aliases `category`, `meal_type`, `difficulty`, `special_diet`, `specialDiet`), `name`; any other/absent field means free text matched against name + categories + ingredient names. Matching is exact-or-substring, case-insensitive. An empty `value` matches nothing.
+    - `must`: every condition must match (AND).
+    - `should`: at least one condition must match (OR); recipes matching none are excluded. Use at least two values — a single `should` behaves like `must`.
+    - `must_not`: no condition may match (NOT).
+  - `exclude_ids` (list[int|str]|null): client-side; excludes recipes whose id appears here. Use ids from results already shown to the user when fetching more/alternatives.
+- Output: `{recipes: [...], items: [...same list...], total: int, returned: int, facets: [...raw...]}`.
+  - `total`: upstream count for `query`/`category` only (not filter-adjusted).
+  - `returned`: number of recipes in this response after filtering/limiting.
+  - Each recipe: `id`, `recipe_id` (same value), `name`, `description`, `url`, `image_url`/`image`, `rating` (raw; `0` means unrated), `number_of_votes`, `cooking_time` (raw), `cooking_time_minutes` (int|null; null = unknown), `difficulty`, `servings`, `categories` (list[str]), `ingredients` (list of ingredient **names**).
+- Errors: upstream failures return `{"error": ...}`. An empty-but-successful result is explained under “Client-side filtering” above — read `total` vs `returned` before concluding anything.
+
+#### `get_recipe` — read-only, public
+
+- Purpose: full details for one recipe. Use after search when the user picks a recipe or you need instructions, nutrition, times, or grouped ingredients.
+- Parameters: `recipe_id` (int|str|null), `url` (str|null). At least one is required; `recipe_id` wins if both are given. Digits-only id; absolute Coop URL otherwise.
+- Output fields: `id` (internal), `external_id`, `recipe_id` (external, preferred for follow-up calls), `name`, `description`, `url`, `image_url`/`image`/`imageUrl`, `servings` (raw, may be `4.0`), `cooking_time_minutes` and duplicate `cook_time`, `prep_time_minutes` and duplicate `prep_time`, `total_time` (all int|null; null = unknown, never 0), `difficulty`, `rating` (raw; 0 = unrated), `number_of_votes`, `calories_per_serving` (null unless a nonzero nutrition value exists), `categories` (flattened list[str]), `instructions` (list[str]; HTML stripped/split when needed), `nutrition` (object with only nonzero entries among `protein_gram`, `carb_gram`, `fat_gram`, `calories_per_serving`; all-zero nutrition yields `{}` — absence means missing/all-zero, not a measured 0), `ingredients` (parsed, see Ingredient format), `ingredient_groups` (only if the recipe has parts: `[{name, ingredients: [...]}]`), `scaled_ingredients` (only if upstream provides it).
+- Errors: invalid id → generic error (see Conventions); bad/non-Coop URL or no extractable id → `{"error": ...}` describing the URL problem.
+
+#### `get_recipe_ingredients` — read-only, public
+
+- Purpose: just the parsed ingredient list for one recipe. Use to verify ingredients (especially for allergy checks) and before adding ingredients to a shopping list.
+- Parameters: same `recipe_id`/`url` rules as `get_recipe`.
+- Output: `{ingredients: [...parsed...]}` only — no id, name, or servings. Ingredients come from the flat list or from flattened recipe parts/groups; group structure is lost here, so use `get_recipe` when grouping matters.
+- Does not create or modify shopping lists. Does not scale: to scale, use `scale_recipe`.
+
+#### `scale_recipe` — read-only, public
+
+- Purpose: ingredient quantities for a different serving count.
+- Parameters: `servings` (int, **required**, target servings; ≤0 → `{"error": "servings must be a positive integer"}`), plus `recipe_id`/`url` (at least one; id wins).
+- Original servings are determined from the recipe (`servings`, `numberOfServings`, `yieldValue`, `yield_value`, first usable value; numeric strings like `"4 portioner"` parse; floats truncate, `4.9 → 4`). If no usable original serving count exists, the tool returns an error — **never invent an original serving count and never scale by guessing**.
+- Scaling multiplies `quantity_min`/`quantity_max` for scalable numeric ingredients only, preserving `unit`, `prefix`, and name; textual/unquantified ingredients pass through unchanged and unscaled. No unit conversion (dl stays dl).
+- Output: `{recipe_id, name, original_servings, target_servings, scaled_ingredients: [...parsed...]}`.
+- Important: in `scaled_ingredients`, `quantity_min`/`quantity_max` are **already scaled**, but `original_text` still contains the **original** text. Read the numeric fields for scaled amounts; never present `original_text` as the scaled quantity, and never scale a second time.
+- MCP App caveat: the detail widget expects grouped `scaled_ingredient_groups`, which this tool does not return (see MCP App). The text/tool result above is authoritative; the app’s scaled view may show no ingredients.
+
+#### `compare_recipes` — read-only, public
+
+- Purpose: compare 2–5 recipes side by side (time, difficulty, rating, servings, calories, ingredient counts, shared ingredients).
+- Parameters: `recipe_ids` (list[int|str]|null) and/or `urls` (list[str]|null). Each list present must contain 2–5 entries, otherwise an error (`At least 2 ...` / `Maximum 5 ...`). Despite the description, mixing ids and urls is **not** rejected: the lists are concatenated, and the 5-maximum applies per list, so 3 ids + 3 urls (6 recipes) passes the MCP-layer check. Keep total compared recipes ≤5 to stay within what the comparison view can select. Duplicates are allowed and fetched twice — deduplicate yourself.
+- Fetching is per-recipe (the upstream batch endpoint rejects comma-joined ids). Partial failure is normal: successful recipes are returned with `errors: [{recipe_id, error}]`. If none succeed, an error is returned. An invalid id format yields a generic error.
+- Output: `{recipes: [...], count, total, errors, comparison}`.
+  - Each recipe: `recipe_id`, `external_id`, `id`, `name`, `description`, `image_url`, `servings`, `cooking_time_minutes`, `prep_time_minutes`, `difficulty`, `rating` (raw; 0 = unrated), `calories_per_serving`, `ingredients` (parsed), `ingredients_count`. Note: no `nutrition` object and no `categories`/`url` are emitted here, whatever the app view expects.
+  - `count`/`total`: number of **successful** recipes (equal to each other, and to `len(recipes)`).
+  - `comparison.common`: fields present and identical in all compared recipes (fields missing/`None` in any recipe are excluded; a raw rating of `0` counts as present). `comparison.common.shared_ingredients`: sorted ingredient names present in every recipe, only if non-empty.
+  - `comparison.differences`: `{field: {recipeNameOrId: value}}` for differing fields; `None` values are excluded from the emitted per-recipe fields. Missing values stay missing — never infer them (e.g. never derive difficulty from cooking time, or a time from another field).
+
+#### `get_recipe_categories` — read-only, public
+
+- Purpose: discover valid category labels for `category` and for `must`/`should`/`must_not` conditions.
+- Parameters: none. Runs an empty-query search and extracts category facet values.
+- Output: `{categories: [str]}`. Group labels (e.g. `Typ av rätt`) are included flattened alongside leaf labels — treat the list as “labels seen in facets”, and prefer leaf labels that match the user’s words.
+- If facets are renamed upstream, this can silently return `[]`; an empty list does not prove no categories exist.
+
+#### `get_recipe_filters` — read-only, public
+
+- Purpose: discover the structured facet groups and their exact Swedish labels for `special_diet`, `meal_type`, `difficulty`, and category-type conditions.
+- Parameters: none.
+- Output: dict mapping Swedish group names to label lists (empty groups omitted), plus English aliases: `categories`, `meal_types`, `difficulties`, `special_diets`, `special_diet`. Groups include e.g. `Typ av rätt`, `Specialkost`, `Måltid`, `Svårighetsgrad`, `Vegetariskt/veganskt`, `Ingrediens`, `Tillagningssätt`, `Världens mat`.
+- Use exact labels from this output in filters (e.g. `vegetariskt (lakto-ovo)`). Never invent a label; if the user’s term has no exact label, use `ingredients`/`must_not` on ingredient names and say what you did.
+
+#### Ingredient format (returned by `get_recipe`, `get_recipe_ingredients`, `scale_recipe`, `compare_recipes`)
+
+Each parsed ingredient: `{original_text, name, quantity_min, quantity_max, unit, prefix, scalable, original_object}`.
+
+- `quantity_min`/`quantity_max` are floats or `null`. A range (`1–2`) gives both; a single quantity gives `quantity_min` only (max null). Quantity `0` in structured data becomes `null` with `scalable: false` — missing/unparseable is **not** zero, and a missing quantity must never be presented as 0.
+- `scalable: false` (textual or unquantified, e.g. “smör till stekning”) means the quantity does not scale; present the text as-is.
+- `prefix` preserves qualifiers such as `ca`/`cirka`/`ungefär`. `unit` is only set when the token after the quantity is a recognised Swedish unit (dl, cl, ml, l, tsk, msk, g, kg, hg, st, paket, …); otherwise the token stays part of `name`. Do not convert units or merge different units.
+- Preserve groups, quantities, units, ranges, and textual values exactly when presenting or copying into a shopping list. Do not numericise non-numeric amounts, do not invent servings, and scale only via `scale_recipe` when original servings are known.
+- `original_text` is human-readable original text (rebuilt for structured entries). In `scale_recipe` results it is **not** scaled (see there).
+
+#### Time and rating fields (all recipe tools)
+
+- Times: `null` means unknown/unparseable (empty, `0`, negative, or non-numeric upstream values all become null). Known times are whole minutes (`"1 timme 15 min"` → 75). `max_time_minutes` filters exclude unknown times; time sorting places unknowns last. Present unknown times as “unknown”, never as 0 min. (`total_time`, `prep_time*`, `cook_time`/`cooking_time_minutes` are separate fields; use the field the tool returned rather than deriving one from another.)
+- Ratings: see Critical limitation 2. `rating: 0`/null or `number_of_votes: 0`/null = unrated.
+
+### Shopping lists (all cookie-gated; all except `get_shopping_lists` mutate data)
+
+**Authorization rule: never create, delete, or modify shopping lists or items without explicit user authorization for that specific change.** Read-only listing needs no confirmation. Before any mutation, confirm the target list (by name/id from `get_shopping_lists`) and the exact items/quantities/units/placement with the user when there is any ambiguity. After a mutation, verify by re-listing (`get_shopping_lists`) before reporting success — several mutation outputs do not echo the created/updated item (see below).
+
+Upstream item fields behind these tools: `quantity` is sent as a string; valid units upstream are `dl, g, kg, l, pkt, st` and valid placements include `Alkohol`, `Bakning · Efterrätter · Frukost`, `Bröd`, `Djupfryst`, `Drycker`, `Frukt och grönt`, `Godis · Snacks`, `Huvudingrediens`, `Konserver · Skafferi`, `Kryddor · Smaksättare`, `Mejeri`, `Mos · Pasta · Ris`, `Övrigt` (default), etc. The MCP layer does not validate `unit`/`placement`; use only upstream-valid values and expect the server to store what you send. `placement` is the item’s category/aisle (sorting group) — there is no separate category parameter.
+
+Normalised list/item shape returned by read tools: list `{id, name, items, item_count}`; item `{id, name, quantity, unit, sorting_group, is_checked, recipe_id, product_id}` (values may be null). Known lossiness: upstream `placement` is **not** mapped to `sorting_group`, and `checked` is only read from `isChecked` — so `sorting_group` and `is_checked` are often `null` even when the upstream item has values. Do not conclude an item has no placement/checked state from a null here; do not invent values to fill them.
+
+#### `get_shopping_lists` — read-only, cookie
+
+- Parameters: none. Output: `{shopping_lists: [{id, name, items, item_count}]}`. Use this to find list ids/names and current items before any mutation or product-id operation. `id` may be string or int upstream; pass it back exactly as returned.
+
+#### `create_shopping_list` — MUTATING, cookie
+
+- Parameters: `name` (string, required; empty/whitespace → error). Output: the single normalised created list `{id, name, items, item_count}` directly (not wrapped).
+
+#### `delete_shopping_list` — MUTATING, cookie
+
+- Parameters: `shopping_list_id` (str|int, required). Output: `{success: true, shopping_list_id: <echo>}`. Confirm with the user first; there is no undo in these tools.
+
+#### `add_shopping_list_item` — MUTATING, cookie
+
+- Parameters: `shopping_list_id`, `name` (required; empty name is not rejected by the MCP layer — still require a real name from the user/recipe), `quantity` (float|null), `unit` (str|null), `placement` (str|null). Only non-null optionals are sent.
+- Output caveat: returns a normalised version of the execute response, which upstream is often empty/204 — item fields are therefore typically null even on success. Verify with `get_shopping_lists` instead of trusting this output.
+- When adding recipe ingredients: copy `name`, quantity, and unit from the parsed ingredient; for ranges use one quantity value you state explicitly (do not silently drop the range — mention it); for non-scalable/textual amounts, add the name without a numeric quantity (or with the user’s agreed text) rather than inventing a number. Avoid duplicates: check existing items first.
+
+#### `update_shopping_list_item` — MUTATING, cookie
+
+- Parameters: `shopping_list_id`, `product_id` (str|int, required — the item’s `id` from `get_shopping_lists`), optional `name`, `quantity` (float), `unit`, `placement`, `is_checked` (bool), `external_ingredient_id` (str|int). Only non-null fields are sent; all-null is a no-op upstream action. Output caveat as for add: verify by re-listing.
+
+#### `delete_shopping_list_item` — MUTATING, cookie
+
+- Parameters: `shopping_list_id`, `product_id` (str|int|list — one or several item ids). Output: `{success: true, item_id: <echo>}`.
+
+#### `toggle_shopping_list_item` — MUTATING, cookie
+
+- Parameters: `shopping_list_id`, `product_id`, `is_checked` (bool, **required**). This does **not** read the current state and flip it; it sets `checked = is_checked`. Always pass the explicit desired end state, agreed with the user. (Because normalised `is_checked` is often null, do not claim you “toggled” from an unknown state — state the value you set.)
+
+#### `execute_shopping_list_actions` — MUTATING, cookie
+
+- Parameters: `actions` (list[dict], required, non-empty). No schema validation: the list is posted verbatim to the upstream execute endpoint. Use only when a deliberate multi-action batch is needed; prefer the single-purpose tools otherwise.
+- Action shape (upstream): `{actionType: 0|1|2, shoppingListID: str, Products: [{id?, name, quantity?: str, unit?, placement?, checked?, externalIngredientID?, shoppingListID}], productIDs: [str]}` — 0 = add, 1 = update, 2 = delete (with `productIDs`).
+- Output: upstream dict passthrough, or `{success: true, result: <raw>}`. Verify by re-listing.
+
+#### `add_offer_to_shopping_list` — MUTATING, cookie
+
+- Parameters: `shopping_list_id`, `offer` (any). Intended: add a personal offer’s product to a list.
+- Known limitation: upstream expects a personal-offer **object**, while `get_personal_offers` returns plain dicts; passing such a dict is likely to fail with a generic error in the real path (the mock-based happy path is not evidence it works live). If it fails, say so, do not claim the offer was added, and offer to add the product by name via `add_shopping_list_item` instead (with user confirmation). Always verify by re-listing after apparent success. Output on success: `{success: true, result: <upstream raw>}`.
+
+### Personal offers (cookie-gated; activation mutates)
+
+Membership/session is required; without a configured cookie these tools fail (see Error handling).
+
+#### `get_personal_offers` — read-only, cookie
+
+- Parameters: `category` (str|null), `store_id` (str|null), `limit` (int, default 50).
+- Output: `{offers: [{identifier, title, description, status, offer_data, raw}]}` — plain dict passthroughs. `identifier` (fallback `id`) is the value needed for activation. There is no enumerated type field in the output; inspect `offer_data`/`raw` for details. `status` values come from the upstream request’s status filter (1, 3, 4) and are not normalised for you — do not infer “active” from status alone without checking the fields present.
+- Broken filters (verified): `category` and `store_id` are matched against top-level keys `category`/`storeId` that the upstream offer objects do not carry at top level, and `store_id` is never sent upstream. Passing either filter therefore typically returns `{"offers": []}` even when offers exist. **Do not rely on these filters.** Fetch without them, then filter/inspect `offer_data`/`raw` yourself and tell the user how you narrowed the list. `limit: 0` disables truncation; negative limits are unvalidated.
+- Empty `{"offers": []}` without filters means no offers were returned for this member/session — it is not proof about offers in general.
+
+#### `activate_offer` — MUTATING, cookie
+
+- Parameters: `identifier` (string, required, from `get_personal_offers`; empty string rejected). This is a side-effecting GET upstream. Requires explicit user authorization. Output: `{success: true, offer: <upstream dict>}`.
+
+#### `deactivate_offer` — MUTATING, cookie
+
+- Parameters: `identifier` (string, required).
+- Known discrepancy: there is no distinct deactivate endpoint — this calls the same activate endpoint upstream (“same endpoint toggles”). Calling it on an offer that is not currently active may **activate** it. Requires explicit user authorization. Always re-check the offer’s status afterwards (`get_personal_offers`) and report the verified state, not the intended one. Output shape as for activate.
+
+### Loyalty (all cookie-gated, read-only)
+
+Points are counts (integers where present); monetary fields are SEK. A genuine zero balance is preserved and must be reported as 0, not treated as missing.
+
+#### `get_loyalty_balance` — cookie
+
+- Parameters: none. Output: `{total_points, available_points, total_monetary, monetary_earnings, expiring_points, expiry_date, point_groupings}` (`available_points` falls back to total/points variants upstream). No member number, id, or tier field is exposed, despite any description suggesting tier info — do not invent tier/member details.
+- Empty upstream data → `{"error": "... (check session cookie)"}`. Report the cookie/configuration problem (see Error handling) rather than “balance is empty”.
+
+#### `get_loyalty_summary` — cookie
+
+- Parameters: `year` (int|null). Validated to 2000–2100 (outside → error), but **not sent upstream**: the data always describes the current summary regardless of `year`. If `year` is given, the result carries `requested_year` and the upstream `year` (usually null) — present values as current-summary figures, and say the year does not filter the result.
+- Output: `{year, total_points_earned, total_points_redeemed, total_savings_sek, monetary_earnings, point_groupings: [{id, label, points, monetary, type}], requested_year?}`. Empty data → cookie error as above.
+
+#### `get_loyalty_timeline` — cookie
+
+- Parameters: `limit` (int, default 50; null/negative → error; 0 yields no levels). Truncation is client-side over the returned levels.
+- Output: `{bonus_progress_monetary: str, bonus_progress_points: str, levels: [{id, label, current, amount_required, amount_remaining, percentage, monetary_earnings}]}`.
+- This is a **bonus-progress ladder**, not a transaction/event history: there are no transactions or dates in it, whatever the description suggests. Do not present it as purchase/transaction history.
+- Missing numeric level fields default to `0.0` upstream-normalised — a `0.0` here cannot be distinguished from a genuinely measured zero. Say “not reported” rather than “0” when a level field is 0.0 and other level fields suggest absent data. Empty data → cookie error as above.
+
+### Stores
+
+Store identifiers are different things — do not confuse them:
+
+- `ledger_account_number`: exactly **6 digits** (string or int). Required by `get_store_info` and `get_sorting_groups`; anything else is rejected with an error.
+- Store `id`/`storeId`: the id returned inside store objects (e.g. from favourites/coordinate search). It is **not** accepted where a ledger number is required, and it does not work as the offers `store_id` filter (see offers).
+- Coordinates: latitude/longitude floats for `get_stores_by_coordinates`.
+
+#### `get_favorite_stores` — read-only, cookie
+
+- Parameters: none. Output: `{stores: [{id, ledger_account_number, name, address, city, postal_code, latitude, longitude, distance_km}]}`. `distance_km` is normally null for favourites. Missing coordinates upstream default to `0.0`, which is indistinguishable from a real 0.0 — do not present `0.0` coordinates as a verified location without noting this if it matters.
+
+#### `get_stores_by_coordinates` — read-only, public
+
+- Parameters: `latitude` (float, required), `longitude` (float, required). No range validation server-side — sanity-check ranges yourself (latitude −90…90, longitude −180…180) before calling, and correct obvious user input errors (e.g. swapped lat/lon) by asking. No radius/limit parameter exists.
+- Output: `{stores: [...same store shape...]}` with `distance_km` populated when upstream provides it. Empty stores → `{"error": ...}` (“no stores …”) in the service normalisation — report “no stores returned for those coordinates”, not “no such place exists” if coordinates may be off.
+
+#### `get_store_info` — read-only, public
+
+- Parameters: `ledger_account_number` (str|int, exactly 6 digits). Output: `{id, ledger_account_number, name, address, city, postal_code, latitude, longitude, opening_hours ({} default), holiday_hours ([] default), phone, email, services ([] default), concept, store_type}`. Empty/default collection fields mean “not reported”, not “none”. No distance field.
+
+#### `get_sorting_groups` — read-only, cookie in practice
+
+- Parameters: `store_ledger_account_number` (str|int, exactly 6 digits).
+- Despite the description not mentioning auth, the upstream call requires a bearer token from the session cookie; without it, expect an auth error. Present it as cookie-gated.
+- Output: `{sorting_groups: [{id, name, parent_id, sort_order}]}` (fields may be null; upstream deal/campaign groupings are dropped by normalisation, so this list is the plain sorting-group hierarchy only). Empty → `{"sorting_groups": []}`. These group names/ids are the `placement` vocabulary context for shopping-list items at that store; use exact names returned.
+
+### Purchase history
+
+#### `get_purchase_history` — read-only, cookie — currently broken in the real path
+
+- Parameters: `year` (int, required), `month` (int, required). No MCP-layer range validation (month 13 passes through upstream). Only a single year+month can be queried; there is no date-range parameter — for a range, call once per month and aggregate yourself, labelling each month.
+- Known limitation (verified): the wrapper returns a raw list while the service expects an object with `purchases`, so real calls return `{"purchases": []}` even when purchases exist. Mock-shaped tests pass, but do not trust an empty result here.
+- Therefore: **never conclude the user made no purchases from an empty `get_purchase_history` result.** Report that purchase history could not be retrieved reliably (empty result from this tool is a known limitation), and only present purchases if a non-empty list is actually returned. Intended item shape if data ever flows: `{date, store_id, store_name, total_amount, items}` (points/bonus fields upstream are dropped by normalisation).
+
+## Recipe discovery workflow
+
+### Translating natural language into a search
+
+1. Extract, separately: mandatory requirements (must hold), preferences (should influence choice), exclusions (must not), and open parameters (servings, time, rating). Never add restrictions the user did not express.
+2. Resolve conflicts before searching (see Preservation).
+3. Prefer structured fields over free text, in this order:
+   1. `special_diet` / dietary conditions (exact labels from `get_recipe_filters`)
+   2. `ingredients` and `must`/`must_not` ingredient conditions (for protein/ingredient inclusions and **all** exclusions)
+   3. `meal_type`, `difficulty`, `category` (exact labels from `get_recipe_filters`/`get_recipe_categories`)
+   4. `max_time_minutes`, `min_rating`, `sort_by`
+   5. `query` (free text) — last resort for concepts with no structured home (cuisine, flavour, dish concepts)
+4. Never put the same information in two places (e.g. don’t put “vegetarian” in both `special_diet` and `query`). Leave fields empty when the user did not express them.
+5. Keep `query` minimal: search terms only, no operators or punctuation. All query words are server-side matching; remember only `query`+`category` narrow the upstream page.
+
+Worked translations:
+
+- “Vegetarian pasta without nuts, under 30 minutes, for two” → `special_diet`/dietary condition for vegetarian (exact label), `must_not: [{field: ingredients, value: nötter}]` (use the user’s allergen term as given), `max_time_minutes: 30`, `query: "pasta"`. Servings (“for two”) does not filter search — it is used afterwards with `scale_recipe`.
+- “Something with chicken” (vague) → `ingredients: ["kyckling"]` and/or a chicken condition; do not invent a dish name in `query`. Presence of chicken does not mean chicken is the main component — see Protein semantics.
+- “A cosy Friday dinner” → map the occasion to concrete structured terms if the user gave a meal type/cuisine; if only an occasion is given with no meal/cuisine, search by the implied meal type/category only, with an empty/minimal `query`, rather than inventing free text.
+
+### Conditions: must / should / must_not
+
+- AND across groups, OR within a list. `must` = all, `should` = at least one, `must_not` = none. A single-element `should` behaves like `must`; use ≥2 values for genuine alternatives.
+- Route each term to the right field:
+  - Ingredient to include/exclude → `ingredients` or `{field: "ingredients", value: ...}`.
+  - Dietary label → `special_diet` or `{field: "special_diet", ...}` with an exact `get_recipe_filters` label.
+  - Meal type / difficulty / cuisine-type label → `meal_type`/`difficulty`/`category` with exact facet labels.
+  - Dish name/concept with no structured label → `query` (server-side) or a free-text condition.
+- Compound dish names: split across facets instead of stuffing one field (e.g. a dish that is both a meal type and has a key ingredient: meal-type term → `meal_type`, ingredient term → `ingredients`, remaining concept words → `query` only if needed). Do not use an ingredient filter merely because a word appears in a compound dish name if the match is really by dish/category — tag/category matching may miss differently named items; when in doubt, search broader server-side and verify ingredients on returned recipes.
+- Protein semantics: an ingredient/protein match means the ingredient is present, not that it is the main component. For “main dish with X”, combine the ingredient condition with a meal-type/category condition rather than claiming the filter enforces “main”.
+
+### Facet values
+
+- Valid `category`, `meal_type`, `difficulty`, and `special_diet` values are Swedish facet labels. Discover them with `get_recipe_categories` and `get_recipe_filters` in the same conversation; never guess a label’s exact spelling/parenthetical form.
+- Interpretation guardrails:
+  - “Vegetarian” requests → use the exact vegetarian facet label(s) returned (e.g. `vegetariskt (lakto-ovo)`); do not claim vegan suitability from a vegetarian label.
+  - “Healthy”, “light”, “nyttigt” → there is no health/light filter. Never map these words to a dietary label and present it as a health claim. You may search by the user’s concrete terms and present labels as editorial tags only.
+  - Facet/dietary labels are editorial classifications, not guarantees about a specific recipe’s ingredients (see Allergy limitation). Always verify actual ingredients for allergy/intolerance requests.
+- Case: matching is case-insensitive, but exact labels from the discovery tools are still the safest values to copy.
+
+### After searching
+
+- Interpret counts correctly: `total` is upstream for `query`/`category`; `returned` is post-filter. If `returned` is 0 but `total` > 0, say the returned page had no match for all filters — not that no such recipes exist (Critical limitation 1).
+- Verify every mandatory requirement against the returned recipes yourself. In particular re-check exclusions against ingredient names, because matching is substring-based and the app/display layer does not re-validate filters.
+- Only offer refinements (categories, facets) that actually appear in the response/facets. Never invent refinement options.
+- Present each recipe with its name as link text to its exact returned `url` (when non-empty). Never refer to recipes as “the recipes above” — some clients do not render the app/cards. If a recipe has rating `0`/null or no votes, present it as unrated, not as 0 stars. If time is null, present it as unknown.
+- “More results” / substitutions: re-run with preserved requirements + additions, `exclude_ids` = ids already shown (≤ the ids you have shown; there is no server-side paging to exhaust first). Do not remove exclusions mid-task (see Preservation). Variety/complementarity for multi-dish requests influences which returned recipes you **select and recommend**, not which filters you apply; dedupe by id, and briefly explain why chosen dishes work together. For meal plans, prefer variety in selection and replace repeats by selecting other returned recipes before considering another search.
+- Unsupported/invalid filter errors: read the error, correct to the schema above, and retry at most once. If no supported equivalent exists, say the filter cannot be enforced — never claim it was applied.
+
+### Empty results procedure
+
+1. Check `total` vs `returned` and the `error` key.
+2. Do not weaken mandatory restrictions (especially allergy/dietary exclusions) silently.
+3. Broaden the **server-side** inputs (`query`/`category`) or reduce optional preferences, keeping mandatory requirements, and retry once.
+4. If still empty, explain plainly: no recipes in the returned page satisfied all requirements; matching recipes may still exist upstream beyond that page. Suggest the concrete broader search you would run, and ask before running a materially different one.
+
+## MCP App and recipe presentation
+
+Intended architecture: **one unified recipe presentation app**. Recipe tools retrieve/process data; a single app displays search results, recipe details, ingredients, scaled quantities, and comparisons. Shopping lists, offers, loyalty, stores, categories/filters, and purchase history remain plain MCP tools with no app view. Do not implement or redesign the app as part of using this skill; document/route around its actual behaviour below.
+
+Actual behaviour (verified):
+
+- Three registered views of one app shell (`ui://coop/search`, `ui://coop/detail`, `ui://coop/compare`), switched by the invoking tool: `search_recipes` → search results; `get_recipe`/`scale_recipe` → recipe detail; `compare_recipes` → comparison. There is no in-app navigation or shared state between views; “Visa recept” in search posts a message to the host to invoke `get_recipe` again.
+- Search view: cards show image, name, description, time/difficulty/servings/rating badges, ≤3 categories; rating shown only if `rating > 0`. It also offers an in-app filter form that re-calls `search_recipes` (same server/client filter rules apply).
+- Detail view: hero, description, difficulty, servings/time/oven/category badges, nutrition cards (only nutrients present), ingredients (`scaled_ingredient_groups` > `ingredient_groups` > flat `ingredients`, else “no ingredients available”), numbered instructions. **Rating is never displayed in detail**, and vote counts are never displayed anywhere in the app. Rating `0`/null is hidden rather than shown as a score.
+- Comparison view: overview cards plus a table (servings, total time, prep/cook time when present, difficulty, rating when any recipe is rated, categories, protein/carbs/fat, ingredient count, energy) and the server’s raw `common`/`differences`. Rows for nutrition/categories are currently unreachable with real `compare_recipes` output because the server does not emit `nutrition`/`categories` per recipe (see `compare_recipes`); the raw `differences` section may duplicate table rows. Difficulty is never derived from time.
+- Scaling contract mismatch (known limitation): `scale_recipe` returns flat `scaled_ingredients` with already-scaled `quantity_min`/`quantity_max` and no `scaled_quantity_text`, but the detail view reads grouped `scaled_ingredient_groups` and replaces the whole recipe state with the scale result. In the app, scaling can therefore show “Inga ingredienser tillgängliga” and drop description/times/instructions. **The tool result text is authoritative**: when the app view is empty after scaling, present the scaled quantities from the `scale_recipe` result (numeric fields, not `original_text`) in text and say the app view did not render them.
+- URL-error behaviour: tools have no formal output schema; an `{"error": ...}` result can be delivered to the app as “successful” structured content and rendered as a silent empty list. Always rely on the textual `error` key check (see Overview) before concluding a result is empty.
+- Assistant duties regardless of app rendering:
+  - Call the data tool(s) first; let the host render the app from the tool result. Do not build custom cards/images or re-search for display purposes.
+  - In text, link every mentioned recipe by exact returned URL with the recipe name as link text, and state ratings/times/servings from tool fields (unrated/unknown as such). Never say “the recipes above”.
+  - If the app fails or shows empty/missing data, fall back to plain text links and tool-field values. Do not invent missing data to fill the view.
+
+## Error handling and reliability
+
+- Universal shape: results are dicts; failures are `{"error": "<message>"}`. Check `error` before reading any data field. Generic messages (“An unexpected error occurred …”) hide the cause (often an invalid id/parameter `ValueError` in tools that don’t catch it) — re-check ids/parameters once before retrying, then explain the failure to the user.
+- Auth/session failures: cookie-gated tools fail when `COOP_SESSION_COOKIE` is not configured/valid — typical messages mention missing session cookie / no loyalty data. Upstream, a 401 triggers one token-refresh retry internally; beyond that, do not loop retries. Explain that the Coop session cookie must be configured on the server (ask the user/operator to fix configuration) instead of retrying or concluding the user has no data. Note: `MCP_API_KEY` is loaded but **not enforced** by the server and `MCP_API_PATH` is not wired to routing — do not claim the MCP endpoint is key-protected, and do not treat setting `MCP_API_KEY` as a fix for anything.
+- Invalid parameters: `limit` outside 1–50, `servings` ≤ 0 in scale, empty names, <2 or per-list >5 compare entries, non-6-digit ledger numbers, and loyalty-summary years outside 2000–2100 return specific errors. Correct once to schema and retry at most once; otherwise report the limitation.
+- Empty ≠ nonexistent, in three distinct ways: (1) search `returned: 0` with `total > 0` = no match on the returned page; (2) broken paths (`get_purchase_history`, offer `category`/`store_id` filters, silently empty `get_recipe_categories`) can return empty despite existing data; (3) `{"offers": []}`/empty stores may reflect session/configuration. Always distinguish “no data returned” from “data does not exist”, and name the known limitation when relevant.
+- Missing/incomplete data: unknown time = null (never 0); unrated = rating 0/null or no votes; all-zero nutrition = `{}`/absent nutrient (not a measured 0); timeline level `0.0` may mean unreported; shopping-list `sorting_group`/`is_checked` nulls are normalisation losses; store `0.0` coordinates may be defaults. Present missing as missing.
+- Retries: correct-and-retry at most once for parameter errors; no blind retries for auth errors; no re-searches solely to chase higher ratings or to circumvent a page limit — broaden `query`/`category` server-side instead (see Empty results).
+- Timeouts/limits: upstream calls time out at 15s and there is no general retry loop (the published retry constants are unused, apart from the single upstream 401-refresh). A timeout/generic error is a reliability failure to report, not evidence about the user’s data.
+
+## Multi-step workflows
+
+### Find a recipe and get its ingredients
+
+1. Translate the request (mandatory/preferences/exclusions; conflict check).
+2. If facet labels are needed, call `get_recipe_filters` and/or `get_recipe_categories` first; copy exact labels.
+3. `search_recipes` with structured filters first, `query` minimal. For allergy/intolerance: add ingredient exclusions now, verify later.
+4. Verify exclusions/requirements against returned recipes; present with links, correct unrated/unknown handling, and the allergy limitation where relevant.
+5. On selection, `get_recipe` for full details; `get_recipe_ingredients` when only ingredients (or an allergy re-check of the actual list) are needed.
+
+### Scale a recipe
+
+1. `get_recipe` (or search result) to confirm the recipe; note its stated servings without assuming.
+2. `scale_recipe` with `recipe_id` and target `servings`.
+3. Present `original_servings → target_servings` and the scaled `quantity_min`/`quantity_max` + `unit`/`prefix`; leave non-scalable items textual and unscaled; do not present `original_text` as scaled. If original servings cannot be determined, the tool errors — report that instead of guessing a factor.
+
+### Compare recipes
+
+1. Collect 2–5 distinct recipe ids (or urls) from search results — ≤5 total, whatever the mix.
+2. `compare_recipes`. Check `errors` for partial failures and report them; interpret only successful `recipes`.
+3. Present differences from the returned fields/`comparison`; keep unrated as unrated and missing fields missing. Do not fill nutrition/categories the tool did not return.
+
+### Plan a meal / multiple dishes
+
+1. Fix mandatory requirements once (allergies/dietary first); search per dish role with structured filters, `query` minimal.
+2. Select a complementary, varied set from returned recipes (dedupe by id); variety guides selection, not filters. Explain briefly why the dishes work together.
+3. Fetch details/ingredients for chosen recipes as needed; scale each via `scale_recipe` if servings differ.
+
+### Add recipe ingredients to an existing shopping list
+
+1. Confirm authorization and target list: `get_shopping_lists`, match by name/id with the user.
+2. `get_recipe`/`get_recipe_ingredients` (and `scale_recipe` first if servings differ).
+3. For each ingredient: copy name/quantity/unit exactly; non-scalable → no invented number; ranges → agree one explicit quantity with the user and mention the range. Check existing items to avoid duplicates. Use upstream-valid `unit`/`placement` values only.
+4. Add via `add_shopping_list_item` (or one deliberate `execute_shopping_list_actions` batch). Re-list to verify; report verified items, noting any field the tool did not echo.
+
+### Find offers for a store / use offers
+
+1. `get_personal_offers` **without** `category`/`store_id` filters (they are broken — see Offers). Inspect `offer_data`/`raw` for store relevance yourself and say how you filtered.
+2. To add an offer to a list: confirm list + authorization, try `add_offer_to_shopping_list`, verify by re-listing; on failure fall back to adding the product by name (confirmed).
+3. Activation/deactivation: explicit authorization, `activate_offer`/`deactivate_offer` with the exact `identifier`, then re-fetch offers and report the verified status (deactivate shares the activate endpoint — see Offers).
+
+### Loyalty information
+
+1. `get_loyalty_balance` for current points/monetary/expiry. Report true zeros as 0.
+2. `get_loyalty_summary` for earned/redeemed/savings (current summary; `year` does not filter — say so if the user asked by year).
+3. `get_loyalty_timeline` only for bonus-ladder progress — never present it as transactions. On cookie errors, explain configuration is required.
+
+### Store lookup and sorting groups
+
+1. Favourites or nearest: `get_favorite_stores` (cookie) or `get_stores_by_coordinates` (validate coordinates first).
+2. Details: `get_store_info` with the exact 6-digit `ledger_account_number` from step 1 (not the store `id`).
+3. Sorting groups: `get_sorting_groups` with the same ledger number (cookie required in practice). Use returned group names when placing shopping-list items (`placement`).
+
+## Maintenance and Continuous Evolution
+
+`SKILL.md` is a living document: the authoritative, continuously maintained guide for AI agents using the Coop MCP integration. It is not a one-time documentation artifact.
+
+Rules:
+
+- `SKILL.md` must evolve alongside the source code, API behaviour, tool schemas, and MCP App. Documentation maintenance is part of implementation work, not optional follow-up.
+- Whenever a tool is added, removed, renamed, or modified, review and update this skill in the same task/pull request.
+- Whenever a parameter, response field, validation rule, or API behaviour changes, update the relevant documentation (tool reference, workflows, limitations).
+- Whenever bugs are discovered or fixed, document relevant behavioural changes and remove outdated workarounds/known-limitation notes that no longer apply (current known limitations are listed in-place: client-side single-page filtering, rating-0 output, app scaling mismatch, broken offer filters, deactivate-via-activate endpoint, lossy shopping-list normalisation, likely-broken offer-to-list dict path, empty real purchase history, timeline-not-transactions, summary-year-not-filtering, `MCP_API_KEY`/`MCP_API_PATH` unwired).
+- Whenever testing reveals new edge cases or limitations, incorporate verified findings, with file references where useful.
+- When MCP App functionality changes (views, fields consumed, scaling contract, navigation), update the MCP App section and intended-architecture notes.
+- Never leave instructions that contradict the current implementation. If a tool description/docstring and the code disagree, document the code’s behaviour and flag the description as wrong.
+- Distinguish verified behaviour from assumptions/unverified observations; mark unverified items as such rather than stating them as fact.
+- Do not document temporary test data (mocks, captured fixtures, mock happy paths) as permanent API behaviour — several mock-covered paths above differ from the real upstream path.
+- Do not duplicate large amounts of information; update existing sections and keep the consolidated rules in one place.
+- Review the entire skill periodically for inconsistencies, outdated examples, duplicated instructions, and references to removed functionality; verify every documented tool and parameter still exists with the documented name/type/valid values.
+
+Mandatory maintenance workflow — whenever future development changes the Coop MCP implementation:
+
+1. Inspect the code changes (tools, service layer, upstream wrapper, UI widgets, config).
+2. Identify affected tools, schemas, workflows, and user-facing behaviour.
+3. Update the relevant sections of `SKILL.md`.
+4. Check whether other sections (limitations, workflows, MCP App, error handling) have become inconsistent.
+5. Update examples to match the current implementation.
+6. Verify every documented tool and parameter still exists; remove obsolete instructions and workarounds.
+7. Include the documentation update in the same development task or pull request as the code change.
