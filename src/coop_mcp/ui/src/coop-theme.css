@@ -46,6 +46,11 @@
   --cds-semantic-color-text-feedback-error: #cc0000;
 }
 /* ID26 stacks: resolved from Storybook rendered CSS (build 68cd5dff6d870d05439408b0); full set in docs/design/tokens/cds-id26-tokens.json */
+/* ID26 is the default: :root (light) + html.theme-dark match without a host
+   theme class, so hosts that only send theme via initialize (or not at all)
+   still get the full token set. Classed selectors kept for explicit host
+   light/dark and to outrank the prefers-color-scheme dark sheet below. */
+:root,
 html.theme-id26-light {
   --cds-border-radius-2xsm: 4px;
   --cds-border-radius-full: 9999999px;
@@ -432,7 +437,9 @@ html.theme-id26-light {
   --cds-utility-touch-target-min: 24px;
 }
 
-html.theme-dark.theme-id26-dark {
+html.theme-dark,
+html.theme-dark.theme-id26-dark,
+:root[data-theme="dark"] {
   --cds-border-radius-2xsm: 4px;
   --cds-border-radius-full: 9999999px;
   --cds-border-radius-lg: 24px;
