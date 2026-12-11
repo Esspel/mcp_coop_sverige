@@ -862,6 +862,18 @@ html.theme-dark.theme-id26-dark,
   --transition-fast: 150ms ease;
   --transition-normal: 250ms ease;
   --transition-slow: 350ms ease;
+  /* spacing scale used across the app sections below (was undefined ->
+     every var(--space-*) padding/gap/inset collapsed to 0) */
+  --space-1: var(--cds-spacing-2xsm); /* 4px */
+  --space-2: var(--cds-spacing-xsm); /* 8px */
+  --space-3: var(--cds-spacing-sm); /* 12px */
+  --space-4: var(--cds-spacing-md); /* 16px */
+  --space-6: var(--cds-spacing-lg); /* 24px */
+  --space-8: var(--cds-spacing-xlg); /* 40px */
+  --space-12: var(--cds-spacing-2xlg); /* 48px */
+  --radius-sm: var(--cds-border-radius-sm);
+  --radius-md: var(--cds-border-radius-md);
+  --radius-lg: var(--cds-border-radius-lg);
 }
 @media (prefers-color-scheme: dark) { :root { --color-text-muted: #a8a098; } }
 
@@ -1109,6 +1121,18 @@ button, input, select, textarea {
   min-height: var(--cds-sizing-md); /* 40px medium (SearchField/TextField) */
   border-color: var(--cds-semantic-color-interactive-control-stroke);
   border-radius: var(--cds-border-radius-xsm);
+  /* SDK Input/SelectControls pad horizontally via --input-gutter /
+     --select-control-gutter, but Tailwind preflight (button/input padding:0
+     in @layer base) wins over the SDK's layered rules — pin the gutter here
+     so text never touches the control edges in any size. */
+  padding-left: var(--cds-spacing-sm);
+  padding-right: var(--cds-spacing-sm);
+}
+/* SDK Select triggers are buttons (not <select>), hit by the same preflight. */
+.recipe-viewer [class*="_SelectControl_"],
+.recipe-viewer [class*="_Input_"] {
+  padding-left: var(--cds-spacing-sm);
+  padding-right: var(--cds-spacing-sm);
 }
 /* Large search is the one prominent field on screen: 48px. */
 .recipe-viewer .rv-search-input {
@@ -1267,6 +1291,17 @@ button, input, select, textarea {
   border-bottom: 1px solid var(--color-border-light);
 }
 
+/* Quantity column first, then the ingredient name. */
+.ingredient-quantity {
+  flex: 0 0 auto;
+  min-width: 5.5rem;
+  text-align: right;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}
+
 .ingredient-item:last-child {
   border-bottom: none;
 }
@@ -1280,12 +1315,6 @@ button, input, select, textarea {
   font-size: var(--font-size-sm);
   color: var(--color-text-primary);
   font-weight: var(--font-weight-medium);
-}
-
-.ingredient-quantity {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-secondary);
-  margin-top: var(--space-1);
 }
 
 .ingredient-preparation {
@@ -1336,9 +1365,12 @@ button, input, select, textarea {
 
 .instruction-content {
   flex: 1;
+  min-width: 0;
   font-size: var(--font-size-base);
   line-height: var(--line-height-relaxed);
   color: var(--color-text-primary);
+  white-space: pre-line;
+  overflow-wrap: break-word;
 }
 
 /* Nutrition Grid */

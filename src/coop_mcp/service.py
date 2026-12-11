@@ -993,14 +993,34 @@ def _normalize_detail_response(detail: Any) -> dict[str, Any]:
             if part_ingredients:
                 ingredient_groups.append({"name": str(part_dict.get("name") or ""), "ingredients": [ingredient_to_dict(i) for i in parse_ingredients(part_ingredients)]})
 
-    # Instructions: list as-is, or HTML/text split into steps.
+    # Instructions: list as-is, or HTML/text split into steps. Each element
+    # is flattened through the same splitter so <p>/<br>/newlines/embedded
+    # "1. 2. 3." numbering inside one string still become separate steps.
     raw_instructions = _get(d, "instructions", "cookingInstructions", "cooking_instructions")
     instructions: list[str] = []
+    entities = {"apos": "'", "quot": '"', "#39": "'", "amp": "&", "lt": "<", "gt": ">", "nbsp": " "}
     if isinstance(raw_instructions, list):
-        instructions = [str(s.get("text") or s.get("description") or s) if isinstance(s, dict) else str(s) for s in raw_instructions]
+        items = [str(s.get("text") or s.get("description") or s) if isinstance(s, dict) else str(s) for s in raw_instructions]
     elif isinstance(raw_instructions, str) and raw_instructions.strip():
-        text = re.sub(r"<[^>]+>", "\n", raw_instructions)
-        instructions = [s.strip() for s in re.split(r"\n+", text) if s.strip()]
+        items = [raw_instructions]
+    else:
+        items = []
+    for item in items:
+        text = item
+        for ent, repl in entities.items():
+            text = text.replace(f"&{ent};", repl)
+        text = re.sub(r"(?i)<br\s*/?>|</(?:p|div|li|h[1-6])\s*>|<li\b[^>]*>", "\n", text)
+        text = re.sub(r"<[^>]+>", " ", text)
+        for chunk in re.split(r"\n+", text):
+            chunk = chunk.strip()
+            if not chunk:
+                continue
+            chunk = re.sub(r"^(\d+)[.)]\s+", r"\1. ", chunk)
+            for part in re.split(r"(?<=[.!?])\s+(?=\d+[.)]\s+)", chunk):
+                part = re.sub(r"^\d+[.)]\s+", "", part.strip())
+                part = re.sub(r"\s+", " ", part).strip()
+                if part:
+                    instructions.append(part)
 
     # Nutrition only when non-zero (0 = not provided upstream).
     nutrition: dict[str, Any] = {}

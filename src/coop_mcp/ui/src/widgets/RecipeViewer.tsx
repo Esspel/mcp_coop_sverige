@@ -76,8 +76,14 @@ interface Ingredient {
   quantity_max?: number | null;
   unit?: string;
   prefix?: string;
+  preparation?: string | null;
   scalable?: boolean;
   scaled_quantity_text?: string;
+}
+
+interface SelectOption {
+  value: string;
+  label: string;
 }
 
 interface IngredientGroup {
@@ -97,7 +103,7 @@ interface SearchParams {
   query?: string;
   ingredients?: string[];
   category?: string;
-  meal_type?: string;
+  meal_type?: string[];
   difficulty?: string;
   max_time_minutes?: number;
   min_rating?: number;
@@ -209,17 +215,30 @@ const cookTimeOf = (r: Recipe) => r.cooking_time_minutes ?? r.cook_time ?? r.coo
 const prepTimeOf = (r: Recipe) => r.prep_time ?? r.prep_time_minutes;
 const caloriesOf = (r: Recipe) => r.nutrition?.calories_per_serving ?? r.calories_per_serving;
 
-/** Non-numeric/textual quantities pass through verbatim — never invented, never zero. */
+/**
+ * Quantity shown before the ingredient name. Numeric quantities are
+ * formatted (prefix + range + unit); textual quantities pass through
+ * verbatim. No numeric quantity -> '' (never invented, never a fallback
+ * phrase); the row then shows the name alone.
+ */
 function formatQuantity(ing: Ingredient): string {
   if (ing.scaled_quantity_text) return ing.scaled_quantity_text;
   const hasMin = ing.quantity_min !== undefined && ing.quantity_min !== null;
   const hasMax = ing.quantity_max !== undefined && ing.quantity_max !== null;
+  const prefix = ing.prefix ? `${ing.prefix} ` : '';
+  const unit = ing.unit ? ` ${ing.unit}` : '';
   if (hasMin && hasMax) {
     const range = ing.quantity_min === ing.quantity_max ? `${ing.quantity_min}` : `${ing.quantity_min}–${ing.quantity_max}`;
-    return `${ing.prefix ? `${ing.prefix} ` : ''}${range}${ing.unit ? ` ${ing.unit}` : ''}`;
+    return `${prefix}${range}${unit}`;
   }
-  if (hasMin) return `${ing.prefix ? `${ing.prefix} ` : ''}${ing.quantity_min}${ing.unit ? ` ${ing.unit}` : ''}`;
-  return ing.original_text && ing.original_text !== ing.name ? ing.original_text : 'enligt originalreceptet';
+  if (hasMin) return `${prefix}${ing.quantity_min}${unit}`;
+  if (ing.original_text && ing.original_text !== ing.name) return ing.original_text;
+  return '';
+}
+
+/** Sentence-case the first letter only; the rest of the name stays verbatim. */
+function displayName(name: string): string {
+  return name ? name.charAt(0).toUpperCase() + name.slice(1) : name;
 }
 
 function strList(data: unknown, ...keys: string[]): string[] {
@@ -511,6 +530,18 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
   const paramChange = (key: string, value: unknown) =>
     setSearchParams((prev) => ({ ...prev, [key]: value }));
 
+  // Discrete filter/sort controls apply immediately: build the next params
+  // from current state (React state is async) and search with them.
+  const applyParam = (key: keyof SearchParams, value: SearchParams[keyof SearchParams]) => {
+    const next: SearchParams = { ...searchParams, [key]: value };
+    setSearchParams(next);
+    void performSearch(next);
+  };
+
+  // SDK Select onChange receives the selected Option object, not a string.
+  const selectValue = (option: SelectOption | string): string =>
+    typeof option === 'string' ? option : (option?.value ?? '');
+
   const hasActiveFilters = Object.entries(searchParams).some(
     ([key, value]) => key !== 'query' && present(value as never) && !(Array.isArray(value) && value.length === 0),
   );
@@ -563,20 +594,23 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
     );
   };
 
-  const ingredientRow = (ing: Ingredient, i: number) => (
-    <li className="ingredient-item" key={`${ing.name}-${i}`}>
-      <div className="ingredient-info">
-        <div className="ingredient-name">
-          {ing.prefix ? `${ing.prefix} ` : ''}
-          {ing.name}
+  const ingredientRow = (ing: Ingredient, i: number) => {
+    const quantity = formatQuantity(ing);
+    const preparation =
+      (present(ing.preparation) ? ing.preparation : undefined) ??
+      (present(ing.original_text) && ing.original_text !== ing.name && ing.quantity_min == null
+        ? ing.original_text
+        : undefined);
+    return (
+      <li className="ingredient-item" key={`${ing.name}-${i}`}>
+        {quantity && <div className="ingredient-quantity">{quantity}</div>}
+        <div className="ingredient-info">
+          <div className="ingredient-name">{displayName(ing.name)}</div>
+          {preparation && <div className="ingredient-preparation">{preparation}</div>}
         </div>
-        {present(ing.original_text) && ing.original_text !== ing.name && (ing.quantity_min == null) && (
-          <div className="ingredient-preparation">{ing.original_text}</div>
-        )}
-      </div>
-      <div className="ingredient-quantity">{formatQuantity(ing)}</div>
-    </li>
-  );
+      </li>
+    );
+  };
 
   const ingredientGroups = (groups: IngredientGroup[]) =>
     groups.map((g, idx) => (
@@ -710,7 +744,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
                       <span>Kategori</span>
                       <Select
                         value={searchParams.category ?? ''}
-                        onChange={(value) => paramChange('category', value || undefined)}
+                        onChange={(option: SelectOption) => applyParam('category', selectValue(option) || undefined)}
                         placeholder="Alla"
                         options={[{ value: '', label: 'Alla' }, ...categoryOptions.map((c) => ({ value: c, label: c }))]}
                       />
@@ -719,7 +753,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
                       <span>Måltidstyp</span>
                       <Select
                         value={(searchParams.meal_type ?? [])[0] ?? ''}
-                        onChange={(value) => paramChange('meal_type', value ? [value] : undefined)}
+                        onChange={(option: SelectOption) => { const v = selectValue(option); applyParam('meal_type', v ? [v] : undefined); }}
                         placeholder="Alla"
                         options={[{ value: '', label: 'Alla' }, ...mealOptions.map((c) => ({ value: c, label: c }))]}
                       />
@@ -728,7 +762,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
                       <span>Svårighetsgrad</span>
                       <Select
                         value={searchParams.difficulty ?? ''}
-                        onChange={(value) => paramChange('difficulty', value || undefined)}
+                        onChange={(option: SelectOption) => applyParam('difficulty', selectValue(option) || undefined)}
                         placeholder="Alla"
                         options={[{ value: '', label: 'Alla' }, ...difficultyOptions.map((c) => ({ value: c, label: c }))]}
                       />
@@ -740,6 +774,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
                         placeholder="t.ex. 30"
                         value={searchParams.max_time_minutes ?? ''}
                         onChange={(e) => paramChange('max_time_minutes', e.target.value ? parseInt(e.target.value, 10) : undefined)}
+                        onBlur={(e) => applyParam('max_time_minutes', e.target.value ? parseInt(e.target.value, 10) : undefined)}
                         size="sm"
                       />
                     </label>
@@ -747,7 +782,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
                       <span>Min betyg</span>
                       <Select
                         value={searchParams.min_rating !== undefined ? String(searchParams.min_rating) : ''}
-                        onChange={(value) => paramChange('min_rating', value ? parseFloat(typeof value === 'string' ? value : value.value) : undefined)}
+                        onChange={(option: SelectOption) => { const v = selectValue(option); applyParam('min_rating', v ? parseFloat(v) : undefined); }}
                         placeholder="Alla"
                         options={[
                           { value: '', label: 'Alla' },
@@ -762,7 +797,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
                       <span>Kostpreferens</span>
                       <Select
                         value={searchParams.special_diet?.[0] ?? ''}
-                        onChange={(value) => paramChange('special_diet', value ? [value] : undefined)}
+                        onChange={(option: SelectOption) => { const v = selectValue(option); applyParam('special_diet', v ? [v] : undefined); }}
                         placeholder="Alla"
                         options={[{ value: '', label: 'Alla' }, ...dietOptions.map((c) => ({ value: c, label: c }))]}
                       />
@@ -771,7 +806,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
                       <span>Sortera</span>
                       <Select
                         value={searchParams.sort_by ?? ''}
-                        onChange={(value) => paramChange('sort_by', value || undefined)}
+                        onChange={(option: SelectOption) => applyParam('sort_by', selectValue(option) || undefined)}
                         placeholder="Relevans"
                         options={[
                           { value: '', label: 'Relevans' },
@@ -788,6 +823,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
                         placeholder="t.ex. kyckling — eller ingredients: lax"
                         value={typeof searchParams.must === 'string' ? searchParams.must : (searchParams.must ?? []).map((c) => c.value).join(', ')}
                         onChange={(e) => paramChange('must', e.target.value || undefined)}
+                        onBlur={(e) => applyParam('must', e.target.value || undefined)}
                         size="sm"
                       />
                     </label>
@@ -798,6 +834,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
                         placeholder="t.ex. lax, torsk"
                         value={typeof searchParams.should === 'string' ? searchParams.should : (searchParams.should ?? []).map((c) => c.value).join(', ')}
                         onChange={(e) => paramChange('should', e.target.value || undefined)}
+                        onBlur={(e) => applyParam('should', e.target.value || undefined)}
                         size="sm"
                       />
                     </label>
@@ -808,6 +845,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
                         placeholder="t.ex. ingredients: svamp"
                         value={typeof searchParams.must_not === 'string' ? searchParams.must_not : (searchParams.must_not ?? []).map((c) => (c.field ? `${c.field}: ${c.value}` : c.value)).join(', ')}
                         onChange={(e) => paramChange('must_not', e.target.value || undefined)}
+                        onBlur={(e) => applyParam('must_not', e.target.value || undefined)}
                         size="sm"
                       />
                     </label>

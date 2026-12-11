@@ -22,6 +22,7 @@ class ParsedIngredient:
     quantity_max: float | None = None
     unit: str | None = None
     prefix: str | None = None  # e.g., "ca", "cirka", "ungefär"
+    preparation: str | None = None  # pre/postPreparation, e.g. "eller olja till stekning"
     scalable: bool = False
     # Coop API structured object fields (preserved for reference)
     original_object: dict[str, Any] | None = field(default=None, repr=False)
@@ -208,9 +209,7 @@ def _parse_quantity(
     return _parse_single_quantity_with_unit(text, prefix)
 
 
-def _parse_single_quantity_with_unit(
-    text: str, prefix: str | None
-) -> tuple[float | None, float | None, str | None, str | None, str | None]:
+def _parse_single_quantity_with_unit(text: str, prefix: str | None) -> tuple[float | None, float | None, str | None, str | None, str | None]:
     """Parse single quantity with unit from text."""
     text = text.strip()
     if not text:
@@ -448,6 +447,12 @@ def _parse_structured_ingredient(obj: dict[str, Any]) -> ParsedIngredient:
     quantity = obj.get("quantity")
     unit = obj.get("unit")
     prefix = obj.get("prefix")
+    pre = str(obj.get("prePreparation") or "").strip()
+    post = str(obj.get("postPreparation") or "").strip()
+    preparation = " ".join(p for p in (pre, post) if p).strip()
+    if post.startswith((",", ";")):  # postPreparation often continues the name: ", vanliga..."
+        preparation = (pre + post).strip() if pre else post.lstrip(",; ").capitalize()
+    preparation_text = preparation or None
 
     # Preserve the original object
     original_object = obj
@@ -462,9 +467,7 @@ def _parse_structured_ingredient(obj: dict[str, Any]) -> ParsedIngredient:
             qty_str = str(quantity).strip()
             if re.search(r"[-–—]", qty_str):
                 # Try to parse as range
-                range_match = re.match(
-                    r"^(\d+(?:[,.]\d+)?|\d+/\d+)\s*[-–—]\s*(\d+(?:[,.]\d+)?|\d+/\d+)$", qty_str
-                )
+                range_match = re.match(r"^(\d+(?:[,.]\d+)?|\d+/\d+)\s*[-–—]\s*(\d+(?:[,.]\d+)?|\d+/\d+)$", qty_str)
                 if range_match:
                     min_str, max_str = range_match.groups()
                     qty_min = _parse_single_quantity(min_str)
@@ -506,6 +509,7 @@ def _parse_structured_ingredient(obj: dict[str, Any]) -> ParsedIngredient:
         quantity_max=qty_max,
         unit=unit,
         prefix=prefix,
+        preparation=preparation_text,
         scalable=scalable,
         original_object=original_object,
     )
@@ -563,6 +567,7 @@ def scale_ingredients(
                 quantity_max=new_max,
                 unit=ing.unit,
                 prefix=ing.prefix,
+                preparation=ing.preparation,
                 scalable=True,
                 original_object=ing.original_object,
             )
@@ -605,9 +610,7 @@ def format_quantity(value: float) -> str:
     return f"{value:.1f}".rstrip("0").rstrip(".").replace(".", ",")
 
 
-def ingredient_to_dict(
-    ing: ParsedIngredient, scaled: ParsedIngredient | None = None
-) -> dict[str, Any]:
+def ingredient_to_dict(ing: ParsedIngredient, scaled: ParsedIngredient | None = None) -> dict[str, Any]:
     """Convert ParsedIngredient to dictionary for JSON serialization."""
     result = {
         "original_text": ing.original_text,
@@ -616,6 +619,7 @@ def ingredient_to_dict(
         "quantity_max": ing.quantity_max,
         "unit": ing.unit,
         "prefix": ing.prefix,
+        "preparation": ing.preparation,
         "scalable": ing.scalable,
         "original_object": ing.original_object,
     }

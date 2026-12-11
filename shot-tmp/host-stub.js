@@ -11,10 +11,12 @@
   const detail = {
     ...recipes[0],
     ingredients: [
-      { name: 'Laxfilé', quantity_min: 600, unit: 'g' },
-      { name: 'Grädde', quantity_min: 2.5, unit: 'dl' },
-      { name: 'Dill', quantity_min: 1, unit: 'knippa' },
-      { name: 'Citron', quantity_min: 1, unit: 'st' },
+      { name: 'laxfilé', quantity_min: 600, unit: 'g' },
+      { name: 'grädde', quantity_min: 2.5, unit: 'dl' },
+      { name: 'dill', quantity_min: 1, unit: 'knippa' },
+      { name: 'citron', quantity_min: 1, unit: 'st' },
+      { name: 'smör', quantity_min: null, preparation: 'eller olja till stekning' },
+      { name: 'salt', quantity_min: null },
     ],
     instructions: ['Sätt ugnen på 200 grader.', 'Lägg laxen i en ugnsform och salta.', 'Häll över grädde och strö dill.', 'Grädda i 20 minuter tills laxen är klar.'],
     nutrition: { protein_gram: 32, carb_gram: 4, fat_gram: 28, calories_per_serving: 460 },
@@ -40,8 +42,19 @@
     }
     if (m.method === 'tools/call') {
       const name = m.params?.name;
+      const args = m.params?.arguments || {};
+      (window.__calls = window.__calls || []).push({ name, args });
+      let searchPayload = { recipes, total: 4, filtered_count: 4 };
+      if (name === 'search_recipes') {
+        let list = recipes.slice();
+        if (args.category) list = list.filter((r) => (r.categories || []).includes(args.category));
+        if (args.sort_by === 'rating') list.sort((a, b) => b.rating - a.rating);
+        if (args.sort_by === 'cooking_time') list.sort((a, b) => a.cooking_time_minutes - b.cooking_time_minutes);
+        if (args.sort_by === 'name') list.sort((a, b) => a.name.localeCompare(b.name, 'sv'));
+        searchPayload = { recipes: list, total: list.length, filtered_count: list.length };
+      }
       const payload =
-        name === 'search_recipes' ? { recipes, total: 4, filtered_count: 4 } :
+        name === 'search_recipes' ? searchPayload :
         name === 'get_recipe' || name === 'scale_recipe' ? detail :
         name === 'compare_recipes' ? compare :
         name === 'get_recipe_filters' ? { categories: ['Middag', 'Vegetariskt'], meal_types: ['Middag', 'Lunch'], difficulties: ['Lätt', 'Mellan'], special_diets: ['Vegetariskt'] } :
