@@ -29,7 +29,10 @@ RESOURCE_MIME_TYPE = "text/html;profile=mcp-app"
 RECIPE_VIEWER_URI = "ui://coop/recipe-viewer"
 
 # Recipe photographs come from Coop CDNs (see service image_url values).
-_RECIPE_IMAGE_DOMAINS = ["https://res.cloudinary.com", "https://www.coop-cdn.se", "https://dr.coop.se"]
+# "data:" is required too: the single-file build inlines Coop Sans as a
+# data: font, and hosts build font-src from this allowlist — origins only
+# would CSP-block it and the viewer falls back to system sans.
+_RECIPE_IMAGE_DOMAINS = ["https://res.cloudinary.com", "https://www.coop-cdn.se", "https://dr.coop.se", "data:"]
 
 # UI metadata for recipe tools - links them to the unified viewer.
 # visibility=["model", "app"]: the model may call the tool and the app may

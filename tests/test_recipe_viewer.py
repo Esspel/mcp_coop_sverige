@@ -41,7 +41,10 @@ async def test_viewer_resource_carries_image_csp_without_wildcard():
     csp = (meta.get("ui") or {}).get("csp") or {}
     domains = csp.get("resourceDomains") or []
     assert domains == _RECIPE_IMAGE_DOMAINS
-    assert "*" not in domains and all(d.startswith("https://") for d in domains)
+    assert "*" not in domains
+    # https origins for images + data: for the inlined Coop Sans font
+    assert all(d.startswith("https://") or d == "data:" for d in domains)
+    assert "data:" in domains
 
 
 def test_https_image_url_normalization():
