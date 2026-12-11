@@ -942,12 +942,14 @@ button, input, select, textarea {
 
 /* Coop Sans Variable Font — ID26 face from @coop/cds-fonts
    experimental/fonts.css entry (bundled locally, single-file build).
-   Registered under its official family name 'Coop Sans Variable'. */
+   Registered under its official family name 'Coop Sans Variable'.
+   NOTE: no font-stretch descriptor — this VF has only a wght axis
+   (300-900); declaring 75% 125% stretch makes stricter engines drop
+   the face entirely (falls back to system sans, looks "missing"). */
 @font-face {
   font-family: 'Coop Sans Variable';
   src: url('../assets/CoopSansVariableVF.woff2') format('woff2-variations');
   font-weight: 300 900;
-  font-stretch: 75% 125%;
   font-display: swap;
   font-style: normal;
 }
