@@ -94,15 +94,15 @@ def test_cond_match_fields():
 
 
 def test_ingredients_or_and_time_and_rating_filters():
-    assert _ids(_search(ingredients=["lax", "kyckling"])) == ["1", "2", "1"]
+    assert _ids(_search(ingredients=["lax", "kyckling"])) == ["1", "2"]  # duplicate id "1" deduped at fetch
     assert _ids(_search(max_time_minutes=30)) == ["1", "3"]  # unknown time excluded, not 0
     assert _ids(_search(min_rating=4.0)) == ["1"]  # vote-less 0 rating is unrated, excluded
 
 
 def test_must_should_must_not():
-    assert _ids(_search(must=[{"field": "categories", "value": "Middag"}, {"field": "ingredients", "value": "kyckling"}])) == ["1", "1"]
-    assert _ids(_search(should=[{"field": "ingredients", "value": "lax"}, {"field": "ingredients", "value": "kyckling"}])) == ["1", "2", "1"]
-    assert _ids(_search(must_not=[{"field": "ingredients", "value": "svamp"}])) == ["1", "1", "3"]
+    assert _ids(_search(must=[{"field": "categories", "value": "Middag"}, {"field": "ingredients", "value": "kyckling"}])) == ["1"]
+    assert _ids(_search(should=[{"field": "ingredients", "value": "lax"}, {"field": "ingredients", "value": "kyckling"}])) == ["1", "2"]
+    assert _ids(_search(must_not=[{"field": "ingredients", "value": "svamp"}])) == ["1", "3"]
     assert _ids(_search(special_diet=["Glutenfritt"])) == ["1"]
     assert _ids(_search(difficulty="Enkel")) == ["1"]
 

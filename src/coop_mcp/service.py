@@ -962,6 +962,11 @@ def _normalize_search_response(data: dict[str, Any]) -> dict[str, Any]:
         "returned_count": returned_count,
         "filtered_count": filtered_count,
         "count_is_partial": count_is_partial,
+        "pages_fetched": results.get("pages_fetched") if isinstance(results.get("pages_fetched"), int) else None,
+        "duplicates_removed": results.get("duplicates_removed") if isinstance(results.get("duplicates_removed"), int) else 0,
+        "filter_counts": results.get("filter_counts") if isinstance(results.get("filter_counts"), dict) else {},
+        "pagination_complete": results.get("pagination_complete") if isinstance(results.get("pagination_complete"), bool) else not count_is_partial,
+        "pagination_error": results.get("pagination_error"),
         # Legacy aliases: total == upstream_total (never match count);
         # returned == len(final recipes) (post-filter, post-limit).
         "total": total,

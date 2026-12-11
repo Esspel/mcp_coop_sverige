@@ -52,6 +52,61 @@ def _item_time_minutes(item: dict[str, Any]) -> int | None:
     return None
 
 
+def _norm_term(text: str) -> str:
+    import unicodedata
+
+    return " ".join(unicodedata.normalize("NFC", text).split()).casefold()
+
+
+# Category->ingredient aliases (explicit, maintainable): a needle naming the
+# category also matches these concrete beef ingredients. Never the reverse:
+# "kebabkött"/"köttfärs" do not imply beef.
+_INGREDIENT_ALIASES: dict[str, frozenset[str]] = {
+    "nötkött": frozenset({"nötfärs", "entrecôte", "lövbiff", "oxfilé", "oxstek", "högrev", "ytterfilé", "innerfilé", "biff", "nötkött", "nötstek"}),
+    "kyckling": frozenset({"kyckling", "kycklingfilé", "kycklingfiléer", "kycklinglårfilé", "unghöns", "höns", "höna"}),
+    "kalkon": frozenset({"kalkon", "kalkonfärs", "kalkonfilé"}),
+    "lamm": frozenset({"lamm", "lammfärs", "lammkött", "lammfilé", "lammstek"}),
+    "fläsk": frozenset({"fläsk", "fläskkött", "griskött", "fläskfilé", "fläskfärs", "karré", "kotlett"}),
+    "köttfärs": frozenset({"köttfärs", "nötfärs", "lammfärs", "fläskfärs", "kalkonfärs"}),
+    "vitlök": frozenset({"vitlök", "vitlöksklyfta", "vitlöksklyftor", "vitlökspulver", "vitlöksås", "vitlökssås"}),
+    "lök": frozenset({"lök", "gul lök", "röd lök", "rödlök", "gula lökar", "röda lökar", "rödlökar", "schalottenlök", "schalottenlökar", "purjolök", "purjolökar", "salladslök", "salladslökar"}),
+}
+
+# Head nouns that are not ingredients by themselves: "nöt" must not match
+# "valnötter"/"muskatnöt" (those are nuts/spice, not beef).
+_BARE_NOUNS = {"nöt", "kött", "färs", "filé"}
+
+
+def _term_matches(needle: str, candidate: str) -> bool:
+    """Swedish-aware ingredient/name match: exact, compound-head, or alias.
+
+    Compound heads: "vitlök" matches "vitlöksklyftor", "kyckling" matches
+    "kycklingfiléer", "lök" matches "gul lök". Substrings inside a word do
+    not match unless the needle is a whole alias/head ("nöt" != "valnötter").
+    """
+    n = _norm_term(needle)
+    c = _norm_term(candidate)
+    if not n or not c:
+        return False
+    if n in _BARE_NOUNS:
+        return n == c
+    if c == n:
+        return True
+    # compound / multi-word head: needle is a prefix word or the last word
+    words = c.split()
+    if len(words) == 1:
+        if c.startswith(n) and len(c) > len(n):
+            rest = c[len(n) :]
+            # allow head inflections: filé, färs, klyfta/... (compound continues the word)
+            return rest[0].isalpha() or rest[0] in "éè"
+    else:
+        if n == words[-1] or n == " ".join(words[-2:]):
+            return True
+        if n in words:
+            return True
+    return c in _INGREDIENT_ALIASES.get(n, frozenset()) or n in _INGREDIENT_ALIASES.get(c, frozenset())
+
+
 def _item_text(item: dict[str, Any]) -> str:
     parts: list[str] = []
     name = item.get("name")
@@ -120,13 +175,17 @@ def _cond_match(item: dict[str, Any], cond: str | dict[str, Any]) -> bool:
         return False
     if not isinstance(value, str) or not value.strip():
         return False
-    needle = value.strip().lower()
+    needle = _norm_term(value)
     if field in ("meal_type", "difficulty", "special_diet", "specialDiet"):
         field = "categories"
     if field in ("ingredients", "categories", "category", "name"):
         values = _field_values(item, field)
-        return any(needle == v.strip().lower() for v in values) or any(needle in v.lower() for v in values)
-    return needle in _item_text(item)
+        # aliases only ever expand an ingredient needle; categories stay exact-ish
+        if field == "ingredients":
+            return any(_term_matches(value, v) for v in values)
+        return any(_norm_term(v) == needle or _term_matches(value, v) for v in values)
+    # free text: name + categories + ingredients (documented broad fallback)
+    return any(_term_matches(value, v) for v in _field_values(item, "name") + _field_values(item, "categories") + _field_values(item, "ingredients")) or needle in _norm_term(_item_text(item))
 
 
 def _facet_group_values(data: dict[str, Any], label: str) -> list[str]:
@@ -238,49 +297,145 @@ class CoopAsyncClient:
         must_not: list[str | dict[str, Any]] | None = None,
         sort_by: str | None = None,
         exclude_ids: list[int | str] | None = None,
+        page_size: int = 100,
+        max_pages: int = 10,
     ) -> dict[str, Any]:
-        """Search recipes using public endpoint (no session cookie required).
+        """Search recipes; fetch ALL upstream pages before client filtering.
 
-        Upstream supports only query and category server-side; every other
-        filter is applied client-side to the returned page. Upstream
-        ``count`` is left as the total match count; how many recipes are
-        actually returned is len(results.items) after filtering.
+        Upstream supports only query/category server-side, so other filters
+        run client-side — but over the complete result set (paginated via
+        resultsOptions.skip/take, verified live), deduped by id, capped at
+        max_pages*page_size. count_is_partial/pagination_complete report
+        whether coverage was complete.
         """
         client = await self._ensure_client()
         categories = [category] if category else None
-        result = await client.search_recipes(query=query, categories=categories)
-        raw = getattr(result, "raw", result)
-        if not isinstance(raw, dict):
-            return {"results": {"count": 0, "items": [], "facets": []}}
 
-        items = raw.get("results", {}).get("items", []) or []
-        upstream_total = raw.get("results", {}).get("count")
-        if not isinstance(upstream_total, int):
+        def clean(g: Any) -> list[Any] | None:
+            return [c for c in (g or []) if c is not None] or None
+
+        must, should, must_not = clean(must), clean(should), clean(must_not)
+
+        items: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        duplicates_removed = 0
+        upstream_total = 0
+        facets: list[Any] = []
+        pages_fetched = 0
+        pagination_complete = False
+        pagination_error: str | None = None
+        skip = 0
+
+        async def _page(q_skip: int) -> dict[str, Any]:
+            """One upstream page. Prefer coop-api's skip/take params if they
+            exist; otherwise call the same public endpoint directly (same
+            payload/subscription-key handling) with resultsOptions.skip/take.
+            """
+            try:
+                res = await client.search_recipes(query=query, categories=categories, skip=q_skip, take=page_size)  # type: ignore[call-arg]
+                raw_res = getattr(res, "raw", res)
+                if isinstance(raw_res, dict):
+                    return raw_res
+            except TypeError:
+                # No skip/take support: try the plain call (fakes/older coop-api).
+                if hasattr(client, "_api_request_public"):
+                    pass  # fall through to the direct paginated request below
+                else:
+                    res = await client.search_recipes(query=query, categories=categories)
+                    raw_res = getattr(res, "raw", res)
+                    return raw_res if isinstance(raw_res, dict) else {}
+            from coop_api.config import API_V1, RECIPE_SEARCH_URL
+
+            payload: dict[str, Any] = {
+                "session": {},
+                "user": {"dyid": None, "active_consent_accepted": True, "dyid_server": None},
+                "resultsOptions": {"facets": [{"attributeName": "categories", "type": "distinct"}], "skip": q_skip, "take": page_size},
+            }
+            if query:
+                payload["query"] = query
+            if categories:
+                payload["filters"] = [{"attributeName": "categories", "values": categories}]
+            data = await client._api_request_public("POST", f"{RECIPE_SEARCH_URL}?api-version={API_V1}", json=payload)  # noqa: SLF001
+            return data if isinstance(data, dict) else {}
+
+        while pages_fetched < max_pages:
+            try:
+                raw0 = await _page(skip)
+            except Exception as exc:  # partial failure: keep what we have, report it
+                pagination_error = f"{type(exc).__name__}: {str(exc)[:200]}"
+                break
+            if not isinstance(raw0, dict):
+                break
+            res0 = raw0.get("results") or {}
+            if pages_fetched == 0:
+                upstream_total = res0.get("count") if isinstance(res0.get("count"), int) else 0  # type: ignore[assignment]
+                facets = res0.get("facets") or []
+            page_items = res0.get("items") or []
+            pages_fetched += 1
+            fresh = 0
+            for it in page_items:
+                if not isinstance(it, dict):
+                    continue
+                key = str(it.get("id")) if it.get("id") is not None else None
+                if key is not None and key in seen:
+                    duplicates_removed += 1
+                    continue
+                if key is not None:
+                    seen.add(key)
+                items.append(it)
+                fresh += 1
+            skip += len(page_items) if page_items else page_size
+            if upstream_total and skip >= upstream_total:
+                pagination_complete = True
+                break
+            if not page_items or fresh == 0:
+                pagination_complete = not upstream_total or len(items) >= upstream_total
+                break
+        if not upstream_total:
             upstream_total = len(items)
         returned_count = len(items)
         _has_filter = bool(ingredients or meal_type or difficulty or special_diet or must or should or must_not or exclude_ids or max_time_minutes is not None or min_rating is not None)
+        filter_counts: dict[str, int] = {}
+
+        def _apply(name: str, group: Any, pred: Any) -> None:
+            nonlocal items
+            if name in ("must", "should", "must_not"):
+                conds = clean(group)
+                if not conds:
+                    return
+                before = items
+                if name == "must":
+                    items = [it for it in items if all(_cond_match(it, c) for c in conds)]
+                elif name == "should":
+                    items = [it for it in items if any(_cond_match(it, c) for c in conds)]
+                else:
+                    items = [it for it in items if not any(_cond_match(it, c) for c in conds)]
+                filter_counts[name] = len(items)
+                logger.info("search filter %s: %d -> %d", name, len(before), len(items))
+                return
+            before = items
+            items = [it for it in items if pred(it)]
+            filter_counts[name] = len(items)
+            logger.info("search filter %s: %d -> %d", name, len(before), len(items))
 
         if ingredients:
-            items = [it for it in items if any(_cond_match(it, {"field": "ingredients", "value": ing}) for ing in ingredients)]
+            _apply("ingredients", ingredients, lambda it: any(_cond_match(it, {"field": "ingredients", "value": ing}) for ing in ingredients))
         if meal_type:
-            items = [it for it in items if any(_cond_match(it, {"field": "categories", "value": mt}) for mt in meal_type)]
+            _apply("meal_type", meal_type, lambda it: any(_cond_match(it, {"field": "categories", "value": mt}) for mt in meal_type))
         if difficulty:
-            items = [it for it in items if _cond_match(it, {"field": "categories", "value": difficulty})]
+            _apply("difficulty", difficulty, lambda it: _cond_match(it, {"field": "categories", "value": difficulty}))
         if special_diet:
-            items = [it for it in items if any(_cond_match(it, {"field": "categories", "value": sd}) for sd in special_diet)]
+            _apply("special_diet", special_diet, lambda it: any(_cond_match(it, {"field": "categories", "value": sd}) for sd in special_diet))
         if max_time_minutes is not None:
-            items = [it for it in items if (t := _item_time_minutes(it)) is not None and t <= max_time_minutes]
+            _apply("max_time_minutes", None, lambda it: (t := _item_time_minutes(it)) is not None and t <= max_time_minutes)
         if min_rating is not None:
-            items = [it for it in items if (r := _item_rating(it)) is not None and r >= min_rating]
-        if must:
-            items = [it for it in items if all(_cond_match(it, c) for c in must)]
-        if should:
-            items = [it for it in items if any(_cond_match(it, c) for c in should)]
-        if must_not:
-            items = [it for it in items if not any(_cond_match(it, c) for c in must_not)]
+            _apply("min_rating", None, lambda it: (r := _item_rating(it)) is not None and r >= min_rating)
+        _apply("must", must, None)
+        _apply("should", should, None)
+        _apply("must_not", must_not, None)
         if exclude_ids:
             excluded = {str(i) for i in exclude_ids}
-            items = [it for it in items if str(it.get("id")) not in excluded]
+            _apply("exclude_ids", exclude_ids, lambda it: str(it.get("id")) not in excluded)
 
         if sort_by not in (None, "rating", "cooking_time", "time", "name"):
             raise ValueError(f"Unknown sort_by: {sort_by!r} (expected rating|cooking_time|time|name)")
@@ -297,18 +452,33 @@ class CoopAsyncClient:
         if limit:
             items = items[:limit]
 
-        raw = {
-            **raw,
+        pagination_complete = pagination_complete or returned_count >= upstream_total
+        logger.info(
+            "search_recipes done: pages=%d retrieved=%d duplicates=%d filtered=%d returned=%d upstream_total=%d complete=%s",
+            pages_fetched,
+            returned_count,
+            duplicates_removed,
+            filtered_count,
+            len(items),
+            upstream_total,
+            pagination_complete,
+        )
+        return {
             "results": {
-                **raw.get("results", {}),
+                "count": upstream_total,
                 "items": items,
+                "facets": facets,
                 "upstream_total": upstream_total,
                 "returned_count": returned_count,
                 "filtered_count": filtered_count,
-                "count_is_partial": bool(_has_filter and upstream_total > returned_count),
-            },
+                "count_is_partial": bool(not pagination_complete or (_has_filter and upstream_total > returned_count)),
+                "pages_fetched": pages_fetched,
+                "duplicates_removed": duplicates_removed,
+                "filter_counts": filter_counts,
+                "pagination_complete": pagination_complete,
+                "pagination_error": pagination_error,
+            }
         }
-        return raw
 
     # Global search - uses public endpoint
     async def global_search(
@@ -324,7 +494,7 @@ class CoopAsyncClient:
     ) -> dict[str, Any]:
         """Global search across products, recipes, and articles using public endpoint."""
         client = await self._ensure_client()
-        result = await client.global_search(  # type: ignore[attr-defined]
+        result = await client.global_search(
             query=query,
             store=store,
             results_take=results_take,

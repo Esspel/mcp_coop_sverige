@@ -282,7 +282,9 @@ async def test_search_no_filter_counts():
     raw = await w.search_recipes()
     out = service._normalize_search_response(raw)
     assert out["filtered_count"] == 16
-    assert out["count_is_partial"] is False
+    # fake upstream ignores skip/take and always returns the same 16 of 150:
+    # retrieval is genuinely incomplete, so partial must be reported honestly
+    assert out["count_is_partial"] is True
     assert out["categories"] is not None
 
 

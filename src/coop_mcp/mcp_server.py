@@ -131,8 +131,8 @@ SERVER_INSTRUCTIONS = """Coop Sverige MCP server (Swedish user-facing text; reci
 RECIPE WORKFLOW
 1. Use search_recipes for discovery. Call get_recipe_filters / get_recipe_categories first when unsure which values exist — never invent filter values.
 2. Present only recipes the tools returned. Never fabricate recipes, ingredients, times, ratings or nutrition.
-3. Counts: `upstream_total` = Coop catalogue count; `filtered_count` = matches in the fetched page (see `count_is_partial`); legacy `total`/`returned` alias upstream/final counts.
-A client-side filter covers only the fetched page — say so, and offer to broaden rather than silently dropping requirements.
+3. Counts: `upstream_total` = Coop catalogue count; `filtered_count` = matches across ALL fetched pages (see `count_is_partial`, `pagination_complete`); legacy `total`/`returned` alias upstream/final counts.
+Client-side filters cover every fetched page (up to 10×100, deduped) unless `count_is_partial` is true — say so only then, and offer to broaden rather than silently dropping requirements.
 4. De-duplicate by recipe id when presenting; keep variety.
 
 DIETARY RESTRICTIONS & ALLERGIES (highest priority)
@@ -153,7 +153,7 @@ must_not=[{field:ingredients,value:svamp}]. "quick vegetarian" → special_diet=
 (OR semantics). Ambiguous mood requests ("something for a cold evening") → one broad search, no invented restrictions.
 - must = all conditions required (AND). should = at least one (OR; recipes matching none are excluded). must_not = none may match (NOT). ingredients = at least one listed (OR).
 category/meal_type/difficulty/special_diet match against the recipe's flat categories list. Different filter groups combine with AND.
-- All filters except query/category are applied client-side to the single page Coop returns — they cannot see beyond it. If results are empty, retry broader (drop
+- All filters except query/category are applied client-side to the complete paginated result set (unless count_is_partial). If results are empty, retry broader (drop
 optional/preference filters first, never dietary ones) and report what changed.
 - Ranking: mandatory requirements first, then stated preferences, then relevance; rating only as a tiebreak unless the user asked for highly rated (then sort_by="rating" or
 min_rating). Rating 0 or null = unrated, NOT a bad rating — never rank unrated below rated-by-default without saying so. sort_by: "rating" | "cooking_time" | "name".
@@ -268,10 +268,14 @@ async def health_check(request: Request) -> JSONResponse:
         "Semantics: must=AND (all), should=OR (at least one; none-matching excluded), must_not=NOT (none), ingredients=at least one (OR), "
         "category/meal_type/difficulty/special_diet match the recipe's categories list (OR within a group, AND across groups). "
         "must/should/must_not items are objects {field, value} (field: ingredients|categories|name; plain strings = free text) or {field, values}. "
-        "Only query+category are server-side at Coop; all other filters run client-side over the returned page, so empty results ≠ no such recipes exist — broaden optional filters first, never dietary ones. "
+        "Only query+category are server-side at Coop; all other filters run client-side over ALL fetched pages (up to 10×100), deduped by id, "
+        "so empty results mean no match in the full set (unless count_is_partial=true). Ingredient matching is Swedish-aware "
+        "(case/whitespace/Unicode-folded, compound heads vitlök→vitlöksklyfta, plurals, explicit aliases: nötkött also matches "
+        "nötfärs/entrecôte/lövbiff/oxfilé; bare 'nöt' never matches valnötter; categories never match as ingredients). "
         "Dietary labels go in special_diet; concrete excluded foods in must_not[{field:ingredients}]. Never claim allergen-free. "
         "Response counts: upstream_total=Coop catalogue count, returned_count=fetched before filtering, "
-        "filtered_count=matches after filtering before limit, count_is_partial=true when filtering covered only part of upstream_total; "
+        "filtered_count=matches after filtering before limit, count_is_partial=true when retrieval was incomplete "
+        "(pages_fetched/duplicates_removed/filter_counts/pagination_complete/pagination_error give the detail); "
         "legacy total=upstream_total, returned=len(final recipes). Unknown sort_by is rejected. "
         "exclude_ids hides already-shown recipes. sort_by: rating|cooking_time|name (rating 0/null = unrated). "
         "Shows interactive search UI in MCP Apps hosts. Use get_recipe_filters for valid values before filtering."

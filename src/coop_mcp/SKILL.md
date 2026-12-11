@@ -29,16 +29,17 @@ This skill is also discoverable through the MCP Skills extension (SEP-2640 `skil
 
 ## Critical limitations — read first
 
-### 1. Client-side filtering sees only one upstream page
+### 1. Client-side filtering covers all fetched pages (unless partial)
 
-`search_recipes` sends only `query` and `category` to the Coop API. The API returns a single result page (its size is chosen upstream; there is no pagination, `take`, or `skip` parameter). Every other filter — `ingredients`, `meal_type`, `difficulty`, `max_time_minutes`, `min_rating`, `special_diet`, `must`/`should`/`must_not`, `exclude_ids`, and `sort_by` — is applied afterwards, in this server, over that one page only (`src/coop_mcp/coop_api.py` search path).
+`search_recipes` sends only `query` and `category` to the Coop API, but paginates with `resultsOptions.skip/take` (verified live) and fetches **all** pages (up to 10 pages × 100 = 1000 recipes, deduped by id) before applying any client filter (`src/coop_mcp/coop_api.py` search path). Every other filter — `ingredients`, `meal_type`, `difficulty`, `max_time_minutes`, `min_rating`, `special_diet`, `must`/`should`/`must_not`, `exclude_ids`, and `sort_by` — therefore sees the complete result set, unless retrieval was capped or a page failed.
 
 Consequences the assistant must state and act on:
 
-- Zero returned recipes does **not** mean no matching recipes exist. It means no matching recipes were in the single page the API returned for that `query`/`category`.
-- Counts are split, never collapsed: `upstream_total` = Coop catalogue count for `query`/`category`; `returned_count` = recipes fetched in this page **before** client filtering; `filtered_count` = matches after filtering, **before** `limit`; `count_is_partial: true` when a client filter was active and `upstream_total > returned_count` (filtering covered only a subset — `filtered_count` is a lower bound, possibly incomplete; example: upstream 150, fetched 16, filtered 4 ≠ “4 matching recipes total”). Legacy aliases: `total` = `upstream_total` (never the match count), `returned` = recipes in the final response (post-filter, post-limit).
-- To look wider, change the server-side inputs (`query`, `category`) — for example with a broader or differently worded query — rather than only re-filtering the same page. Prefer the most specific `query`/`category` the user’s request supports, because a broad query’s page may crowd out the relevant recipes.
-- Never silently weaken restrictions because a page came back empty. Explain that the returned page contained no match for all requirements, and offer a broader server-side search.
+- Zero returned recipes means no match in the full fetched result set — **unless** `count_is_partial: true` / `pagination_complete: false` (cap hit or a page failed; `pagination_error` says why). Only then say filtering covered a subset.
+- Counts are split, never collapsed: `upstream_total` = Coop catalogue count for `query`/`category`; `returned_count` = recipes fetched (all pages, deduped) **before** client filtering; `filtered_count` = matches after filtering, **before** `limit`; `pages_fetched`, `duplicates_removed`, `filter_counts` (per-group survivor counts) and `pagination_complete` complete the picture. Legacy aliases: `total` = `upstream_total` (never the match count), `returned` = recipes in the final response (post-filter, post-limit).
+- Ingredient matching is Swedish-aware: case/whitespace-insensitive, Unicode-NFC normalized, compound-head aware (`vitlök` matches `vitlöksklyftor`, `kyckling` matches `kycklingfiléer`, `lök` matches `gul lök`), with explicit aliases — `nötkött` also matches `nötfärs`, `entrecôte`, `lövbiff`, `oxfilé` (but `kebabkött`/`köttfärs` alone never imply beef, and bare `nöt` never matches `valnötter`/`muskatnöt`). Ingredient fields never match categories, and vice versa. Plain-string conditions are free text over name+categories+ingredients.
+- Prefer the most specific `query`/`category` the user’s request supports. To look wider, change those server-side inputs.
+- Never silently weaken restrictions because a search came back empty. Explain that no recipe in the fetched set matched all requirements, and offer a broader server-side search.
 
 ### 2. Ratings: 0, missing, and no votes mean “unrated”
 
@@ -110,16 +111,16 @@ Conventions for all tools:
   - `min_rating` (float|null): client-side; unrated recipes (rating 0/null or no votes) are always excluded.
   - `sort_by` (string|null): `rating`, `cooking_time`, or `name` (`time` is also accepted as an alias for `cooking_time`). Any other value is silently ignored — do not rely on it. Rating sort puts unrated last; time sort puts unknown time last.
   - `limit` (int|null, default 20): must be 1–50, otherwise `{"error": "limit must be between 1 and 50"}`. Applied **after** filtering and sorting.
-  - `must` / `should` / `must_not` (list of conditions|null): each condition is `{"field": ..., "value": ...}`, or `{"field": ..., "values": [...]}` (OR within values), or a plain string (free text). Recognised fields: `ingredients`, `categories` (aliases `category`, `meal_type`, `difficulty`, `special_diet`, `specialDiet`), `name`; any other/absent field means free text matched against name + categories + ingredient names. Matching is exact-or-substring, case-insensitive. An empty `value` matches nothing.
+  - `must` / `should` / `must_not` (list of conditions|null): each condition is `{"field": ..., "value": ...}`, or `{"field": ..., "values": [...]}` (OR within values), or a plain string (free text). Recognised fields: `ingredients`, `categories` (aliases `category`, `meal_type`, `difficulty`, `special_diet`, `specialDiet`), `name`; any other/absent field means free text matched against name + categories + ingredient names. Matching is Swedish-aware (case/whitespace/Unicode-folded; compound heads and explicit aliases for ingredients — see §1). An empty `value` matches nothing; empty/null groups and null entries exclude nothing. Groups combine AND across, OR within `should`/`values`.
     - `must`: every condition must match (AND).
     - `should`: at least one condition must match (OR); recipes matching none are excluded. Use at least two values — a single `should` behaves like `must`.
     - `must_not`: no condition may match (NOT).
   - `exclude_ids` (list[int|str]|null): client-side; excludes recipes whose id appears here. Use ids from results already shown to the user when fetching more/alternatives.
-- Output: `{recipes: [...], items: [...same list...], upstream_total, returned_count, filtered_count, count_is_partial, categories: [deduped], total, returned, facets: [...raw...]}`.
+- Output: `{recipes: [...], items: [...same list...], upstream_total, returned_count, filtered_count, count_is_partial, pages_fetched, duplicates_removed, filter_counts, pagination_complete, pagination_error, categories: [deduped], total, returned, facets: [...raw...]}`.
   - `upstream_total`: Coop catalogue count for `query`/`category` only.
-  - `returned_count`: fetched in this page before client filtering.
+  - `returned_count`: fetched (all pages, deduped) before client filtering.
   - `filtered_count`: matches after client filtering, before `limit` (equals `returned_count` when no client filter is active).
-  - `count_is_partial`: true iff a client filter was active and `upstream_total > returned_count`.
+  - `count_is_partial`: true iff retrieval was incomplete (page cap or page failure), regardless of filters.
   - Legacy: `total` = `upstream_total`; `returned` = recipes in this response after filtering/limiting.
   - Unknown `sort_by` values are rejected with an error (valid: `rating`, `cooking_time`, `time`, `name`).
   - Each recipe: `id`, `recipe_id` (same value), `name`, `description`, `url`, `image_url`/`image`, `rating` (raw; `0` means unrated), `number_of_votes`, `cooking_time` (raw), `cooking_time_minutes` (int|null; null = unknown), `difficulty`, `servings`, `categories` (list[str]), `ingredients` (list of ingredient **names**).
