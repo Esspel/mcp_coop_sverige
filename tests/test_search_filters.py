@@ -147,7 +147,8 @@ def test_normalize_detail_real_shape():
     assert out["servings"] == 4.0
     assert out["cooking_time_minutes"] == 30
     assert out["instructions"] == ["Blanda allt.", "Stek pannkakor."]
-    assert out["categories"] == ["Typ av rätt", "Pannkakor"]
+    # Facet group label ("Typ av rätt") is dropped; only real categories remain.
+    assert out["categories"] == ["Pannkakor"]
     assert out["nutrition"] == {}  # all-zero nutrition treated as not provided
     assert out["ingredients"][0]["quantity_min"] == 6.0
     assert out["ingredients"][1]["scalable"] is False  # missing quantity, not zero-scalable
@@ -173,6 +174,50 @@ def test_compare_common_and_differences():
     assert out["recipes"][0]["ingredients_count"] == 1
 
 
+class _CompareClientRich:
+    """Two recipes: shared normalized difficulty/climate/categories; rating 0 on one."""
+
+    async def get_recipe_by_id(self, recipe_id):
+        base = {"externalId": str(recipe_id), "yieldValue": 4.0, "cookingTime": "30 min"}
+        data = {
+            "1": {
+                **base,
+                "name": "A",
+                "difficulty": "Enkel",
+                "avgRating": 4.2,
+                "numberOfVotes": 10,
+                "climateImpactKg": 1.41,
+                "categories": [{"order": 0, "categories": ["Typ av rätt", "Middag"]}],
+                "ingredients": [{"name": " Salt ", "quantity": "1", "unit": "tsk"}],
+            },
+            "2": {
+                **base,
+                "name": "B",
+                "difficulty": "enkel ",
+                "avgRating": 0,
+                "numberOfVotes": 0,
+                "climateImpactKg": 1.41,
+                "categories": [{"order": 0, "categories": ["Typ av rätt", "Middag", "Fest"]}],
+                "ingredients": [{"name": "salt", "quantity": "1", "unit": "tsk"}, {"name": "socker", "quantity": "1", "unit": "dl"}],
+            },
+        }
+        return data[str(recipe_id)]
+
+
+def test_compare_normalized_shared_and_zero_rating():
+    mcp.coop_client = _CompareClientRich()
+    out = asyncio.run(service.compare_recipes(recipe_ids=["1", "2"]))
+    common = out["comparison"]["common"]
+    diffs = out["comparison"]["differences"]
+    assert common["difficulty"] == "Enkel"  # normalized equality ("enkel " == "Enkel")
+    assert common["climate_impact_kg"] == 1.41
+    assert common["shared_ingredients"] == ["salt"]  # " Salt " normalized
+    assert common["shared_categories"] == ["Middag"]
+    # rating 0 on recipe 2 = missing -> never common, reported as difference
+    assert "rating" not in common
+    assert "rating" in diffs
+
+
 REAL_FACETS = {
     "results": {
         "facets": [
@@ -187,6 +232,124 @@ REAL_FACETS = {
         ]
     }
 }
+
+
+def test_detail_instructions_prefer_raw_cooking_instructions():
+    # Upstream model pre-joins `instructions` into one tag-stripped string;
+    # the splitter must see raw cookingInstructions with real boundaries.
+    detail = {
+        "id": 1,
+        "name": "X",
+        "yieldValue": 2.0,
+        "instructions": ["Steg ett.Steg två.Servera."],
+        "cookingInstructions": "<p>Steg ett.</p><p>Steg två.</p><p>Servera.</p>",
+        "ingredients": [{"name": "salt", "quantity": "1", "unit": "tsk"}],
+    }
+    out = service._normalize_detail_response(detail)
+    assert out["instructions"] == ["Steg ett.", "Steg två.", "Servera."]
+
+
+def test_detail_instructions_list_of_dicts_preserved():
+    detail = {
+        "id": 1,
+        "name": "X",
+        "yieldValue": 2.0,
+        "cookingInstructions": [{"text": "Första steget."}, {"description": "Andra steget."}],
+        "ingredients": [{"name": "salt", "quantity": "1", "unit": "tsk"}],
+    }
+    out = service._normalize_detail_response(detail)
+    assert out["instructions"] == ["Första steget.", "Andra steget."]
+
+
+def test_detail_categories_dedupe_and_label_drop():
+    detail = {
+        "id": 1,
+        "name": "X",
+        "yieldValue": 2.0,
+        "categories": [
+            {"order": 0, "categories": ["Typ av rätt", "Pannkakor", "pannkakor"]},
+            {"order": 0, "categories": ["specialkost", "Glutenfritt"]},
+            {"order": 0, "categories": ["Typ av rätt", "Middag"]},
+        ],
+        "ingredients": [{"name": "salt", "quantity": "1", "unit": "tsk"}],
+    }
+    out = service._normalize_detail_response(detail)
+    # group labels dropped (case-insensitive), values deduped case-insensitively
+    assert out["categories"] == ["Pannkakor", "Glutenfritt", "Middag"]
+
+
+def test_detail_energy_per_serving_and_climate():
+    # Live-probe shape (Halloumi Stroganoff): energyValueKcal is whole-recipe
+    # kcal (7205 / 4 servings); climateImpactKg per serving.
+    detail = {
+        "id": 2334179,
+        "name": "Halloumi Stroganoff",
+        "yieldValue": 4.0,
+        "energyValueKcal": 7205,
+        "energyValueKj": 1722,
+        "proteinGram": 88.97,
+        "climateImpactKg": 2.21,
+        "ingredients": [{"name": "halloumi", "quantity": "400", "unit": "g"}],
+    }
+    out = service._normalize_detail_response(detail)
+    assert out["nutrition"]["calories_per_serving"] == round(7205 / 4)
+    assert out["calories_per_serving"] == round(7205 / 4)
+    assert out["climate_impact_kg"] == 2.21
+    assert out["nutrition"]["climate_impact_kg"] == 2.21  # UI reads nutrition.climate_impact_kg
+    # Raw fields exposed via passthrough (kJ derivable by consumers).
+    assert out["energy_value_kj"] == 1722
+
+
+def test_detail_energy_zero_omitted():
+    detail = {"id": 1, "name": "X", "yieldValue": 4.0, "energyValueKcal": 0, "energyValueKj": 0, "ingredients": []}
+    out = service._normalize_detail_response(detail)
+    assert "calories_per_serving" not in out["nutrition"]
+    assert out["calories_per_serving"] is None
+    assert out["climate_impact_kg"] is None
+
+
+def test_detail_full_passthrough_no_field_dropped():
+    detail = {
+        "id": 1,
+        "name": "X",
+        "yieldValue": 4.0,
+        "climateImpactKg": 1.41,
+        "saturatedFatGram": 3.5,
+        "saltGram": 0.8,
+        "proteinPercent": 12,
+        "futureField": 42,
+        "ingredients": [{"name": "salt", "quantity": "1", "unit": "tsk"}],
+    }
+    out = service._normalize_detail_response(detail)
+    assert out["future_field"] == 42
+    assert out["saturated_fat_gram"] == 3.5
+    assert out["salt_gram"] == 0.8
+    assert out["protein_percent"] == 12
+    assert out["climate_impact_kg"] == 1.41
+
+
+def test_detail_passthrough_curated_wins():
+    detail = {
+        "id": 1,
+        "name": "X",
+        "yieldValue": 4.0,
+        "energyValueKcal": 4000,
+        "cookingInstructions": "<p>Ett.</p><p>Två.</p>",
+        "instructions": ["Ett.Två."],
+        "ingredients": [{"name": "salt", "quantity": "1", "unit": "tsk"}],
+    }
+    out = service._normalize_detail_response(detail)
+    # Curated split steps + converted kcal, not raw counterparts.
+    assert out["instructions"] == ["Ett.", "Två."]
+    assert out["calories_per_serving"] == 1000
+
+
+def test_search_item_climate_passthrough():
+    data = {"results": {"count": 1, "items": [{"id": "1", "name": "Frasvåfflor", "climate_impact_kg": 1.41, "salt_gram": 0.5}], "facets": []}}
+    out = service._normalize_search_response(data)
+    r = out["recipes"][0]
+    assert r["climate_impact_kg"] == 1.41
+    assert r["salt_gram"] == 0.5
 
 
 def test_real_nested_facets():

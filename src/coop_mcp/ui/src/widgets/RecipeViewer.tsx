@@ -66,6 +66,7 @@ interface Recipe {
   instructions?: string[];
   nutrition?: Nutrition;
   calories_per_serving?: number;
+  climate_impact_kg?: number | null;
   ingredients_count?: number;
 }
 
@@ -96,6 +97,7 @@ interface Nutrition {
   carb_gram?: number;
   fat_gram?: number;
   calories_per_serving?: number;
+  climate_impact_kg?: number;
   [key: string]: number | undefined;
 }
 
@@ -214,6 +216,61 @@ const totalTimeOf = (r: Recipe) => r.total_time ?? r.cooking_time_minutes ?? r.c
 const cookTimeOf = (r: Recipe) => r.cooking_time_minutes ?? r.cook_time ?? r.cooking_time;
 const prepTimeOf = (r: Recipe) => r.prep_time ?? r.prep_time_minutes;
 const caloriesOf = (r: Recipe) => r.nutrition?.calories_per_serving ?? r.calories_per_serving;
+
+/** Climate impact per serving (kg CO₂e); only when Coop serves a value > 0. */
+const climateOf = (r: Recipe): number | undefined => {
+  const v = r.climate_impact_kg ?? r.nutrition?.climate_impact_kg;
+  return typeof v === 'number' && v > 0 ? v : undefined;
+};
+
+/** Coop leaf bands (per serving): <=0.6→3 leaves, <=1.6→2, <=2.5→1, above→0. */
+const climateLeaves = (kg: number): number => (kg <= 0.6 ? 3 : kg <= 1.6 ? 2 : kg <= 2.5 ? 1 : 0);
+
+/** Swedish decimal formatting for climate values (1,4 not 1.4). */
+const formatKg = (kg: number): string => kg.toFixed(1).replace('.', ',');
+
+/** CDS leaf (stroke-based). Filled leaves use fill + stroke; muted stroke-only. */
+const LeafIcon = ({ filled }: { filled: boolean }) => (
+  <svg
+    viewBox="0 0 24 24"
+    width="16"
+    height="16"
+    aria-hidden="true"
+    focusable="false"
+    style={filled ? undefined : { opacity: 0.35 }}
+  >
+    <path
+      d="M2 21C2 18 3.85 15.64 7.08 15C9.5 14.52 12 13 13 12M11 20C9.24406 20.0053 7.55025 19.3505 6.25452 18.1654C4.95878 16.9803 4.15577 15.3515 4.00474 13.6021C3.8537 11.8527 4.36569 10.1104 5.43915 8.72074C6.51261 7.33112 8.06913 6.3957 9.8 6.1C15.5 5 17 4.48 19 2C20 4 21 6.18 21 10C21 15.5 16.22 20 11 20Z"
+      fill={filled ? 'currentColor' : 'none'}
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="square"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+/** Leaves + kg CO₂e/portion, with accessible text. Renders nothing without data. */
+const ClimateIndicator = ({ kg }: { kg: number | undefined }) => {
+  if (kg === undefined) return null;
+  const filled = climateLeaves(kg);
+  return (
+    <span
+      role="img"
+      aria-label={`Klimatpåverkan ${formatKg(kg)} kg CO₂e per portion, ${filled} av 3 blad`}
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'var(--cds-semantic-color-text-secondary, inherit)' }}
+    >
+      <span aria-hidden="true" style={{ display: 'inline-flex', gap: 1 }}>
+        {[0, 1, 2].map((i) => (
+          <LeafIcon key={i} filled={i < filled} />
+        ))}
+      </span>
+      <span>
+        {formatKg(kg)} kg CO₂e/portion
+      </span>
+    </span>
+  );
+};
 
 /**
  * Quantity shown before the ingredient name. Numeric quantities are
@@ -575,21 +632,29 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
       ['Energi', n.calories_per_serving ?? r.calories_per_serving],
     ];
     const any = entries.filter(([, v]) => present(v));
-    if (!any.length) return null;
+    const climate = climateOf(r);
+    if (!any.length && climate === undefined) return null;
     return (
       <div className="recipe-detail-section">
         <h3 className="recipe-detail-section-title">Näringsvärde (per portion)</h3>
-        <div className="nutrition-grid">
-          {any.map(([label, value]) => (
-            <div className="nutrition-item" key={label}>
-              <div className="nutrition-value">
-                {value}
-                <span className="nutrition-unit">{label === 'Energi' ? ' kcal' : ' g'}</span>
+        {any.length > 0 && (
+          <div className="nutrition-grid">
+            {any.map(([label, value]) => (
+              <div className="nutrition-item" key={label}>
+                <div className="nutrition-value">
+                  {value}
+                  <span className="nutrition-unit">{label === 'Energi' ? ' kcal' : ' g'}</span>
+                </div>
+                <div className="nutrition-label">{label}</div>
               </div>
-              <div className="nutrition-label">{label}</div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
+        {climate !== undefined && (
+          <div style={{ marginTop: 8 }}>
+            <ClimateIndicator kg={climate} />
+          </div>
+        )}
       </div>
     );
   };
@@ -656,7 +721,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
       <div className="widget-main rv-pad">
         <div className="rv-brand">
           <span className="rv-brand-name">Coop Recept</span>
-          <span className="rv-brand-sub">Sök, jämför och skala recept från Coop</span>
+          <span className="rv-brand-sub">Sök och jämför recept från Coop</span>
         </div>
         <Card className="mb-6">
           <CardContent className="p-4">
@@ -889,12 +954,12 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
                       </div>
                     )}
                   </div>
-                  <CardContent className="p-4 flex flex-col flex-1">
-                    <CardTitle className="text-base line-clamp-2 mb-2">{recipe.name}</CardTitle>
+                  <CardContent className="p-4 flex flex-col flex-1 gap-3">
+                    <CardTitle className="text-base line-clamp-2">{recipe.name}</CardTitle>
                     {present(recipe.description) && (
-                      <CardDescription className="text-sm line-clamp-3 mb-3 flex-1">{recipe.description}</CardDescription>
+                      <CardDescription className="text-sm line-clamp-3 flex-1">{recipe.description}</CardDescription>
                     )}
-                    <Flex gap="2" wrap="wrap" className="mb-3">
+                    <Flex gap="2" wrap="wrap">
                       {present(cookTimeOf(recipe)) && (
                         <Badge variant="soft" color="secondary" size="sm">
                           <Icon name="clock" size={12} className="mr-1" aria-hidden="true" />
@@ -915,7 +980,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
                     {present(recipe.categories) && recipe.categories.length > 0 && (
                       /* gap 8px (was 1px => tags ran together as one string);
                          key on the category value, not the array index. */
-                      <Flex gap={2} wrap="wrap" className="mb-3">
+                      <Flex gap={2} wrap="wrap">
                         {recipe.categories.slice(0, 3).map((cat) => (
                           <Badge key={cat} variant="soft" color="secondary" size="sm">{cat}</Badge>
                         ))}
@@ -1054,7 +1119,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
             {present(prepTimeOf(detail)) && (
               <Badge color="secondary" variant="soft" size="md">Förberedelse: {formatTime(prepTimeOf(detail))}</Badge>
             )}
-            {present(cookTimeOf(detail)) && (
+            {present(cookTimeOf(detail)) && present(totalTimeOf(detail)) && cookTimeOf(detail) !== totalTimeOf(detail) && (
               <Badge color="secondary" variant="soft" size="md">Tillagning: {formatTime(cookTimeOf(detail))}</Badge>
             )}
             {present(detail.categories) &&
@@ -1064,7 +1129,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
           </Flex>
 
           {present(detail.servings) && (
-            <Card className="mb-6">
+            <Card>
               <CardContent className="p-4">
                 <Flex align="center" justify="space-between" wrap="wrap" gap="3">
                   <Flex align="center" gap="3">
@@ -1190,22 +1255,38 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
       );
     };
 
-    const diffRows = comparison.comparison?.differences
-      ? Object.entries(comparison.comparison.differences).map(([key, values]) => (
-          <TableRow key={key}>
-            <TableCell><Text weight="medium" size="sm">{key}</Text></TableCell>
-            {recs.map((r) => (
-              <TableCell key={recipeKey(r)} className="text-center">
-                {values[recipeKey(r)] !== undefined
-                  ? String(values[recipeKey(r)])
-                  : values[r.name] !== undefined
-                    ? String(values[r.name])
-                    : '—'}
-              </TableCell>
-            ))}
-          </TableRow>
-        ))
-      : [];
+    // Raw backend `differences` are NOT rendered: the curated rows below cover
+    // every compared field once, with Swedish labels and consistent formatting.
+    // (Rendering raw snake_case/full-precision values duplicated every row.)
+    const COMMON_LABELS: Record<string, string> = {
+      servings: 'Portioner',
+      cooking_time_minutes: 'Total tid',
+      cook_time_minutes: 'Tillagning',
+      cooking_time: 'Tillagning',
+      prep_time_minutes: 'Förberedelse',
+      prep_time: 'Förberedelse',
+      difficulty: 'Svårighet',
+      rating: 'Betyg',
+      calories_per_serving: 'Energi (kcal/portion)',
+      climate_impact_kg: 'Klimat (kg CO₂e/portion)',
+      protein_gram: 'Protein (g/portion)',
+      carb_gram: 'Kolhydrater (g/portion)',
+      fat_gram: 'Fett (g/portion)',
+      shared_ingredients: 'Gemensamma ingredienser',
+      shared_categories: 'Gemensamma kategorier',
+    };
+    const formatCommonValue = (key: string, value: unknown): string => {
+      if (Array.isArray(value)) return value.map(String).join(', ');
+      if (key === 'rating' && typeof value === 'number') return value.toFixed(1);
+      if (key === 'climate_impact_kg' && typeof value === 'number') return `${formatKg(value)} kg CO₂e`;
+      if (key === 'calories_per_serving' && typeof value === 'number') return `${Math.round(value)} kcal`;
+      if (
+        (key === 'cooking_time_minutes' || key === 'cook_time_minutes' || key === 'prep_time_minutes') &&
+        typeof value === 'number'
+      )
+        return formatTime(value);
+      return String(value);
+    };
 
     return (
       <div className="widget-main rv-pad">
@@ -1213,7 +1294,15 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
         <div className="mb-6">
           <Text weight="semibold" size="xl" color="primary">Jämför recept</Text>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 mb-6">
+        <div
+          className={
+            recs.length <= 2
+              ? 'grid gap-4 sm:grid-cols-2 mb-6'
+              : recs.length === 3
+                ? 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3 mb-6'
+                : 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 mb-6'
+          }
+        >
           {recs.map((r) => (
             <Card key={recipeKey(r)} className="comparison-card h-full">
               <RecipeImage src={recipeImage(r)} name={r.name} className="rv-compare-img" />
@@ -1223,6 +1312,11 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
                   {present(totalTimeOf(r)) && <Badge variant="soft" color="secondary" size="sm">{formatTime(totalTimeOf(r))}</Badge>}
                   {ratingBadge(r)}
                   {present(r.difficulty) && <Badge variant="soft" color="secondary" size="sm">{r.difficulty}</Badge>}
+                  {climateOf(r) !== undefined && (
+                    <Badge variant="soft" color="secondary" size="sm">
+                      <ClimateIndicator kg={climateOf(r)} />
+                    </Badge>
+                  )}
                 </Flex>
                 <Button color="primary" variant="solid" size="sm" className="w-full mt-3" onClick={() => void openRecipe(r)}>
                   Visa recept
@@ -1234,7 +1328,6 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
 
         <Card className="mb-6">
           <CardContent>
-            <div className="overflow-x-auto">
               <Table className="comparison-table">
                 <TableHeader>
                   <TableRow>
@@ -1249,8 +1342,8 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
                 <TableBody>
                   {row('Portioner', (r) => r.servings)}
                   {row('Total tid', (r) => totalTimeOf(r) !== undefined && totalTimeOf(r) !== null && totalTimeOf(r) !== '' ? formatTime(totalTimeOf(r)) : undefined)}
-                  {row('Förberedelse', (r) => prepTimeOf(r), (r) => present(prepTimeOf(r)))}
-                  {row('Tillagning', (r) => cookTimeOf(r), (r) => present(cookTimeOf(r)))}
+                  {row('Förberedelse', (r) => (present(prepTimeOf(r)) ? formatTime(prepTimeOf(r)) : undefined), (r) => present(prepTimeOf(r)))}
+                  {row('Tillagning', (r) => (present(cookTimeOf(r)) ? formatTime(cookTimeOf(r)) : undefined), (r) => present(cookTimeOf(r)) && cookTimeOf(r) !== totalTimeOf(r))}
                   {row('Svårighet', (r) => r.difficulty)}
                   {row(
                     'Betyg',
@@ -1267,14 +1360,17 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
                   {row('Fett (g/portion)', (r) => r.nutrition?.fat_gram, (r) => present(r.nutrition?.fat_gram))}
                   {row('Energi (kcal/portion)', (r) => caloriesOf(r), (r) => present(caloriesOf(r)))}
                   {row(
+                    'Klimat (kg CO₂e/portion)',
+                    (r) => (climateOf(r) !== undefined ? formatKg(climateOf(r)!) : undefined),
+                    (r) => climateOf(r) !== undefined,
+                  )}
+                  {row(
                     'Antal ingredienser',
                     (r) => r.ingredients_count ?? r.ingredients?.length,
                     (r) => present(r.ingredients_count ?? r.ingredients?.length),
                   )}
-                  {diffRows}
                 </TableBody>
               </Table>
-            </div>
           </CardContent>
         </Card>
 
@@ -1287,7 +1383,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
               <Flex gap="3" wrap="wrap">
                 {Object.entries(comparison.comparison.common).map(([key, value]) => (
                   <Badge key={key} color="success" variant="soft" size="sm">
-                    {key}: {Array.isArray(value) ? value.join(', ') : String(value)}
+                    {COMMON_LABELS[key] ?? key}: {formatCommonValue(key, value)}
                   </Badge>
                 ))}
               </Flex>

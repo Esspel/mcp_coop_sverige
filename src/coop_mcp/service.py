@@ -489,6 +489,7 @@ async def compare_recipes(
                 "difficulty": norm["difficulty"],
                 "rating": norm["rating"],
                 "calories_per_serving": norm["calories_per_serving"],
+                "climate_impact_kg": norm.get("climate_impact_kg"),
                 "nutrition": norm.get("nutrition") or {},
                 "categories": norm.get("categories") or [],
                 "url": norm.get("url"),
@@ -503,25 +504,47 @@ async def compare_recipes(
         recipe["ingredients_count"] = len(recipe.get("ingredients") or [])
 
     # Common/different scalar fields (present values only; missing stays absent).
-    fields = ("servings", "cooking_time_minutes", "prep_time_minutes", "difficulty", "rating", "calories_per_serving")
+    # Equality is normalized (strings via _norm_term, floats rounded); a
+    # missing value on ANY recipe excludes the field from `common`.
+    # Rating 0 = unrated/missing (matches UI `rated()`), never a shared score.
+    from .coop_api import _norm_term
+
+    def _eq_key(v: Any) -> Any:
+        if isinstance(v, str):
+            return _norm_term(v)
+        if isinstance(v, float):
+            return round(v, 6)
+        return v
+
+    fields = ("servings", "cooking_time_minutes", "prep_time_minutes", "difficulty", "rating", "calories_per_serving", "climate_impact_kg")
     common: dict[str, Any] = {}
     differences: dict[str, dict[str, Any]] = {}
     for field in fields:
         values = {str(r.get("recipe_id") or r.get("id") or r.get("name")): r.get(field) for r in recipes}
-        present = [v for v in values.values() if v is not None]
+        present = [v for v in values.values() if v is not None and not (field == "rating" and v == 0)]
         if not present:
             continue
-        if len(set(present)) == 1 and len(present) == len(values):
+        if len({_eq_key(v) for v in present}) == 1 and len(present) == len(values):
             common[field] = present[0]
         else:
             differences[field] = values
 
-    def _names(recipe: dict[str, Any]) -> set[str]:
-        return {str(i.get("name", "")).lower() for i in recipe.get("ingredients") or [] if i.get("name")}
+    def _names(recipe: dict[str, Any], key: str = "ingredients") -> set[str]:
+        if key == "ingredients":
+            return {_norm_term(str(i.get("name", ""))) for i in recipe.get("ingredients") or [] if i.get("name")}
+        return {_norm_term(str(c)) for c in recipe.get("categories") or [] if c}
 
     shared = set.intersection(*[_names(r) for r in recipes]) if len(recipes) > 1 else set()
     if shared:
         common["shared_ingredients"] = sorted(shared)
+
+    shared_cats = set.intersection(*[_names(r, "categories") for r in recipes]) if len(recipes) > 1 else set()
+    if shared_cats and all(r.get("categories") for r in recipes):
+        # Display originals from the first recipe carrying each shared value.
+        display: dict[str, str] = {}
+        for c in recipes[0].get("categories") or []:
+            display.setdefault(_norm_term(str(c)), str(c))
+        common["shared_categories"] = [display[k] for k in sorted(shared_cats) if k in display]
 
     return {
         "recipes": recipes,
@@ -868,6 +891,80 @@ def _first(item: dict[str, Any], *keys: str) -> Any:
     return None
 
 
+def _snake_key(key: str) -> str:
+    """camelCase/PascalCase -> snake_case; already-snake keys pass through.
+
+    Keys that are not plain identifiers after slugifying (spaces etc.) are
+    returned slugified deterministically so passthrough never drops a field
+    silently."""
+    s = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", key)
+    s = re.sub(r"(?<=[A-Z])(?=[A-Z][a-z])", "_", s)
+    s = re.sub(r"[^a-zA-Z0-9_]+", "_", s).strip("_").lower()
+    return s or key
+
+
+def _passthrough(raw: dict[str, Any]) -> dict[str, Any]:
+    """Every raw field, snake_cased. Curated fields overlay this (curated wins).
+
+    Values pass through as served (None/0 included); non-JSON-serializable
+    values are skipped. Duplicate snake keys: first occurrence wins so the
+    upstream model's already-snake duplicate (e.g. ``carb_gram`` alongside
+    ``carbGram``) doesn't clobber anything."""
+    import json
+
+    out: dict[str, Any] = {}
+    for k, v in raw.items():
+        if not isinstance(k, str):
+            continue
+        sk = _snake_key(k)
+        if sk in out:
+            continue
+        try:
+            json.dumps(v)
+        except (TypeError, ValueError):
+            continue
+        out[sk] = v
+    return out
+
+
+# Facet group labels (upstream vocabulary, incl. lowercase variants seen
+# live on detail categories). These label a group; they are not categories
+# themselves and must never surface as recipe badges/tags.
+_CATEGORY_GROUP_LABELS = frozenset(
+    {
+        "typ av rätt",
+        "måltid",
+        "svårighetsgrad",
+        "specialkost",
+        "ingrediens",
+        "vegetariskt/veganskt",
+        "tillfälle",
+        "världens mat",
+        "familjefavoriter",
+    }
+)
+
+
+def _climate_kg(value: Any) -> float | None:
+    """Climate impact per serving; numeric > 0 only (0/missing = not served)."""
+    return float(value) if isinstance(value, (int, float)) and value > 0 else None
+
+
+def _dedupe_categories(values: list[str], drop_labels: bool = False) -> list[str]:
+    """Dedupe categories case-insensitively, first-seen casing/order wins.
+
+    drop_labels additionally removes facet group labels (detail nested form)."""
+    seen: set[str] = set()
+    out: list[str] = []
+    for v in values:
+        key = " ".join(v.split()).casefold()
+        if not key or (drop_labels and key in _CATEGORY_GROUP_LABELS) or key in seen:
+            continue
+        seen.add(key)
+        out.append(v)
+    return out
+
+
 def _str_list(value: Any) -> list[str]:
     if not isinstance(value, list):
         return []
@@ -899,9 +996,11 @@ def _normalize_search_response(data: dict[str, Any]) -> dict[str, Any]:
     total = results.get("count")
     if not isinstance(total, int):
         total = results.get("upstream_total") if isinstance(results.get("upstream_total"), int) else len(items)
+    # Canonical upstream_total may be None (upstream omitted results.count);
+    # legacy `total` above stays an int for old consumers and is never canonical.
     upstream_total = results.get("upstream_total")
     if not isinstance(upstream_total, int):
-        upstream_total = total
+        upstream_total = results.get("count") if isinstance(results.get("count"), int) else None
     returned_count = results.get("returned_count")
     if not isinstance(returned_count, int):
         returned_count = len(items)
@@ -910,7 +1009,7 @@ def _normalize_search_response(data: dict[str, Any]) -> dict[str, Any]:
         filtered_count = len(items)
     count_is_partial = results.get("count_is_partial")
     if not isinstance(count_is_partial, bool):
-        count_is_partial = bool(filtered_count != returned_count and upstream_total > returned_count)
+        count_is_partial = upstream_total is None or bool(filtered_count != returned_count and upstream_total > returned_count)
     facets = results.get("facets", []) or []
 
     recipes = []
@@ -926,7 +1025,11 @@ def _normalize_search_response(data: dict[str, Any]) -> dict[str, Any]:
             seen_ids.add(key)
         image = _https_image_url(_first(item, "imageUrl", "image_url", "image"))
         raw_time = _first(item, "cookingTime", "cooking_time", "totalTime", "total_time")
-        recipes.append(
+        # Full passthrough first (everything upstream serves per item, e.g.
+        # climate_impact_kg, salt_gram, *_percent); curated fields overlay.
+        recipe = _passthrough(item)
+        recipe.pop("cooking_instructions", None)  # raw HTML; detail endpoint owns split steps
+        recipe.update(
             {
                 "id": recipe_id,
                 "recipe_id": recipe_id,
@@ -941,10 +1044,12 @@ def _normalize_search_response(data: dict[str, Any]) -> dict[str, Any]:
                 "cooking_time_minutes": _parse_minutes_value(raw_time),
                 "difficulty": _first(item, "difficulty"),
                 "servings": _first(item, "yieldValue", "yield_value", "servings", "numberOfServings"),
-                "categories": _str_list(item.get("categories")),
+                "categories": _dedupe_categories(_str_list(item.get("categories"))),
                 "ingredients": _str_list(item.get("ingredients")),
+                "climate_impact_kg": _climate_kg(_first(item, "climateImpactKg", "climate_impact_kg")),
             }
         )
+        recipes.append(recipe)
 
     categories_flat: list[str] = []
     seen_cats: set[str] = set()
@@ -996,7 +1101,10 @@ def _normalize_detail_response(detail: Any) -> dict[str, Any]:
     # Instructions: list as-is, or HTML/text split into steps. Each element
     # is flattened through the same splitter so <p>/<br>/newlines/embedded
     # "1. 2. 3." numbering inside one string still become separate steps.
-    raw_instructions = _get(d, "instructions", "cookingInstructions", "cooking_instructions")
+    # Raw cookingInstructions first: the upstream model's `instructions` is
+    # tag-stripped WITHOUT separators (one joined string), which defeats the
+    # splitter below and collapses every recipe to a single step.
+    raw_instructions = _get(d, "cookingInstructions", "cooking_instructions", "instructions", "recipeInstructions")
     instructions: list[str] = []
     entities = {"apos": "'", "quot": '"', "#39": "'", "amp": "&", "lt": "<", "gt": ">", "nbsp": " "}
     if isinstance(raw_instructions, list):
@@ -1023,29 +1131,48 @@ def _normalize_detail_response(detail: Any) -> dict[str, Any]:
                     instructions.append(part)
 
     # Nutrition only when non-zero (0 = not provided upstream).
+    # energyValueKcal is whole-recipe kcal upstream (live probe: Halloumi
+    # Stroganoff 7205 kcal / 4 servings, macros whole-recipe too; the kJ
+    # field is consistent: 1722 kJ == 7205 kcal / 4.184). Dividing by
+    # servings gives per-serving kcal — but the values still disagree with
+    # Atwater estimates from the macros, so the field semantics are not
+    # fully proven against coop.se's rendered per-portion numbers.
+    # shortcut: kcal_per_serving = energyValueKcal / servings (guarded >0);
+    # upgrade when a recipe exists where API and site per-portion kcal agree
+    # under a different formula. energy_value_kj is exposed raw via
+    # passthrough below for consumers who need it.
     nutrition: dict[str, Any] = {}
     nutrition_fields = (
         ("protein_gram", "proteinGram", "protein_gram"),
         ("carb_gram", "carbGram", "carb_gram"),
         ("fat_gram", "fatGram", "fat_gram"),
-        ("calories_per_serving", "energyValueKcal", "caloriesPerServing", "calories"),
     )
     for public, *keys in nutrition_fields:
         value = _get(d, *keys)
         if isinstance(value, (int, float)) and value:
             nutrition[public] = value
+    _kcal_raw = _get(d, "energyValueKcal", "caloriesPerServing", "calories")
+    _servings_n = servings if isinstance(servings, (int, float)) and servings and servings > 0 else None
+    if isinstance(_kcal_raw, (int, float)) and _kcal_raw and _servings_n:
+        nutrition["calories_per_serving"] = round(_kcal_raw / _servings_n)
+    _climate = _climate_kg(_get(d, "climateImpactKg", "climate_impact_kg"))
+    if _climate is not None:
+        nutrition["climate_impact_kg"] = _climate
 
     categories_raw = _get(d, "categories") or []
-    categories: list[str] = []
+    flat_categories: list[str] = []
     for entry in categories_raw if isinstance(categories_raw, list) else []:
         if isinstance(entry, str):
-            categories.append(entry)
+            flat_categories.append(entry)
         elif isinstance(entry, dict):
             inner = entry.get("categories")
             if isinstance(inner, list):
-                categories.extend(str(i) for i in inner if isinstance(i, str))
+                flat_categories.extend(str(i) for i in inner if isinstance(i, str))
             elif isinstance(entry.get("item"), str):
-                categories.append(entry["item"])
+                flat_categories.append(entry["item"])
+    # Nested detail form leaks facet group labels ("Typ av rätt", ...) as
+    # categories; drop labels there, dedupe everywhere (first casing wins).
+    categories = _dedupe_categories(flat_categories, drop_labels=isinstance(categories_raw, list) and any(isinstance(e, dict) for e in categories_raw))
 
     ext_id = _get(d, "external_id", "externalId", "recipe_id", "id", "recipeId")
     url = safe_coop_url(_get(d, "url") or _get(d, "relativeUrl"), ext_id)
@@ -1069,6 +1196,7 @@ def _normalize_detail_response(detail: Any) -> dict[str, Any]:
         "rating": _get(d, "rating", "averageRating", "avgRating", "average_rating"),
         "number_of_votes": _get(d, "numberOfVotes", "number_of_votes"),
         "calories_per_serving": nutrition.get("calories_per_serving"),
+        "climate_impact_kg": _climate,
         "categories": categories,
         "instructions": instructions,
         "nutrition": nutrition,
@@ -1079,7 +1207,16 @@ def _normalize_detail_response(detail: Any) -> dict[str, Any]:
     scaled = _get(d, "scaled_ingredients")
     if scaled is not None:
         result["scaled_ingredients"] = [ingredient_to_dict(ing) for ing in parse_ingredients(scaled)]
-    return result
+    # Full API passthrough: every remaining upstream field (climateImpactKg,
+    # energyValueKj, saturatedFatGram, saltGram, *Percent, future fields...)
+    # snake_cased underneath the curated values above — curated wins on
+    # conflict, so converted kcal / split instructions / deduped categories
+    # are never clobbered by their raw counterparts.
+    merged = _passthrough(d)
+    for consumed in ("cooking_instructions", "instructions"):
+        merged.pop(consumed, None)  # raw/coerced forms; curated split steps own this
+    merged.update(result)
+    return merged
 
 
 def _require_interpretable(data: dict[str, Any], what: str) -> dict[str, Any]:

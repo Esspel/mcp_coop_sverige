@@ -131,8 +131,10 @@ SERVER_INSTRUCTIONS = """Coop Sverige MCP server (Swedish user-facing text; reci
 RECIPE WORKFLOW
 1. Use search_recipes for discovery. Call get_recipe_filters / get_recipe_categories first when unsure which values exist — never invent filter values.
 2. Present only recipes the tools returned. Never fabricate recipes, ingredients, times, ratings or nutrition.
-3. Counts: `upstream_total` = Coop catalogue count; `filtered_count` = matches across ALL fetched pages (see `count_is_partial`, `pagination_complete`); legacy `total`/`returned` alias upstream/final counts.
-Client-side filters cover every fetched page (up to 10×100, deduped) unless `count_is_partial` is true — say so only then, and offer to broaden rather than silently dropping requirements.
+3. Counts: `upstream_total` = Coop catalogue count (null when Coop omits it — completeness then unconfirmed); `filtered_count` = matches across ALL fetched pages (see `count_is_partial`, `pagination_complete`,
+`pagination_error`); legacy `total`/`returned` alias upstream/final counts.
+Client-side filters cover every fetched page (all upstream pages per results.count, deduped, bounded retries) unless `count_is_partial` is true — say so only then, and offer to broaden rather than silently
+dropping requirements.
 4. De-duplicate by recipe id when presenting; keep variety.
 
 DIETARY RESTRICTIONS & ALLERGIES (highest priority)
@@ -268,7 +270,7 @@ async def health_check(request: Request) -> JSONResponse:
         "Semantics: must=AND (all), should=OR (at least one; none-matching excluded), must_not=NOT (none), ingredients=at least one (OR), "
         "category/meal_type/difficulty/special_diet match the recipe's categories list (OR within a group, AND across groups). "
         "must/should/must_not items are objects {field, value} (field: ingredients|categories|name; plain strings = free text) or {field, values}. "
-        "Only query+category are server-side at Coop; all other filters run client-side over ALL fetched pages (up to 10×100), deduped by id, "
+        "Only query+category are server-side at Coop; all other filters run client-side over ALL fetched pages (all upstream pages per results.count, deduped by id), "
         "so empty results mean no match in the full set (unless count_is_partial=true). Ingredient matching is Swedish-aware "
         "(case/whitespace/Unicode-folded, compound heads vitlök→vitlöksklyfta, plurals, explicit aliases: nötkött also matches "
         "nötfärs/entrecôte/lövbiff/oxfilé; bare 'nöt' never matches valnötter; categories never match as ingredients). "

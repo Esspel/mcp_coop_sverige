@@ -918,12 +918,16 @@ html.theme-dark.theme-id26-dark,
 }
 }
 
-/* Base styles. No padding:0 here — this unlayered rule beat Tailwind's
-   layered utilities (p-4 etc.) regardless of specificity, zeroing card
-   padding. Tailwind preflight already resets padding in @layer base. */
-*, *::before, *::after {
-  box-sizing: border-box;
-  margin: 0;
+/* Base styles. Inside @layer base so Tailwind utilities (mb-*, mt-*,
+   space-y-*, mt-auto) win: unlayered author CSS beats layered styles
+   regardless of specificity, which silently killed every margin utility
+   in the viewer (elements touched). Layering keeps UA-margin suppression
+   (preflight-equivalent) while utilities override. */
+@layer base {
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+  }
 }
 
 html {
@@ -1172,22 +1176,6 @@ button, input, select, textarea {
   overflow: hidden;
 }
 
-.recipe-card-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-  margin-bottom: var(--space-3);
-}
-
-.recipe-card-meta-item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
 .recipe-card-description {
   font-size: var(--font-size-sm);
   color: var(--color-text-secondary);
@@ -1413,50 +1401,6 @@ button, input, select, textarea {
   font-style: italic;
 }
 
-/* Portion Selector */
-.portion-selector {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  background-color: var(--color-bg-secondary);
-  border: 1px solid var(--color-border-light);
-  border-radius: var(--cds-border-radius-full);
-  padding: var(--space-1);
-}
-
-.portion-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: none;
-  background: transparent;
-  color: var(--color-text-primary);
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-bold);
-  border-radius: var(--cds-border-radius-full);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-}
-
-.portion-btn:hover:not(:disabled) {
-  background-color: var(--color-bg-hover);
-}
-
-.portion-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.portion-value {
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-primary);
-  min-width: 48px;
-  text-align: center;
-}
-
 /* Comparison Table */
 .comparison-table {
   width: 100%;
@@ -1486,32 +1430,6 @@ button, input, select, textarea {
 
 .comparison-table tr:hover td {
   background-color: var(--color-bg-hover);
-}
-
-.comparison-table .recipe-name-col {
-  min-width: 180px;
-  font-weight: var(--font-weight-medium);
-}
-
-.comparison-table .value-col {
-  text-align: center;
-  min-width: 100px;
-}
-
-.comparison-table .value-col img {
-  width: 80px;
-  height: 60px;
-  object-fit: cover;
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-tertiary);
-}
-
-.common-row {
-  background: color-mix(in srgb, var(--color-success) 5%, transparent);
-}
-
-.difference-row {
-  background: color-mix(in srgb, var(--color-warning) 5%, transparent);
 }
 
 .not-available {
@@ -1651,11 +1569,6 @@ button, input, select, textarea {
   .comparison-table th,
   .comparison-table td {
     padding: var(--space-2) var(--space-3);
-  }
-
-  .comparison-table .value-col img {
-    width: 60px;
-    height: 45px;
   }
 }
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from typing import Any
@@ -10,7 +11,14 @@ import aiohttp
 from coop_api import CoopAsyncClient as CoopAsyncClientBase
 from coop_api.exceptions import CoopAPIError
 
+from .config import MAX_RETRIES, RETRY_BACKOFF_SECONDS
+
 logger = logging.getLogger(__name__)
+
+# Bounded concurrency for fetching remaining pages once the upstream total
+# is known (page 0). Merge order stays ascending-skip, so results are
+# identical to sequential fetching regardless of completion order.
+_PAGE_CONCURRENCY = 5
 
 
 def _parse_minutes(value: Any) -> int | None:
@@ -298,15 +306,17 @@ class CoopAsyncClient:
         sort_by: str | None = None,
         exclude_ids: list[int | str] | None = None,
         page_size: int = 100,
-        max_pages: int = 10,
+        max_pages: int | None = None,
     ) -> dict[str, Any]:
         """Search recipes; fetch ALL upstream pages before client filtering.
 
         Upstream supports only query/category server-side, so other filters
         run client-side — but over the complete result set (paginated via
-        resultsOptions.skip/take, verified live), deduped by id, capped at
-        max_pages*page_size. count_is_partial/pagination_complete report
-        whether coverage was complete.
+        resultsOptions.skip/take, verified live), deduped by id, with no
+        page cap unless max_pages is given explicitly.
+        count_is_partial/pagination_complete/pagination_error report whether
+        coverage was complete; upstream_total is None when upstream omits
+        results.count (completeness then unconfirmed, never complete).
         """
         client = await self._ensure_client()
         categories = [category] if category else None
@@ -319,15 +329,14 @@ class CoopAsyncClient:
         items: list[dict[str, Any]] = []
         seen: set[str] = set()
         duplicates_removed = 0
-        upstream_total = 0
+        upstream_total: int | None = None
         facets: list[Any] = []
         pages_fetched = 0
         pagination_complete = False
         pagination_error: str | None = None
-        skip = 0
 
-        async def _page(q_skip: int) -> dict[str, Any]:
-            """One upstream page. Prefer coop-api's skip/take params if they
+        async def _page_once(q_skip: int) -> dict[str, Any]:
+            """One upstream page attempt. Prefer coop-api's skip/take params if they
             exist; otherwise call the same public endpoint directly (same
             payload/subscription-key handling) with resultsOptions.skip/take.
             """
@@ -358,20 +367,25 @@ class CoopAsyncClient:
             data = await client._api_request_public("POST", f"{RECIPE_SEARCH_URL}?api-version={API_V1}", json=payload)  # noqa: SLF001
             return data if isinstance(data, dict) else {}
 
-        while pages_fetched < max_pages:
-            try:
-                raw0 = await _page(skip)
-            except Exception as exc:  # partial failure: keep what we have, report it
-                pagination_error = f"{type(exc).__name__}: {str(exc)[:200]}"
-                break
-            if not isinstance(raw0, dict):
-                break
-            res0 = raw0.get("results") or {}
-            if pages_fetched == 0:
-                upstream_total = res0.get("count") if isinstance(res0.get("count"), int) else 0  # type: ignore[assignment]
-                facets = res0.get("facets") or []
-            page_items = res0.get("items") or []
-            pages_fetched += 1
+        # Retryable: transient transport/timeout errors and upstream API errors.
+        _RETRYABLE = (aiohttp.ClientError, TimeoutError, CoopAPIError)
+
+        async def _page(q_skip: int) -> dict[str, Any]:
+            """One upstream page with bounded retries (exponential backoff)."""
+            last_exc: Exception | None = None
+            for attempt in range(MAX_RETRIES + 1):
+                try:
+                    return await _page_once(q_skip)
+                except _RETRYABLE as exc:
+                    last_exc = exc
+                    if attempt < MAX_RETRIES:
+                        await asyncio.sleep(RETRY_BACKOFF_SECONDS * (2**attempt))
+            assert last_exc is not None  # loop only exits via return or exhausted retries
+            raise last_exc
+
+        def _merge(page_items: list[Any]) -> int:
+            """Dedupe-merge one page into items (ascending-skip order). Returns fresh count."""
+            nonlocal duplicates_removed
             fresh = 0
             for it in page_items:
                 if not isinstance(it, dict):
@@ -384,15 +398,89 @@ class CoopAsyncClient:
                     seen.add(key)
                 items.append(it)
                 fresh += 1
-            skip += len(page_items) if page_items else page_size
-            if upstream_total and skip >= upstream_total:
-                pagination_complete = True
-                break
-            if not page_items or fresh == 0:
-                pagination_complete = not upstream_total or len(items) >= upstream_total
-                break
-        if not upstream_total:
-            upstream_total = len(items)
+            return fresh
+
+        def _err(exc: Exception) -> str:
+            return f"{type(exc).__name__}: {str(exc)[:200]}"
+
+        # Page 0 first: it carries results.count (the upstream total) and
+        # facets. Failure here (after retries) is an error, not an empty result.
+        try:
+            raw0 = await _page(0)
+        except Exception as exc:
+            raise CoopAPIError(f"recipe search failed: {_err(exc)}") from exc
+        if not isinstance(raw0, dict):
+            raw0 = {}
+        res0 = raw0.get("results") or {}
+        count0 = res0.get("count")
+        if isinstance(count0, int) and count0 >= 0:
+            upstream_total = count0
+        facets = res0.get("facets") or []
+        first_items = res0.get("items") or []
+        pages_fetched += 1
+        _merge(first_items)
+
+        if upstream_total is not None:
+            # Known total: fetch remaining offsets with bounded concurrency,
+            # merge in ascending-skip order (deterministic dedupe/order).
+            offsets = list(range(len(first_items) if first_items else page_size, upstream_total, page_size)) if upstream_total > 0 else []
+            if max_pages is not None:
+                offsets = offsets[: max(0, max_pages - 1)]
+            empty_short = False
+            if offsets:
+                sem = asyncio.Semaphore(_PAGE_CONCURRENCY)
+
+                async def _fetch(off: int) -> tuple[int, Any]:
+                    async with sem:
+                        try:
+                            return off, await _page(off)
+                        except Exception as exc:  # recorded below; other pages kept
+                            return off, exc
+
+                fetched = await asyncio.gather(*(_fetch(o) for o in offsets))
+                fetched.sort(key=lambda pair: pair[0])
+                for off, page in fetched:
+                    if isinstance(page, Exception):
+                        pagination_error = _err(page)
+                        continue
+                    pages_fetched += 1
+                    page_items = (page.get("results") or {}).get("items") or [] if isinstance(page, dict) else []
+                    if not page_items:
+                        empty_short = True
+                        continue
+                    if _merge(page_items) == 0 and len(items) < upstream_total:
+                        # Upstream repeated an earlier page (e.g. ignores
+                        # skip/take): coverage short of results.count is
+                        # unconfirmed, never complete.
+                        empty_short = True
+                if pagination_error is None and empty_short and len(items) < upstream_total:
+                    pagination_error = "upstream page returned no items before results.count was reached"
+            # Complete iff every offset up to the total was fetched without
+            # error or short page, and an explicit page cap did not cut us short.
+            total_pages = (upstream_total + page_size - 1) // page_size if upstream_total else 0
+            pagination_complete = pagination_error is None and not empty_short and pages_fetched >= total_pages and (max_pages is None or pages_fetched >= min(max_pages, total_pages))
+            if upstream_total == 0:
+                pagination_complete = pagination_error is None and not first_items
+        else:
+            # Unknown total: sequential until an empty/all-duplicate page.
+            skip = len(first_items) if first_items else page_size
+            while max_pages is None or pages_fetched < max_pages:
+                try:
+                    page = await _page(skip)
+                except Exception as exc:  # partial failure: keep what we have, report it
+                    pagination_error = _err(exc)
+                    break
+                if not isinstance(page, dict):
+                    break
+                page_items = (page.get("results") or {}).get("items") or []
+                pages_fetched += 1
+                fresh = _merge(page_items)
+                skip += len(page_items) if page_items else page_size
+                if not page_items or fresh == 0:
+                    break
+            pagination_complete = False  # total unknown: completeness unconfirmed, never complete
+            pagination_error = pagination_error or "upstream did not report results.count; completeness unconfirmed"
+
         returned_count = len(items)
         _has_filter = bool(ingredients or meal_type or difficulty or special_diet or must or should or must_not or exclude_ids or max_time_minutes is not None or min_rating is not None)
         filter_counts: dict[str, int] = {}
@@ -452,9 +540,8 @@ class CoopAsyncClient:
         if limit:
             items = items[:limit]
 
-        pagination_complete = pagination_complete or returned_count >= upstream_total
         logger.info(
-            "search_recipes done: pages=%d retrieved=%d duplicates=%d filtered=%d returned=%d upstream_total=%d complete=%s",
+            "search_recipes done: pages=%d retrieved=%d duplicates=%d filtered=%d returned=%d upstream_total=%s complete=%s",
             pages_fetched,
             returned_count,
             duplicates_removed,
@@ -471,7 +558,7 @@ class CoopAsyncClient:
                 "upstream_total": upstream_total,
                 "returned_count": returned_count,
                 "filtered_count": filtered_count,
-                "count_is_partial": bool(not pagination_complete or (_has_filter and upstream_total > returned_count)),
+                "count_is_partial": bool(not pagination_complete or (_has_filter and upstream_total is not None and upstream_total > returned_count) or upstream_total is None),
                 "pages_fetched": pages_fetched,
                 "duplicates_removed": duplicates_removed,
                 "filter_counts": filter_counts,

@@ -62,8 +62,6 @@ jobs:
         working-directory: src/coop_mcp/ui
         run: |
           test -f dist/index.html
-          test -f dist/detail.html
-          test -f dist/compare.html
           # Verify single-file build (no external CSS/JS references)
           ! grep -q "href=" dist/index.html || echo "Found external CSS reference"
           ! grep -q "src=" dist/index.html || echo "Found external JS reference"

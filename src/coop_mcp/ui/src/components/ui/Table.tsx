@@ -6,7 +6,11 @@ export interface TableProps {
 }
 
 export function Table({ children, className = '' }: TableProps) {
-  return <div className={`w-full overflow-x-auto ${className}`}><table className="w-full text-left text-sm">{children}</table></div>;
+  return (
+    <div className="w-full overflow-x-auto">
+      <table className={`w-full text-left text-sm ${className}`}>{children}</table>
+    </div>
+  );
 }
 
 export interface TableHeaderProps {

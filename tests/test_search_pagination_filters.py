@@ -234,3 +234,109 @@ def test_filter_counts_reported():
     assert res["filter_counts"]["must"] == 1
     assert res["pages_fetched"] >= 1
     assert res["pagination_complete"] is True
+
+
+# ---- complete pagination beyond the old 1000 ceiling --------------------------
+
+
+class _BigUpstream:
+    """Generates N items; skip/take paginate; optional per-skip delay/failures."""
+
+    class _Result:
+        def __init__(self, raw):
+            self.raw = raw
+
+    def __init__(self, n=1050, delays=None, fail_once=None, fail_count=None):
+        self.n = n
+        self.calls = []
+        self.delays = delays or {}
+        self.fail_once = fail_once or {}  # skip -> remaining failures
+        self.fail_count = fail_count  # count value to report (None = omit)
+        self.items = [_item(i, f"Recipe {i}", ["salt"] if i != n - 1 else ["saffran"], ["Middag"]) for i in range(n)]
+
+    async def search_recipes(self, query="", categories=None, skip=0, take=None):
+        self.calls.append(skip)
+        if skip in self.delays:
+            await asyncio.sleep(self.delays[skip])
+        if self.fail_once.get(skip, 0) > 0:
+            self.fail_once[skip] -= 1
+            raise RuntimeError("transient upstream failure")
+        take = take or len(self.items)
+        page = self.items[skip : skip + take]
+        results = {"items": [dict(i) for i in page], "facets": []}
+        if self.fail_count != "omit":
+            results["count"] = self.n if self.fail_count is None else self.fail_count
+        return self._Result({"results": results})
+
+
+def test_pagination_beyond_1000_complete():
+    up = _BigUpstream(1050)
+    raw, _ = _search(up=up, limit=5)
+    res = raw["results"]
+    assert res["upstream_total"] == 1050
+    assert res["returned_count"] == 1050
+    assert res["pagination_complete"] is True
+    assert res["count_is_partial"] is False
+    assert res["pages_fetched"] == 11  # ceil(1050/100)
+    assert len(set(_ids(raw))) == 5  # returned slice is deduped (limit=5)
+
+
+def test_pagination_global_filter_sees_last_item():
+    up = _BigUpstream(1050)
+    raw, _ = _search(up=up, limit=50, must=[{"field": "ingredients", "value": "saffran"}])
+    res = raw["results"]
+    assert _names(raw) == ["Recipe 1049"]
+    assert res["filtered_count"] == 1
+    assert res["returned_count"] == 1050  # filter runs over the full set
+
+
+def test_pagination_missing_count_never_complete():
+    up = _BigUpstream(12, fail_count="omit")
+    raw, _ = _search(up=up, limit=50, page_size=5)
+    res = raw["results"]
+    assert res["upstream_total"] is None
+    assert res["pagination_complete"] is False
+    assert res["count_is_partial"] is True
+    assert res["pagination_error"] and "results.count" in res["pagination_error"]
+    assert res["returned_count"] == 12  # sequential fallback still fetched all
+
+
+def test_pagination_out_of_order_completion_deterministic():
+    # Later pages finish first; merge order must stay ascending-skip.
+    delays = {0: 0.05, 100: 0.03, 200: 0.01}
+    up = _BigUpstream(250, delays=delays)
+    raw, _ = _search(up=up, limit=250)
+    ids = _ids(raw)
+    assert ids == [str(i) for i in range(250)]
+    assert raw["results"]["pagination_complete"] is True
+
+
+def test_pagination_retryable_failure_then_success():
+    import aiohttp
+
+    class _Flaky(_BigUpstream):
+        async def search_recipes(self, query="", categories=None, skip=0, take=None):
+            if skip == 100 and not getattr(self, "_flaked", False):
+                self._flaked = True
+                self.calls.append(skip)
+                raise aiohttp.ClientError("connection reset")
+            return await super().search_recipes(query=query, categories=categories, skip=skip, take=take)
+
+    up = _Flaky(250)
+    raw, _ = _search(up=up, limit=250)
+    res = raw["results"]
+    assert res["pagination_complete"] is True
+    assert res["returned_count"] == 250
+    assert up.calls.count(100) == 2  # one failure + one successful retry
+
+
+def test_pagination_first_page_failure_raises():
+    import pytest
+    from coop_api.exceptions import CoopAPIError
+
+    class _Dead(_BigUpstream):
+        async def search_recipes(self, query="", categories=None, skip=0, take=None):
+            raise CoopAPIError("upstream down")
+
+    with pytest.raises(CoopAPIError, match="recipe search failed"):
+        _search(up=_Dead(10), limit=5)

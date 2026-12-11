@@ -31,7 +31,7 @@ This skill is also discoverable through the MCP Skills extension (SEP-2640 `skil
 
 ### 1. Client-side filtering covers all fetched pages (unless partial)
 
-`search_recipes` sends only `query` and `category` to the Coop API, but paginates with `resultsOptions.skip/take` (verified live) and fetches **all** pages (up to 10 pages × 100 = 1000 recipes, deduped by id) before applying any client filter (`src/coop_mcp/coop_api.py` search path). Every other filter — `ingredients`, `meal_type`, `difficulty`, `max_time_minutes`, `min_rating`, `special_diet`, `must`/`should`/`must_not`, `exclude_ids`, and `sort_by` — therefore sees the complete result set, unless retrieval was capped or a page failed.
+`search_recipes` sends only `query` and `category` to the Coop API, but paginates with `resultsOptions.skip/take` (verified live) and fetches **all** pages per the upstream `results.count` (no page cap, deduped by id, bounded retries) before applying any client filter (`src/coop_mcp/coop_api.py` search path). Every other filter — `ingredients`, `meal_type`, `difficulty`, `max_time_minutes`, `min_rating`, `special_diet`, `must`/`should`/`must_not`, `exclude_ids`, and `sort_by` — therefore sees the complete result set, unless a page failed after retries (`pagination_error` says why; `upstream_total` is `null` and coverage unconfirmed when Coop omits `results.count`).
 
 Consequences the assistant must state and act on:
 
@@ -157,7 +157,7 @@ Conventions for all tools:
 - Output: `{recipes: [...], count, total, errors, comparison}`.
   - Each recipe: `recipe_id`, `external_id`, `id`, `name`, `description`, `image_url`, `servings`, `cooking_time_minutes`, `prep_time_minutes`, `difficulty`, `rating` (raw; 0 = unrated), `calories_per_serving`, `nutrition` (object, `{}` when absent), `categories`, `url`, `total_time`, `ingredients` (parsed), `ingredients_count`.
   - `count`/`total`: number of successful recipes (equal to each other, and to `len(recipes)`).
-  - `comparison.common`: fields present and identical in all compared recipes (fields missing/`None` in any recipe are excluded; a raw rating of `0` counts as present). `comparison.common.shared_ingredients`: sorted ingredient names present in every recipe, only if non-empty.
+  - `comparison.common`: fields present and identical (after normalization) in all compared recipes (fields missing/`None` in any recipe are excluded; a raw rating of `0` counts as missing/unrated, never as a shared score). `comparison.common.shared_ingredients` / `shared_categories`: sorted names present in every recipe, only if non-empty.
   - `comparison.differences`: `{field: {recipe_id: value}}` for differing fields (keyed by recipe_id, so same-named recipes do not collide). Missing values stay missing — never infer them (e.g. never derive difficulty from cooking time, or a time from another field).
 
 #### `get_recipe_categories` — read-only, public
