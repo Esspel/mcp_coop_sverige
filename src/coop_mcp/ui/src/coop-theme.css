@@ -6,367 +6,905 @@
    (verified: 0 matches in dist). Import must precede other rules. */
 @import "tailwindcss";
 @source "./**/*.{ts,tsx}";
+/* CDS ID26 tokens: resolved stacks in docs/design/tokens/cds-id26-tokens.json (Storybook build 68cd5dff). Classic-light base subset below; ID26 sheets override. */
+:root {
+  --cds-semantic-color-background-canvas: #fbf8f4;
+  --cds-semantic-color-background-elevated: #ffffff;
+  --cds-semantic-color-background-sheet: #ffffff;
+  --cds-semantic-color-background-subtle: #efe9e1;
+  --cds-semantic-color-background-strong: #e2d8ca;
+  --cds-semantic-color-background-inverse: #3a332c;
+  --cds-semantic-color-background-brand-primary: #008a14;
+  --cds-semantic-color-background-brand-accent: #8ef54f;
+  --cds-semantic-color-background-brand-secondary: #003d09;
+  --cds-semantic-color-background-brand-tertiary: #cce8d0;
+  --cds-semantic-color-text-primary: #26221d;
+  --cds-semantic-color-text-secondary: #5c5347;
+  --cds-semantic-color-text-tertiary: #003d09;
+  --cds-semantic-color-text-highlight: #008a14;
+  --cds-semantic-color-text-inverse: #ffffff;
+  --cds-semantic-color-icon-primary: #26221d;
+  --cds-semantic-color-icon-secondary: #5c5347;
+  --cds-semantic-color-icon-highlight: #008a14;
+  --cds-semantic-color-stroke-divider: #cebda7;
+  --cds-semantic-color-stroke-subtle: #e2d8ca;
+  --cds-semantic-color-stroke-strong: #d7c9b8;
+  --cds-semantic-color-stroke-highlight: #008a14;
+  --cds-semantic-color-interactive-primary-background: #008a14;
+  --cds-semantic-color-interactive-primary-text: #ffffff;
+  --cds-semantic-color-interactive-secondary-background: #a3d5ab;
+  --cds-semantic-color-interactive-secondary-text: #004d0b;
+  --cds-semantic-color-interactive-subtle-background: #fbf8f4;
+  --cds-semantic-color-interactive-subtle-stroke: #e2d8ca;
+  --cds-semantic-color-interactive-outlined-stroke: #3a332c;
+  --cds-semantic-color-interactive-outlined-text: #3a332c;
+  --cds-semantic-color-interactive-control-background: #ffffff;
+  --cds-semantic-color-interactive-control-stroke: #857867;
+  --cds-semantic-color-interactive-control-text: #26221d;
+  --cds-semantic-color-interactive-card-background: #ffffff;
+  --cds-semantic-color-interactive-card-text: #005e0e;
+  --cds-semantic-color-text-feedback-error: #cc0000;
+}
+/* ID26 stacks: resolved from Storybook rendered CSS (build 68cd5dff6d870d05439408b0); full set in docs/design/tokens/cds-id26-tokens.json */
+html.theme-id26-light {
+  --cds-border-radius-2xsm: 4px;
+  --cds-border-radius-full: 9999999px;
+  --cds-border-radius-lg: 24px;
+  --cds-border-radius-md: 16px;
+  --cds-border-radius-none: 0px;
+  --cds-border-radius-sm: 12px;
+  --cds-border-radius-xlg: 40px;
+  --cds-border-radius-xsm: 8px;
+  --cds-border-width-default: 1px;
+  --cds-border-width-divider: 1px;
+  --cds-border-width-focus: 2px;
+  --cds-border-width-strong: 2px;
+  --cds-semantic-color-background-backdrop: rgba(0, 0, 0, 0.6);
+  --cds-semantic-color-background-brand-accent: #8ef54f;
+  --cds-semantic-color-background-brand-primary: #008a14;
+  --cds-semantic-color-background-brand-secondary: #003d09;
+  --cds-semantic-color-background-brand-tertiary: #cce8d0;
+  --cds-semantic-color-background-canvas: #fbf8f4;
+  --cds-semantic-color-background-elevated: #ffffff;
+  --cds-semantic-color-background-expressive-1-strong: #d33636;
+  --cds-semantic-color-background-expressive-1-subtle: #fae1e1;
+  --cds-semantic-color-background-expressive-2-strong: #c75102;
+  --cds-semantic-color-background-expressive-2-subtle: #ffe9db;
+  --cds-semantic-color-background-expressive-3-strong: #ca36a3;
+  --cds-semantic-color-background-expressive-3-subtle: #fbe0f4;
+  --cds-semantic-color-background-expressive-4-strong: #1f76b0;
+  --cds-semantic-color-background-expressive-4-subtle: #ddf0fd;
+  --cds-semantic-color-background-expressive-5-strong: #008a14;
+  --cds-semantic-color-background-expressive-5-subtle: #cce8d0;
+  --cds-semantic-color-background-feedback-critical: #eeaaaa;
+  --cds-semantic-color-background-feedback-destructive: #d33636;
+  --cds-semantic-color-background-feedback-neutral: #fbf8f4;
+  --cds-semantic-color-background-feedback-success: #a3d5ab;
+  --cds-semantic-color-background-feedback-warning: #fbe204;
+  --cds-semantic-color-background-inverse: #3a332c;
+  --cds-semantic-color-background-member-strong: #008a14;
+  --cds-semantic-color-background-member-subtle: #daf5ce;
+  --cds-semantic-color-background-pricing-discount: #fff349;
+  --cds-semantic-color-background-pricing-member: #008a14;
+  --cds-semantic-color-background-promo-1: #cc0000;
+  --cds-semantic-color-background-promo-2: #fff000;
+  --cds-semantic-color-background-sheet: #ffffff;
+  --cds-semantic-color-background-strong: #e2d8ca;
+  --cds-semantic-color-background-subtle: #efe9e1;
+  --cds-semantic-color-background-transparent: rgba(0, 0, 0, 0);
+  --cds-semantic-color-icon-brand-accent: #8ef54f;
+  --cds-semantic-color-icon-brand-on-accent: #004d0b;
+  --cds-semantic-color-icon-brand-on-primary: #ffffff;
+  --cds-semantic-color-icon-brand-on-secondary: #ffffff;
+  --cds-semantic-color-icon-brand-on-tertiary: #3a332c;
+  --cds-semantic-color-icon-brand-primary: #008a14;
+  --cds-semantic-color-icon-brand-secondary: #003d09;
+  --cds-semantic-color-icon-brand-tertiary: #cce8d0;
+  --cds-semantic-color-icon-expressive-1-on-strong: #ffffff;
+  --cds-semantic-color-icon-expressive-1-on-subtle: #490000;
+  --cds-semantic-color-icon-expressive-1-strong: #ab0000;
+  --cds-semantic-color-icon-expressive-1-subtle: #eeaaaa;
+  --cds-semantic-color-icon-expressive-2-on-strong: #ffffff;
+  --cds-semantic-color-icon-expressive-2-on-subtle: #471c00;
+  --cds-semantic-color-icon-expressive-2-strong: #c75102;
+  --cds-semantic-color-icon-expressive-2-subtle: #ffe9db;
+  --cds-semantic-color-icon-expressive-3-on-strong: #ffffff;
+  --cds-semantic-color-icon-expressive-3-on-subtle: #531b44;
+  --cds-semantic-color-icon-expressive-3-strong: #ca36a3;
+  --cds-semantic-color-icon-expressive-3-subtle: #fbe0f4;
+  --cds-semantic-color-icon-expressive-4-on-strong: #ffffff;
+  --cds-semantic-color-icon-expressive-4-on-subtle: #002a47;
+  --cds-semantic-color-icon-expressive-4-strong: #1f76b0;
+  --cds-semantic-color-icon-expressive-4-subtle: #ddf0fd;
+  --cds-semantic-color-icon-expressive-5-on-strong: #ffffff;
+  --cds-semantic-color-icon-expressive-5-on-subtle: #003307;
+  --cds-semantic-color-icon-expressive-5-strong: #008a14;
+  --cds-semantic-color-icon-expressive-5-subtle: #cce8d0;
+  --cds-semantic-color-icon-feedback-error: #cc0000;
+  --cds-semantic-color-icon-feedback-on-critical: #6a0000;
+  --cds-semantic-color-icon-feedback-on-destructive: #ffffff;
+  --cds-semantic-color-icon-feedback-on-neutral: #26221d;
+  --cds-semantic-color-icon-feedback-on-success: #003307;
+  --cds-semantic-color-icon-feedback-on-warning: #504000;
+  --cds-semantic-color-icon-highlight: #008a14;
+  --cds-semantic-color-icon-inverse: #ffffff;
+  --cds-semantic-color-icon-pricing-on-discount: #cc0000;
+  --cds-semantic-color-icon-pricing-on-member: #ffffff;
+  --cds-semantic-color-icon-primary: #26221d;
+  --cds-semantic-color-icon-secondary: #5c5347;
+  --cds-semantic-color-interactive-background-read-only: #efe9e1;
+  --cds-semantic-color-interactive-card-background: #ffffff;
+  --cds-semantic-color-interactive-card-background-hover: #ffffff;
+  --cds-semantic-color-interactive-card-background-pressed: #ffffff;
+  --cds-semantic-color-interactive-card-icon: #005e0e;
+  --cds-semantic-color-interactive-card-text: #005e0e;
+  --cds-semantic-color-interactive-control-background: #ffffff;
+  --cds-semantic-color-interactive-control-background-hover: #ffffff;
+  --cds-semantic-color-interactive-control-background-pressed: #ffffff;
+  --cds-semantic-color-interactive-control-background-selection-off: #ffffff;
+  --cds-semantic-color-interactive-control-background-selection-on: #004d0b;
+  --cds-semantic-color-interactive-control-icon: #26221d;
+  --cds-semantic-color-interactive-control-icon-inverse-inverse: #26221d;
+  --cds-semantic-color-interactive-control-indicator-off: #3a332c;
+  --cds-semantic-color-interactive-control-indicator-on: #ffffff;
+  --cds-semantic-color-interactive-control-stroke: #857867;
+  --cds-semantic-color-interactive-control-stroke-hover: #3a332c;
+  --cds-semantic-color-interactive-control-stroke-pressed: #3a332c;
+  --cds-semantic-color-interactive-control-text: #26221d;
+  --cds-semantic-color-interactive-critical-background: #eb8e8e;
+  --cds-semantic-color-interactive-critical-background-hover: #eb8e8e;
+  --cds-semantic-color-interactive-critical-background-pressed: #cc0000;
+  --cds-semantic-color-interactive-critical-icon: #6a0000;
+  --cds-semantic-color-interactive-critical-stroke: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-critical-stroke-hover: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-critical-stroke-pressed: #6a0000;
+  --cds-semantic-color-interactive-critical-text: #6a0000;
+  --cds-semantic-color-interactive-destructive-background: #cc0000;
+  --cds-semantic-color-interactive-destructive-background-hover: #cc0000;
+  --cds-semantic-color-interactive-destructive-background-pressed: #eeaaaa;
+  --cds-semantic-color-interactive-destructive-icon: #ffffff;
+  --cds-semantic-color-interactive-destructive-stroke: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-destructive-stroke-hover: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-destructive-stroke-pressed: #490000;
+  --cds-semantic-color-interactive-destructive-text: #ffffff;
+  --cds-semantic-color-interactive-icon-read-only: #5c5347;
+  --cds-semantic-color-interactive-inverse-background: #3a332c;
+  --cds-semantic-color-interactive-inverse-background-hover: #3a332c;
+  --cds-semantic-color-interactive-inverse-background-pressed: #3a332c;
+  --cds-semantic-color-interactive-inverse-icon: #ffffff;
+  --cds-semantic-color-interactive-inverse-stroke: #857867;
+  --cds-semantic-color-interactive-inverse-stroke-hover: #857867;
+  --cds-semantic-color-interactive-inverse-stroke-pressed: #857867;
+  --cds-semantic-color-interactive-inverse-text: #ffffff;
+  --cds-semantic-color-interactive-link-text: #26221d;
+  --cds-semantic-color-interactive-link-text-inverse: #ffffff;
+  --cds-semantic-color-interactive-link-text-inverse-visited: #ffffff;
+  --cds-semantic-color-interactive-link-text-visited: #26221d;
+  --cds-semantic-color-interactive-outlined-background: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-outlined-background-hover: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-outlined-background-pressed: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-outlined-icon: #3a332c;
+  --cds-semantic-color-interactive-outlined-inverse-background: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-outlined-inverse-background-hover: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-outlined-inverse-background-pressed: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-outlined-inverse-icon: #000000;
+  --cds-semantic-color-interactive-outlined-inverse-stroke: #000000;
+  --cds-semantic-color-interactive-outlined-inverse-stroke-hover: #000000;
+  --cds-semantic-color-interactive-outlined-inverse-stroke-pressed: #000000;
+  --cds-semantic-color-interactive-outlined-inverse-text: #000000;
+  --cds-semantic-color-interactive-outlined-stroke: #3a332c;
+  --cds-semantic-color-interactive-outlined-stroke-hover: #3a332c;
+  --cds-semantic-color-interactive-outlined-stroke-pressed: #3a332c;
+  --cds-semantic-color-interactive-outlined-subtle-background: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-outlined-subtle-background-hover: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-outlined-subtle-background-pressed: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-outlined-subtle-icon: #e2d8ca;
+  --cds-semantic-color-interactive-outlined-subtle-stroke: #e2d8ca;
+  --cds-semantic-color-interactive-outlined-subtle-stroke-hover: #e2d8ca;
+  --cds-semantic-color-interactive-outlined-subtle-stroke-pressed: #e2d8ca;
+  --cds-semantic-color-interactive-outlined-subtle-text: #e2d8ca;
+  --cds-semantic-color-interactive-outlined-text: #3a332c;
+  --cds-semantic-color-interactive-primary-background: #008a14;
+  --cds-semantic-color-interactive-primary-background-hover: #008a14;
+  --cds-semantic-color-interactive-primary-background-pressed: #008a14;
+  --cds-semantic-color-interactive-primary-icon: #ffffff;
+  --cds-semantic-color-interactive-primary-stroke: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-primary-stroke-hover: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-primary-stroke-pressed: #004d0b;
+  --cds-semantic-color-interactive-primary-text: #ffffff;
+  --cds-semantic-color-interactive-secondary-background: #a3d5ab;
+  --cds-semantic-color-interactive-secondary-background-hover: #a3d5ab;
+  --cds-semantic-color-interactive-secondary-background-pressed: #a3d5ab;
+  --cds-semantic-color-interactive-secondary-icon: #004d0b;
+  --cds-semantic-color-interactive-secondary-stroke: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-secondary-stroke-hover: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-secondary-stroke-pressed: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-secondary-text: #004d0b;
+  --cds-semantic-color-interactive-stroke-read-only: #c4b097;
+  --cds-semantic-color-interactive-subtle-background: #fbf8f4;
+  --cds-semantic-color-interactive-subtle-background-hover: #fbf8f4;
+  --cds-semantic-color-interactive-subtle-background-pressed: #fbf8f4;
+  --cds-semantic-color-interactive-subtle-icon: #3a332c;
+  --cds-semantic-color-interactive-subtle-stroke: #e2d8ca;
+  --cds-semantic-color-interactive-subtle-stroke-hover: #e2d8ca;
+  --cds-semantic-color-interactive-subtle-stroke-pressed: #e2d8ca;
+  --cds-semantic-color-interactive-subtle-text: #3a332c;
+  --cds-semantic-color-interactive-text-read-only: #5c5347;
+  --cds-semantic-color-stroke-brand-accent: #8ef54f;
+  --cds-semantic-color-stroke-brand-on-accent: #8ef54f;
+  --cds-semantic-color-stroke-brand-on-primary: #008a14;
+  --cds-semantic-color-stroke-brand-on-secondary: #857867;
+  --cds-semantic-color-stroke-brand-on-tertiary: #a3d5ab;
+  --cds-semantic-color-stroke-divider: #cebda7;
+  --cds-semantic-color-stroke-expressive-1-strong: #ab0000;
+  --cds-semantic-color-stroke-expressive-1-subtle: #eeaaaa;
+  --cds-semantic-color-stroke-expressive-2-strong: #9a3e00;
+  --cds-semantic-color-stroke-expressive-2-subtle: #ffbc90;
+  --cds-semantic-color-stroke-expressive-3-strong: #9e3181;
+  --cds-semantic-color-stroke-expressive-3-subtle: #eba8d9;
+  --cds-semantic-color-stroke-expressive-4-strong: #0c5c92;
+  --cds-semantic-color-stroke-expressive-4-subtle: #7bc6f8;
+  --cds-semantic-color-stroke-expressive-5-strong: #005e0e;
+  --cds-semantic-color-stroke-expressive-5-subtle: #7ac285;
+  --cds-semantic-color-stroke-feedback-critical: #eb8e8e;
+  --cds-semantic-color-stroke-feedback-error: #cc0000;
+  --cds-semantic-color-stroke-feedback-neutral: #d7c9b8;
+  --cds-semantic-color-stroke-feedback-success: #a3d5ab;
+  --cds-semantic-color-stroke-feedback-warning: #d5b800;
+  --cds-semantic-color-stroke-highlight: #008a14;
+  --cds-semantic-color-stroke-pricing-discount: #fff349;
+  --cds-semantic-color-stroke-pricing-member: #52af60;
+  --cds-semantic-color-stroke-strong: #d7c9b8;
+  --cds-semantic-color-stroke-subtle: #e2d8ca;
+  --cds-semantic-color-stroke-transparent: rgba(0, 0, 0, 0);
+  --cds-semantic-color-text-brand-accent: #8ef54f;
+  --cds-semantic-color-text-brand-on-accent: #004d0b;
+  --cds-semantic-color-text-brand-on-primary: #ffffff;
+  --cds-semantic-color-text-brand-on-secondary: #ffffff;
+  --cds-semantic-color-text-brand-on-tertiary: #3a332c;
+  --cds-semantic-color-text-expressive-1-on-strong: #ffffff;
+  --cds-semantic-color-text-expressive-1-on-subtle: #490000;
+  --cds-semantic-color-text-expressive-1-strong: #ab0000;
+  --cds-semantic-color-text-expressive-1-subtle: #eeaaaa;
+  --cds-semantic-color-text-expressive-2-on-strong: #ffffff;
+  --cds-semantic-color-text-expressive-2-on-subtle: #471c00;
+  --cds-semantic-color-text-expressive-2-strong: #c75102;
+  --cds-semantic-color-text-expressive-2-subtle: #ffe9db;
+  --cds-semantic-color-text-expressive-3-on-strong: #ffffff;
+  --cds-semantic-color-text-expressive-3-on-subtle: #531b44;
+  --cds-semantic-color-text-expressive-3-strong: #ca36a3;
+  --cds-semantic-color-text-expressive-3-subtle: #fbe0f4;
+  --cds-semantic-color-text-expressive-4-on-strong: #ffffff;
+  --cds-semantic-color-text-expressive-4-on-subtle: #002a47;
+  --cds-semantic-color-text-expressive-4-strong: #1f76b0;
+  --cds-semantic-color-text-expressive-4-subtle: #ddf0fd;
+  --cds-semantic-color-text-expressive-5-on-strong: #ffffff;
+  --cds-semantic-color-text-expressive-5-on-subtle: #003307;
+  --cds-semantic-color-text-expressive-5-strong: #008a14;
+  --cds-semantic-color-text-expressive-5-subtle: #cce8d0;
+  --cds-semantic-color-text-feedback-error: #cc0000;
+  --cds-semantic-color-text-feedback-on-critical: #6a0000;
+  --cds-semantic-color-text-feedback-on-destructive: #ffffff;
+  --cds-semantic-color-text-feedback-on-neutral: #26221d;
+  --cds-semantic-color-text-feedback-on-success: #003307;
+  --cds-semantic-color-text-feedback-on-warning: #504000;
+  --cds-semantic-color-text-highlight: #008a14;
+  --cds-semantic-color-text-inverse: #ffffff;
+  --cds-semantic-color-text-member-on-strong: #daf5ce;
+  --cds-semantic-color-text-member-on-subtle: #008a14;
+  --cds-semantic-color-text-on-promo-1: #fff000;
+  --cds-semantic-color-text-on-promo-2: #cc0000;
+  --cds-semantic-color-text-pricing-on-discount: #cc0000;
+  --cds-semantic-color-text-pricing-on-member: #ffffff;
+  --cds-semantic-color-text-primary: #26221d;
+  --cds-semantic-color-text-secondary: #5c5347;
+  --cds-semantic-color-text-tertiary: #003d09;
+  --cds-semantic-data-viz-border-grid: 1px;
+  --cds-semantic-data-viz-border-line: 2px;
+  --cds-semantic-data-viz-color-background-canvas: #ffffff;
+  --cds-semantic-data-viz-color-background-tooltip: #ffffff;
+  --cds-semantic-data-viz-color-background-track: #fbf8f4;
+  --cds-semantic-data-viz-color-series-1-a: #a3d5ab;
+  --cds-semantic-data-viz-color-series-1-b: #299d3a;
+  --cds-semantic-data-viz-color-series-1-c: #004d0b;
+  --cds-semantic-data-viz-color-series-2-a: #bae1fb;
+  --cds-semantic-data-viz-color-series-2-b: #2792d9;
+  --cds-semantic-data-viz-color-series-2-c: #0c5c92;
+  --cds-semantic-data-viz-color-series-3-a: #ffd1b2;
+  --cds-semantic-data-viz-color-series-3-b: #f46404;
+  --cds-semantic-data-viz-color-series-3-c: #9a3e00;
+  --cds-semantic-data-viz-color-series-4-a: #f4c0e7;
+  --cds-semantic-data-viz-color-series-4-b: #d859b6;
+  --cds-semantic-data-viz-color-series-4-c: #762962;
+  --cds-semantic-data-viz-color-series-5-a: #f1d5ad;
+  --cds-semantic-data-viz-color-series-5-b: #ae711f;
+  --cds-semantic-data-viz-color-series-5-c: #6c4613;
+  --cds-semantic-data-viz-color-stroke-axis: #c4b097;
+  --cds-semantic-data-viz-color-stroke-grid: #e2d8ca;
+  --cds-semantic-data-viz-color-stroke-reference: #a5947f;
+  --cds-semantic-data-viz-color-stroke-separator: #ffffff;
+  --cds-semantic-data-viz-color-stroke-track: #efe9e1;
+  --cds-semantic-data-viz-color-text-annotation: #a5947f;
+  --cds-semantic-data-viz-color-text-axis: #5c5347;
+  --cds-semantic-data-viz-color-text-tooltip: #26221d;
+  --cds-semantic-data-viz-color-text-value: #5c5347;
+  --cds-semantic-typography-accent-font-family: Coop Marker;
+  --cds-semantic-typography-accent-font-size-lg: 2rem;
+  --cds-semantic-typography-accent-font-size-md: 1.5rem;
+  --cds-semantic-typography-accent-font-size-sm: 1rem;
+  --cds-semantic-typography-accent-font-size-xlg: 3rem;
+  --cds-semantic-typography-accent-font-weight-regular: 400;
+  --cds-semantic-typography-accent-letter-spacing: 0px;
+  --cds-semantic-typography-accent-line-height-lg: 2rem;
+  --cds-semantic-typography-accent-line-height-md: 1.5rem;
+  --cds-semantic-typography-accent-line-height-sm: 1rem;
+  --cds-semantic-typography-accent-line-height-xlg: 3rem;
+  --cds-semantic-typography-accent-rotation: 8deg;
+  --cds-semantic-typography-body-font-family: Coop Sans Variable;
+  --cds-semantic-typography-body-font-size-lg: 1.125rem;
+  --cds-semantic-typography-body-font-size-md: 1rem;
+  --cds-semantic-typography-body-font-size-sm: 0.875rem;
+  --cds-semantic-typography-body-font-weight-bold: 600;
+  --cds-semantic-typography-body-font-weight-regular: 400;
+  --cds-semantic-typography-body-letter-spacing: 0px;
+  --cds-semantic-typography-body-line-height-lg: 1.4625rem;
+  --cds-semantic-typography-body-line-height-md: 1.3rem;
+  --cds-semantic-typography-body-line-height-sm: 1.1375rem;
+  --cds-semantic-typography-body-link-font-family: Coop Sans Variable;
+  --cds-semantic-typography-body-link-font-size-lg: 1.125rem;
+  --cds-semantic-typography-body-link-font-size-md: 1rem;
+  --cds-semantic-typography-body-link-font-size-sm: 0.875rem;
+  --cds-semantic-typography-body-link-font-weight-bold: 600;
+  --cds-semantic-typography-body-link-font-weight-regular: 400;
+  --cds-semantic-typography-body-link-letter-spacing: 0px;
+  --cds-semantic-typography-body-link-line-height-lg: 1.4625rem;
+  --cds-semantic-typography-body-link-line-height-md: 1.3rem;
+  --cds-semantic-typography-body-link-line-height-sm: 1.1375rem;
+  --cds-semantic-typography-display-font-family: Coop Sans Variable;
+  --cds-semantic-typography-display-font-size-lg: 3rem;
+  --cds-semantic-typography-display-font-size-md: 2rem;
+  --cds-semantic-typography-display-font-size-sm: 1.5rem;
+  --cds-semantic-typography-display-font-size-xlg: 3.75rem;
+  --cds-semantic-typography-display-font-weight-black: 900;
+  --cds-semantic-typography-display-font-weight-bold: 700;
+  --cds-semantic-typography-display-font-weight-regular: 400;
+  --cds-semantic-typography-display-letter-spacing: 0px;
+  --cds-semantic-typography-display-line-height-lg: 3rem;
+  --cds-semantic-typography-display-line-height-md: 2rem;
+  --cds-semantic-typography-display-line-height-sm: 1.5rem;
+  --cds-semantic-typography-display-line-height-xlg: 3.75rem;
+  --cds-semantic-typography-header-font-family: Coop Sans Variable;
+  --cds-semantic-typography-header-font-size-lg: 1.5rem;
+  --cds-semantic-typography-header-font-size-md: 1.125rem;
+  --cds-semantic-typography-header-font-size-sm: 1rem;
+  --cds-semantic-typography-header-font-weight-bold: 700;
+  --cds-semantic-typography-header-font-weight-regular: 400;
+  --cds-semantic-typography-header-letter-spacing: 0px;
+  --cds-semantic-typography-header-line-height-lg: 1.8rem;
+  --cds-semantic-typography-header-line-height-md: 1.35rem;
+  --cds-semantic-typography-header-line-height-sm: 1.2rem;
+  --cds-semantic-typography-intro-font-family: Coop Sans Variable;
+  --cds-semantic-typography-intro-font-size-lg: 1.5rem;
+  --cds-semantic-typography-intro-font-size-md: 1.25rem;
+  --cds-semantic-typography-intro-font-size-sm: 1.125rem;
+  --cds-semantic-typography-intro-font-weight-regular: 400;
+  --cds-semantic-typography-intro-letter-spacing: 0px;
+  --cds-semantic-typography-intro-line-height-lg: 1.95rem;
+  --cds-semantic-typography-intro-line-height-md: 1.625rem;
+  --cds-semantic-typography-intro-line-height-sm: 1.4625rem;
+  --cds-semantic-typography-pricing-font-family: Coop Sans Variable;
+  --cds-semantic-typography-pricing-font-size-2xlg: 3.75rem;
+  --cds-semantic-typography-pricing-font-size-lg: 2rem;
+  --cds-semantic-typography-pricing-font-size-md: 1.25rem;
+  --cds-semantic-typography-pricing-font-size-sm: 1rem;
+  --cds-semantic-typography-pricing-font-size-xlg: 3rem;
+  --cds-semantic-typography-pricing-font-size-xsm: 0.875rem;
+  --cds-semantic-typography-pricing-font-weight-bold: 900;
+  --cds-semantic-typography-pricing-letter-spacing: 0px;
+  --cds-semantic-typography-pricing-line-height-2xlg: 3.75rem;
+  --cds-semantic-typography-pricing-line-height-lg: 2rem;
+  --cds-semantic-typography-pricing-line-height-md: 1.25rem;
+  --cds-semantic-typography-pricing-line-height-sm: 1rem;
+  --cds-semantic-typography-pricing-line-height-xlg: 3rem;
+  --cds-semantic-typography-pricing-line-height-xsm: 0.875rem;
+  --cds-sizing-2xlg: 64px;
+  --cds-sizing-2xsm: 16px;
+  --cds-sizing-3xlg: 72px;
+  --cds-sizing-3xsm: 8px;
+  --cds-sizing-4xlg: 80px;
+  --cds-sizing-lg: 48px;
+  --cds-sizing-md: 40px;
+  --cds-sizing-sm: 32px;
+  --cds-sizing-xlg: 56px;
+  --cds-sizing-xsm: 24px;
+  --cds-spacing-2xlg: 48px;
+  --cds-spacing-2xsm: 4px;
+  --cds-spacing-3xlg: 56px;
+  --cds-spacing-3xsm: 2px;
+  --cds-spacing-4xlg: 64px;
+  --cds-spacing-lg: 24px;
+  --cds-spacing-md: 16px;
+  --cds-spacing-none: 0px;
+  --cds-spacing-px: 1px;
+  --cds-spacing-sm: 12px;
+  --cds-spacing-xlg: 40px;
+  --cds-spacing-xsm: 8px;
+  --cds-utility-touch-target-min: 24px;
+}
+
+html.theme-dark.theme-id26-dark {
+  --cds-border-radius-2xsm: 4px;
+  --cds-border-radius-full: 9999999px;
+  --cds-border-radius-lg: 24px;
+  --cds-border-radius-md: 16px;
+  --cds-border-radius-none: 0px;
+  --cds-border-radius-sm: 12px;
+  --cds-border-radius-xlg: 40px;
+  --cds-border-radius-xsm: 8px;
+  --cds-border-width-default: 1px;
+  --cds-border-width-divider: 1px;
+  --cds-border-width-focus: 2px;
+  --cds-border-width-strong: 2px;
+  --cds-semantic-color-background-backdrop: rgba(0, 0, 0, 0.6);
+  --cds-semantic-color-background-brand-accent: #8ef54f;
+  --cds-semantic-color-background-brand-primary: #008a14;
+  --cds-semantic-color-background-brand-secondary: #005e0e;
+  --cds-semantic-color-background-brand-tertiary: #a3d5ab;
+  --cds-semantic-color-background-canvas: #000000;
+  --cds-semantic-color-background-elevated: #26221d;
+  --cds-semantic-color-background-expressive-1-strong: #eeaaaa;
+  --cds-semantic-color-background-expressive-1-subtle: #d33636;
+  --cds-semantic-color-background-expressive-2-strong: #ffa76d;
+  --cds-semantic-color-background-expressive-2-subtle: #c75102;
+  --cds-semantic-color-background-expressive-3-strong: #f4c0e7;
+  --cds-semantic-color-background-expressive-3-subtle: #ca36a3;
+  --cds-semantic-color-background-expressive-4-strong: #5cb8f6;
+  --cds-semantic-color-background-expressive-4-subtle: #1f76b0;
+  --cds-semantic-color-background-expressive-5-strong: #7ac285;
+  --cds-semantic-color-background-expressive-5-subtle: #008a14;
+  --cds-semantic-color-background-feedback-critical: #eb8e8e;
+  --cds-semantic-color-background-feedback-destructive: #cc0000;
+  --cds-semantic-color-background-feedback-neutral: #efe9e1;
+  --cds-semantic-color-background-feedback-success: #7ac285;
+  --cds-semantic-color-background-feedback-warning: #fbe204;
+  --cds-semantic-color-background-inverse: #fbf8f4;
+  --cds-semantic-color-background-member-strong: #008a14;
+  --cds-semantic-color-background-member-subtle: #daf5ce;
+  --cds-semantic-color-background-pricing-discount: #fff349;
+  --cds-semantic-color-background-pricing-member: #008a14;
+  --cds-semantic-color-background-promo-1: #cc0000;
+  --cds-semantic-color-background-promo-2: #fff000;
+  --cds-semantic-color-background-sheet: #26221d;
+  --cds-semantic-color-background-strong: #5c5347;
+  --cds-semantic-color-background-subtle: #3a332c;
+  --cds-semantic-color-background-transparent: rgba(0, 0, 0, 0);
+  --cds-semantic-color-icon-brand-accent: #8ef54f;
+  --cds-semantic-color-icon-brand-on-accent: #004d0b;
+  --cds-semantic-color-icon-brand-on-primary: #ffffff;
+  --cds-semantic-color-icon-brand-on-secondary: #ffffff;
+  --cds-semantic-color-icon-brand-on-tertiary: #3a332c;
+  --cds-semantic-color-icon-brand-primary: #008a14;
+  --cds-semantic-color-icon-brand-secondary: #005e0e;
+  --cds-semantic-color-icon-brand-tertiary: #a3d5ab;
+  --cds-semantic-color-icon-expressive-1-on-strong: #490000;
+  --cds-semantic-color-icon-expressive-1-on-subtle: #ffffff;
+  --cds-semantic-color-icon-expressive-1-strong: #eeaaaa;
+  --cds-semantic-color-icon-expressive-1-subtle: #ab0000;
+  --cds-semantic-color-icon-expressive-2-on-strong: #471c00;
+  --cds-semantic-color-icon-expressive-2-on-subtle: #ffffff;
+  --cds-semantic-color-icon-expressive-2-strong: #ffa76d;
+  --cds-semantic-color-icon-expressive-2-subtle: #c75102;
+  --cds-semantic-color-icon-expressive-3-on-strong: #531b44;
+  --cds-semantic-color-icon-expressive-3-on-subtle: #ffffff;
+  --cds-semantic-color-icon-expressive-3-strong: #f4c0e7;
+  --cds-semantic-color-icon-expressive-3-subtle: #ca36a3;
+  --cds-semantic-color-icon-expressive-4-on-strong: #002a47;
+  --cds-semantic-color-icon-expressive-4-on-subtle: #ffffff;
+  --cds-semantic-color-icon-expressive-4-strong: #5cb8f6;
+  --cds-semantic-color-icon-expressive-4-subtle: #1f76b0;
+  --cds-semantic-color-icon-expressive-5-on-strong: #003307;
+  --cds-semantic-color-icon-expressive-5-on-subtle: #ffffff;
+  --cds-semantic-color-icon-expressive-5-strong: #7ac285;
+  --cds-semantic-color-icon-expressive-5-subtle: #008a14;
+  --cds-semantic-color-icon-feedback-error: #eb8e8e;
+  --cds-semantic-color-icon-feedback-on-critical: #490000;
+  --cds-semantic-color-icon-feedback-on-destructive: #ffffff;
+  --cds-semantic-color-icon-feedback-on-neutral: #26221d;
+  --cds-semantic-color-icon-feedback-on-success: #003307;
+  --cds-semantic-color-icon-feedback-on-warning: #504000;
+  --cds-semantic-color-icon-highlight: #52af60;
+  --cds-semantic-color-icon-inverse: #003d09;
+  --cds-semantic-color-icon-pricing-on-discount: #eb8e8e;
+  --cds-semantic-color-icon-pricing-on-member: #ffffff;
+  --cds-semantic-color-icon-primary: #ffffff;
+  --cds-semantic-color-icon-secondary: #e2d8ca;
+  --cds-semantic-color-interactive-background-read-only: #5c5347;
+  --cds-semantic-color-interactive-card-background: #26221d;
+  --cds-semantic-color-interactive-card-background-hover: #26221d;
+  --cds-semantic-color-interactive-card-background-pressed: #26221d;
+  --cds-semantic-color-interactive-card-icon: #ffffff;
+  --cds-semantic-color-interactive-card-text: #ffffff;
+  --cds-semantic-color-interactive-control-background: #5c5347;
+  --cds-semantic-color-interactive-control-background-hover: #857867;
+  --cds-semantic-color-interactive-control-background-pressed: #857867;
+  --cds-semantic-color-interactive-control-background-selection-off: #857867;
+  --cds-semantic-color-interactive-control-background-selection-on: #008a14;
+  --cds-semantic-color-interactive-control-icon: #ffffff;
+  --cds-semantic-color-interactive-control-icon-inverse-inverse: #26221d;
+  --cds-semantic-color-interactive-control-indicator-off: #ffffff;
+  --cds-semantic-color-interactive-control-indicator-on: #ffffff;
+  --cds-semantic-color-interactive-control-stroke: #e2d8ca;
+  --cds-semantic-color-interactive-control-stroke-hover: #857867;
+  --cds-semantic-color-interactive-control-stroke-pressed: #857867;
+  --cds-semantic-color-interactive-control-text: #ffffff;
+  --cds-semantic-color-interactive-critical-background: #eeaaaa;
+  --cds-semantic-color-interactive-critical-background-hover: #eeaaaa;
+  --cds-semantic-color-interactive-critical-background-pressed: #cc0000;
+  --cds-semantic-color-interactive-critical-icon: #8b0000;
+  --cds-semantic-color-interactive-critical-stroke: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-critical-stroke-hover: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-critical-stroke-pressed: #6a0000;
+  --cds-semantic-color-interactive-critical-text: #8b0000;
+  --cds-semantic-color-interactive-destructive-background: #8b0000;
+  --cds-semantic-color-interactive-destructive-background-hover: #8b0000;
+  --cds-semantic-color-interactive-destructive-background-pressed: #eeaaaa;
+  --cds-semantic-color-interactive-destructive-icon: #ffffff;
+  --cds-semantic-color-interactive-destructive-stroke: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-destructive-stroke-hover: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-destructive-stroke-pressed: #490000;
+  --cds-semantic-color-interactive-destructive-text: #ffffff;
+  --cds-semantic-color-interactive-icon-read-only: #efe9e1;
+  --cds-semantic-color-interactive-inverse-background: #ffffff;
+  --cds-semantic-color-interactive-inverse-background-hover: #ffffff;
+  --cds-semantic-color-interactive-inverse-background-pressed: #ffffff;
+  --cds-semantic-color-interactive-inverse-icon: #26221d;
+  --cds-semantic-color-interactive-inverse-stroke: #efe9e1;
+  --cds-semantic-color-interactive-inverse-stroke-hover: #efe9e1;
+  --cds-semantic-color-interactive-inverse-stroke-pressed: #efe9e1;
+  --cds-semantic-color-interactive-inverse-text: #26221d;
+  --cds-semantic-color-interactive-link-text: #ffffff;
+  --cds-semantic-color-interactive-link-text-inverse: #26221d;
+  --cds-semantic-color-interactive-link-text-inverse-visited: #26221d;
+  --cds-semantic-color-interactive-link-text-visited: #ffffff;
+  --cds-semantic-color-interactive-outlined-background: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-outlined-background-hover: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-outlined-background-pressed: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-outlined-icon: #d7c9b8;
+  --cds-semantic-color-interactive-outlined-inverse-background: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-outlined-inverse-background-hover: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-outlined-inverse-background-pressed: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-outlined-inverse-icon: #ffffff;
+  --cds-semantic-color-interactive-outlined-inverse-stroke: #ffffff;
+  --cds-semantic-color-interactive-outlined-inverse-stroke-hover: #ffffff;
+  --cds-semantic-color-interactive-outlined-inverse-stroke-pressed: #ffffff;
+  --cds-semantic-color-interactive-outlined-inverse-text: #ffffff;
+  --cds-semantic-color-interactive-outlined-stroke: #d7c9b8;
+  --cds-semantic-color-interactive-outlined-stroke-hover: #d7c9b8;
+  --cds-semantic-color-interactive-outlined-stroke-pressed: #d7c9b8;
+  --cds-semantic-color-interactive-outlined-subtle-background: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-outlined-subtle-background-hover: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-outlined-subtle-background-pressed: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-outlined-subtle-icon: #857867;
+  --cds-semantic-color-interactive-outlined-subtle-stroke: #857867;
+  --cds-semantic-color-interactive-outlined-subtle-stroke-hover: #857867;
+  --cds-semantic-color-interactive-outlined-subtle-stroke-pressed: #857867;
+  --cds-semantic-color-interactive-outlined-subtle-text: #857867;
+  --cds-semantic-color-interactive-outlined-text: #d7c9b8;
+  --cds-semantic-color-interactive-primary-background: #008a14;
+  --cds-semantic-color-interactive-primary-background-hover: #008a14;
+  --cds-semantic-color-interactive-primary-background-pressed: #008a14;
+  --cds-semantic-color-interactive-primary-icon: #ffffff;
+  --cds-semantic-color-interactive-primary-stroke: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-primary-stroke-hover: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-primary-stroke-pressed: #004d0b;
+  --cds-semantic-color-interactive-primary-text: #ffffff;
+  --cds-semantic-color-interactive-secondary-background: #7ac285;
+  --cds-semantic-color-interactive-secondary-background-hover: #7ac285;
+  --cds-semantic-color-interactive-secondary-background-pressed: #7ac285;
+  --cds-semantic-color-interactive-secondary-icon: #003307;
+  --cds-semantic-color-interactive-secondary-stroke: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-secondary-stroke-hover: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-secondary-stroke-pressed: rgba(0, 0, 0, 0);
+  --cds-semantic-color-interactive-secondary-text: #003307;
+  --cds-semantic-color-interactive-stroke-read-only: #e2d8ca;
+  --cds-semantic-color-interactive-subtle-background: #3a332c;
+  --cds-semantic-color-interactive-subtle-background-hover: #3a332c;
+  --cds-semantic-color-interactive-subtle-background-pressed: #3a332c;
+  --cds-semantic-color-interactive-subtle-icon: #ffffff;
+  --cds-semantic-color-interactive-subtle-stroke: #5c5347;
+  --cds-semantic-color-interactive-subtle-stroke-hover: #5c5347;
+  --cds-semantic-color-interactive-subtle-stroke-pressed: #5c5347;
+  --cds-semantic-color-interactive-subtle-text: #ffffff;
+  --cds-semantic-color-interactive-text-read-only: #efe9e1;
+  --cds-semantic-color-stroke-brand-accent: #8ef54f;
+  --cds-semantic-color-stroke-brand-on-accent: #8ef54f;
+  --cds-semantic-color-stroke-brand-on-primary: #008a14;
+  --cds-semantic-color-stroke-brand-on-secondary: #857867;
+  --cds-semantic-color-stroke-brand-on-tertiary: #007411;
+  --cds-semantic-color-stroke-divider: #857867;
+  --cds-semantic-color-stroke-expressive-1-strong: #db5757;
+  --cds-semantic-color-stroke-expressive-1-subtle: #ab0000;
+  --cds-semantic-color-stroke-expressive-2-strong: #ff7e29;
+  --cds-semantic-color-stroke-expressive-2-subtle: #9a3e00;
+  --cds-semantic-color-stroke-expressive-3-strong: #e58ece;
+  --cds-semantic-color-stroke-expressive-3-subtle: #9e3181;
+  --cds-semantic-color-stroke-expressive-4-strong: #2792d9;
+  --cds-semantic-color-stroke-expressive-4-subtle: #0c5c92;
+  --cds-semantic-color-stroke-expressive-5-strong: #299d3a;
+  --cds-semantic-color-stroke-expressive-5-subtle: #007411;
+  --cds-semantic-color-stroke-feedback-critical: #db5757;
+  --cds-semantic-color-stroke-feedback-error: #cc0000;
+  --cds-semantic-color-stroke-feedback-neutral: #efe9e1;
+  --cds-semantic-color-stroke-feedback-success: #7ac285;
+  --cds-semantic-color-stroke-feedback-warning: #d5b800;
+  --cds-semantic-color-stroke-highlight: #52af60;
+  --cds-semantic-color-stroke-pricing-discount: #fff349;
+  --cds-semantic-color-stroke-pricing-member: #52af60;
+  --cds-semantic-color-stroke-strong: #a5947f;
+  --cds-semantic-color-stroke-subtle: #5c5347;
+  --cds-semantic-color-stroke-transparent: rgba(0, 0, 0, 0);
+  --cds-semantic-color-text-brand-accent: #8ef54f;
+  --cds-semantic-color-text-brand-on-accent: #004d0b;
+  --cds-semantic-color-text-brand-on-primary: #ffffff;
+  --cds-semantic-color-text-brand-on-secondary: #ffffff;
+  --cds-semantic-color-text-brand-on-tertiary: #3a332c;
+  --cds-semantic-color-text-expressive-1-on-strong: #490000;
+  --cds-semantic-color-text-expressive-1-on-subtle: #ffffff;
+  --cds-semantic-color-text-expressive-1-strong: #eeaaaa;
+  --cds-semantic-color-text-expressive-1-subtle: #d33636;
+  --cds-semantic-color-text-expressive-2-on-strong: #471c00;
+  --cds-semantic-color-text-expressive-2-on-subtle: #ffffff;
+  --cds-semantic-color-text-expressive-2-strong: #ffa76d;
+  --cds-semantic-color-text-expressive-2-subtle: #c75102;
+  --cds-semantic-color-text-expressive-3-on-strong: #531b44;
+  --cds-semantic-color-text-expressive-3-on-subtle: #ffffff;
+  --cds-semantic-color-text-expressive-3-strong: #f4c0e7;
+  --cds-semantic-color-text-expressive-3-subtle: #ca36a3;
+  --cds-semantic-color-text-expressive-4-on-strong: #002a47;
+  --cds-semantic-color-text-expressive-4-on-subtle: #ffffff;
+  --cds-semantic-color-text-expressive-4-strong: #5cb8f6;
+  --cds-semantic-color-text-expressive-4-subtle: #1f76b0;
+  --cds-semantic-color-text-expressive-5-on-strong: #003307;
+  --cds-semantic-color-text-expressive-5-on-subtle: #ffffff;
+  --cds-semantic-color-text-expressive-5-strong: #7ac285;
+  --cds-semantic-color-text-expressive-5-subtle: #008a14;
+  --cds-semantic-color-text-feedback-error: #eb8e8e;
+  --cds-semantic-color-text-feedback-on-critical: #490000;
+  --cds-semantic-color-text-feedback-on-destructive: #ffffff;
+  --cds-semantic-color-text-feedback-on-neutral: #26221d;
+  --cds-semantic-color-text-feedback-on-success: #003307;
+  --cds-semantic-color-text-feedback-on-warning: #504000;
+  --cds-semantic-color-text-highlight: #52af60;
+  --cds-semantic-color-text-inverse: #26221d;
+  --cds-semantic-color-text-member-on-strong: #daf5ce;
+  --cds-semantic-color-text-member-on-subtle: #008a14;
+  --cds-semantic-color-text-on-promo-1: #fff000;
+  --cds-semantic-color-text-on-promo-2: #cc0000;
+  --cds-semantic-color-text-pricing-on-discount: #d33636;
+  --cds-semantic-color-text-pricing-on-member: #ffffff;
+  --cds-semantic-color-text-primary: #ffffff;
+  --cds-semantic-color-text-secondary: #e2d8ca;
+  --cds-semantic-color-text-tertiary: #ffffff;
+  --cds-semantic-data-viz-border-grid: 1px;
+  --cds-semantic-data-viz-border-line: 2px;
+  --cds-semantic-data-viz-color-background-canvas: #26221d;
+  --cds-semantic-data-viz-color-background-tooltip: #3a332c;
+  --cds-semantic-data-viz-color-background-track: #5c5347;
+  --cds-semantic-data-viz-color-series-1-a: #003d09;
+  --cds-semantic-data-viz-color-series-1-b: #52af60;
+  --cds-semantic-data-viz-color-series-1-c: #7ac285;
+  --cds-semantic-data-viz-color-series-2-a: #00416b;
+  --cds-semantic-data-viz-color-series-2-b: #5cb8f6;
+  --cds-semantic-data-viz-color-series-2-c: #7bc6f8;
+  --cds-semantic-data-viz-color-series-3-a: #6b2b00;
+  --cds-semantic-data-viz-color-series-3-b: #ff934b;
+  --cds-semantic-data-viz-color-series-3-c: #ffa76d;
+  --cds-semantic-data-viz-color-series-4-a: #531b44;
+  --cds-semantic-data-viz-color-series-4-b: #e270c4;
+  --cds-semantic-data-viz-color-series-4-c: #e58ece;
+  --cds-semantic-data-viz-color-series-5-a: #49310f;
+  --cds-semantic-data-viz-color-series-5-b: #dd9c41;
+  --cds-semantic-data-viz-color-series-5-c: #e4ae65;
+  --cds-semantic-data-viz-color-stroke-axis: #c4b097;
+  --cds-semantic-data-viz-color-stroke-grid: #857867;
+  --cds-semantic-data-viz-color-stroke-reference: #cebda7;
+  --cds-semantic-data-viz-color-stroke-separator: #26221d;
+  --cds-semantic-data-viz-color-stroke-track: #5c5347;
+  --cds-semantic-data-viz-color-text-annotation: #d7c9b8;
+  --cds-semantic-data-viz-color-text-axis: #efe9e1;
+  --cds-semantic-data-viz-color-text-tooltip: #ffffff;
+  --cds-semantic-data-viz-color-text-value: #fbf8f4;
+  --cds-semantic-typography-accent-font-family: Coop Marker;
+  --cds-semantic-typography-accent-font-size-lg: 2rem;
+  --cds-semantic-typography-accent-font-size-md: 1.5rem;
+  --cds-semantic-typography-accent-font-size-sm: 1rem;
+  --cds-semantic-typography-accent-font-size-xlg: 3rem;
+  --cds-semantic-typography-accent-font-weight-regular: 400;
+  --cds-semantic-typography-accent-letter-spacing: 0px;
+  --cds-semantic-typography-accent-line-height-lg: 2rem;
+  --cds-semantic-typography-accent-line-height-md: 1.5rem;
+  --cds-semantic-typography-accent-line-height-sm: 1rem;
+  --cds-semantic-typography-accent-line-height-xlg: 3rem;
+  --cds-semantic-typography-accent-rotation: 8deg;
+  --cds-semantic-typography-body-font-family: Coop Sans Variable;
+  --cds-semantic-typography-body-font-size-lg: 1.125rem;
+  --cds-semantic-typography-body-font-size-md: 1rem;
+  --cds-semantic-typography-body-font-size-sm: 0.875rem;
+  --cds-semantic-typography-body-font-weight-bold: 600;
+  --cds-semantic-typography-body-font-weight-regular: 400;
+  --cds-semantic-typography-body-letter-spacing: 0px;
+  --cds-semantic-typography-body-line-height-lg: 1.4625rem;
+  --cds-semantic-typography-body-line-height-md: 1.3rem;
+  --cds-semantic-typography-body-line-height-sm: 1.1375rem;
+  --cds-semantic-typography-body-link-font-family: Coop Sans Variable;
+  --cds-semantic-typography-body-link-font-size-lg: 1.125rem;
+  --cds-semantic-typography-body-link-font-size-md: 1rem;
+  --cds-semantic-typography-body-link-font-size-sm: 0.875rem;
+  --cds-semantic-typography-body-link-font-weight-bold: 600;
+  --cds-semantic-typography-body-link-font-weight-regular: 400;
+  --cds-semantic-typography-body-link-letter-spacing: 0px;
+  --cds-semantic-typography-body-link-line-height-lg: 1.4625rem;
+  --cds-semantic-typography-body-link-line-height-md: 1.3rem;
+  --cds-semantic-typography-body-link-line-height-sm: 1.1375rem;
+  --cds-semantic-typography-display-font-family: Coop Sans Variable;
+  --cds-semantic-typography-display-font-size-lg: 3rem;
+  --cds-semantic-typography-display-font-size-md: 2rem;
+  --cds-semantic-typography-display-font-size-sm: 1.5rem;
+  --cds-semantic-typography-display-font-size-xlg: 3.75rem;
+  --cds-semantic-typography-display-font-weight-black: 900;
+  --cds-semantic-typography-display-font-weight-bold: 700;
+  --cds-semantic-typography-display-font-weight-regular: 400;
+  --cds-semantic-typography-display-letter-spacing: 0px;
+  --cds-semantic-typography-display-line-height-lg: 3rem;
+  --cds-semantic-typography-display-line-height-md: 2rem;
+  --cds-semantic-typography-display-line-height-sm: 1.5rem;
+  --cds-semantic-typography-display-line-height-xlg: 3.75rem;
+  --cds-semantic-typography-header-font-family: Coop Sans Variable;
+  --cds-semantic-typography-header-font-size-lg: 1.5rem;
+  --cds-semantic-typography-header-font-size-md: 1.125rem;
+  --cds-semantic-typography-header-font-size-sm: 1rem;
+  --cds-semantic-typography-header-font-weight-bold: 700;
+  --cds-semantic-typography-header-font-weight-regular: 400;
+  --cds-semantic-typography-header-letter-spacing: 0px;
+  --cds-semantic-typography-header-line-height-lg: 1.8rem;
+  --cds-semantic-typography-header-line-height-md: 1.35rem;
+  --cds-semantic-typography-header-line-height-sm: 1.2rem;
+  --cds-semantic-typography-intro-font-family: Coop Sans Variable;
+  --cds-semantic-typography-intro-font-size-lg: 1.5rem;
+  --cds-semantic-typography-intro-font-size-md: 1.25rem;
+  --cds-semantic-typography-intro-font-size-sm: 1.125rem;
+  --cds-semantic-typography-intro-font-weight-regular: 400;
+  --cds-semantic-typography-intro-letter-spacing: 0px;
+  --cds-semantic-typography-intro-line-height-lg: 1.95rem;
+  --cds-semantic-typography-intro-line-height-md: 1.625rem;
+  --cds-semantic-typography-intro-line-height-sm: 1.4625rem;
+  --cds-semantic-typography-pricing-font-family: Coop Sans Variable;
+  --cds-semantic-typography-pricing-font-size-2xlg: 3.75rem;
+  --cds-semantic-typography-pricing-font-size-lg: 2rem;
+  --cds-semantic-typography-pricing-font-size-md: 1.25rem;
+  --cds-semantic-typography-pricing-font-size-sm: 1rem;
+  --cds-semantic-typography-pricing-font-size-xlg: 3rem;
+  --cds-semantic-typography-pricing-font-size-xsm: 0.875rem;
+  --cds-semantic-typography-pricing-font-weight-bold: 900;
+  --cds-semantic-typography-pricing-letter-spacing: 0px;
+  --cds-semantic-typography-pricing-line-height-2xlg: 3.75rem;
+  --cds-semantic-typography-pricing-line-height-lg: 2rem;
+  --cds-semantic-typography-pricing-line-height-md: 1.25rem;
+  --cds-semantic-typography-pricing-line-height-sm: 1rem;
+  --cds-semantic-typography-pricing-line-height-xlg: 3rem;
+  --cds-semantic-typography-pricing-line-height-xsm: 0.875rem;
+  --cds-sizing-2xlg: 64px;
+  --cds-sizing-2xsm: 16px;
+  --cds-sizing-3xlg: 72px;
+  --cds-sizing-3xsm: 8px;
+  --cds-sizing-4xlg: 80px;
+  --cds-sizing-lg: 48px;
+  --cds-sizing-md: 40px;
+  --cds-sizing-sm: 32px;
+  --cds-sizing-xlg: 56px;
+  --cds-sizing-xsm: 24px;
+  --cds-spacing-2xlg: 48px;
+  --cds-spacing-2xsm: 4px;
+  --cds-spacing-3xlg: 56px;
+  --cds-spacing-3xsm: 2px;
+  --cds-spacing-4xlg: 64px;
+  --cds-spacing-lg: 24px;
+  --cds-spacing-md: 16px;
+  --cds-spacing-none: 0px;
+  --cds-spacing-px: 1px;
+  --cds-spacing-sm: 12px;
+  --cds-spacing-xlg: 40px;
+  --cds-spacing-xsm: 8px;
+  --cds-utility-touch-target-min: 24px;
+}
 
 :root {
-  /* Official CDS semantic tokens (designsystem.coop.se/docs/foundation/colour).
-     Mirrored 1:1 from @coop/cds-tokens `variables.light.css` because the
-     packages ship from Coop's private Azure feed (401 without a Coop PAT)
-     and @coop/cds-components requires React >=19.1 (this app: 18.2). When
-     feed access + React 19 land, delete this block and import the package
-     CSS instead — names/values below already match it.
-     Dark values live in the `theme-dark`/`[data-theme="dark"]` blocks. */
-  --cds-semantic-color-background-canvas: #FBF8F4;
-  --cds-semantic-color-background-elevated: #FFFFFF;
-  --cds-semantic-color-background-sheet: #FFFFFF;
-  --cds-semantic-color-background-subtle: #EFE9E1;
-  --cds-semantic-color-background-strong: #E2D8CA;
-  --cds-semantic-color-background-inverse: #3A332C;
-  --cds-semantic-color-background-brand-primary: #008A14;
-  --cds-semantic-color-background-brand-accent: #8EF54F;
-  --cds-semantic-color-background-brand-secondary: #003D09;
-  --cds-semantic-color-background-brand-tertiary: #CCE8D0;
-  --cds-semantic-color-text-primary: #26221D;
-  --cds-semantic-color-text-secondary: #5C5347;
-  --cds-semantic-color-text-tertiary: #003D09;
-  --cds-semantic-color-text-highlight: #007411;
-  --cds-semantic-color-text-inverse: #FFFFFF;
-  --cds-semantic-color-text-brand-on-primary: #FFFFFF;
-  --cds-semantic-color-icon-primary: #26221D;
-  --cds-semantic-color-icon-secondary: #5C5347;
-  --cds-semantic-color-icon-highlight: #008A14;
-  --cds-semantic-color-stroke-divider: #00000033;
-  --cds-semantic-color-stroke-subtle: #0000001A;
-  --cds-semantic-color-stroke-strong: #D7C9B8;
-  --cds-semantic-color-stroke-highlight: #008A14;
-  --cds-semantic-color-interactive-primary-background: #008A14;
-  --cds-semantic-color-interactive-primary-text: #FFFFFF;
-  --cds-semantic-color-interactive-secondary-background: #A3D5AB;
-  --cds-semantic-color-interactive-secondary-text: #004D0B;
-  --cds-semantic-color-interactive-subtle-background: #FBF8F4;
-  --cds-semantic-color-interactive-subtle-stroke: #E2D8CA;
-  --cds-semantic-color-interactive-outlined-stroke: #3A332C;
-  --cds-semantic-color-interactive-outlined-text: #3A332C;
-  --cds-semantic-color-interactive-control-background: #FFFFFF;
-  --cds-semantic-color-interactive-control-stroke: #00000080;
-  --cds-semantic-color-interactive-control-text: #26221D;
-  --cds-semantic-color-interactive-card-background: #FFFFFF;
-  --cds-semantic-color-interactive-card-text: #005E0E;
-  --cds-semantic-color-text-feedback-error: #CC0000;
-
-  /* Coop brand palette (live-site tokens) */
-  --coop-green: var(--cds-semantic-color-background-brand-primary);
-  --coop-green-hover: #007a11;
-  --coop-green-active: #006a0f;
-  --coop-accent: var(--cds-semantic-color-background-brand-accent);
-  --coop-dark-green: var(--cds-semantic-color-background-brand-secondary);
-  --coop-light-green: var(--cds-semantic-color-background-brand-tertiary);
-  --coop-secondary-bg: var(--cds-semantic-color-interactive-secondary-background);
-  --coop-dark: #38332E;
-  --coop-bg: var(--cds-semantic-color-background-canvas);
-  --coop-bg-secondary: var(--cds-semantic-color-background-subtle);
-  --coop-border: var(--cds-semantic-color-background-strong);
-
-  /* Semantic aliases (app-internal names, pointed at CDS tokens) */
-  --color-primary: var(--coop-green);
-  --color-primary-hover: var(--coop-green-hover);
-  --color-primary-active: var(--coop-green-active);
-  --color-accent: var(--coop-accent);
-  --color-accent-hover: #9ff768;
+  /* thin bridge: app/SDK var names -> CDS semantic tokens (spec section 5) */
+  --color-primary: var(--cds-semantic-color-interactive-primary-background);
+  --color-accent: var(--cds-semantic-color-background-brand-accent);
+  --color-bg-primary: var(--cds-semantic-color-background-canvas);
+  --color-bg-secondary: var(--cds-semantic-color-background-elevated);
+  --color-bg-card: var(--cds-semantic-color-interactive-card-background);
+  --color-bg-tertiary: var(--cds-semantic-color-background-subtle);
+  --color-bg-hover: var(--cds-semantic-color-background-subtle);
   --color-text-primary: var(--cds-semantic-color-text-primary);
   --color-text-secondary: var(--cds-semantic-color-text-secondary);
   --color-text-muted: #6b6257;
-  --color-bg-primary: var(--cds-semantic-color-background-canvas);
-  --color-bg-secondary: var(--cds-semantic-color-background-elevated);
-  --color-bg-tertiary: var(--cds-semantic-color-background-subtle);
-  --color-bg-card: var(--cds-semantic-color-background-elevated);
   --color-border-light: var(--cds-semantic-color-background-strong);
   --color-border-medium: var(--cds-semantic-color-stroke-strong);
   --color-border-focus: var(--cds-semantic-color-stroke-highlight);
   --color-danger: var(--cds-semantic-color-text-feedback-error);
-  --color-success: var(--coop-green);
+  --color-success: var(--cds-semantic-color-interactive-primary-background);
   --color-warning: #f5a623;
-
-  /* Shadows (subtle; light-mode alpha <0.08) */
-  --shadow-sm: 0 1px 2px rgba(56, 51, 46, 0.06);
-  --shadow-md: 0 4px 12px rgba(56, 51, 46, 0.08);
-  --shadow-lg: 0 8px 24px rgba(56, 51, 46, 0.07);
-  --shadow-xl: 0 16px 40px rgba(56, 51, 46, 0.07);
-
-  /* Border radius — Coop scale (guidelines §6); legacy names alias it */
-  --radius-2xsm: 4px;
-  --radius-xsm: 8px;
-  --radius-sm-token: 12px;
-  --radius-md-token: 16px;
-  --radius-lg-token: 24px;
-  --radius-xlg: 40px;
-  --radius-full: 9999999px;
-  --radius-sm: var(--radius-2xsm);
-  --radius-md: var(--radius-xsm);
-  --radius-lg: var(--radius-sm-token);
-  --radius-xl: var(--radius-md-token);
-
-  /* Spacing — Coop scale (guidelines §5); legacy --space-* alias it */
-  --spacing-3xsm: 2px;
-  --spacing-2xsm: 4px;
-  --spacing-xsm: 8px;
-  --spacing-sm: 12px;
-  --spacing-md: 16px;
-  --spacing-lg: 24px;
-  --spacing-xlg: 40px;
-  --spacing-2xlg: 48px;
-  --spacing-3xlg: 56px;
-  --spacing-4xlg: 64px;
-  --space-1: var(--spacing-2xsm);
-  --space-2: var(--spacing-xsm);
-  --space-3: var(--spacing-sm);
-  --space-4: var(--spacing-md);
-  --space-5: 20px;
-  --space-6: var(--spacing-lg);
-  --space-8: 32px;
-  --space-10: var(--spacing-xlg);
-  --space-12: var(--spacing-2xlg);
-
-  /* ID26 typography tokens (cds-docs foundation/typography: families
-     display/header/intro/accent/body/body-link/pricing; weights regular/
-     bold/black). ID26's typeface is Coop Sans Variable — the only
-     permitted font (bundled woff2 below, registered as 'Coop Sans
-     Variable' per @coop/cds-fonts experimental/fonts.css). Sizes follow
-     the guideline hierarchy since CDS publishes no px values. */
-  --cds-semantic-typography-display-font-family: 'Coop Sans Variable', sans-serif;
-  --cds-semantic-typography-header-font-family: 'Coop Sans Variable', sans-serif;
-  --cds-semantic-typography-body-font-family: 'Coop Sans Variable', sans-serif;
-  --cds-semantic-typography-display-font-size-lg: 1.75rem;
-  --cds-semantic-typography-display-font-weight-bold: 700;
-  --cds-semantic-typography-display-line-height-lg: 1.2;
-  --cds-semantic-typography-header-font-size-md: 1.25rem;
-  --cds-semantic-typography-header-font-weight-bold: 700;
-  --cds-semantic-typography-header-line-height-md: 1.25;
-  --cds-semantic-typography-body-font-size-md: 1rem;
-  --cds-semantic-typography-body-font-weight-regular: 400;
-  --cds-semantic-typography-body-line-height-md: 1.5;
-
-  /* Typography: Coop Sans Variable is the ONLY permitted typeface.
-     No system/Arial fallbacks as a design choice (guidelines §2/§11);
-     the generic sans-serif keyword remains only as the last-resort
-     engine fallback if the bundled font fails to load. */
-  --font-family-base: 'Coop Sans Variable', sans-serif;
-  --font-family-mono: 'Coop Sans Variable', sans-serif;
-
-  --font-size-xs: 0.75rem;
-  --font-size-sm: 0.875rem;
-  --font-size-base: 1rem;
-  --font-size-lg: 1.125rem;
-  --font-size-xl: 1.25rem;
-  --font-size-2xl: 1.5rem;
-  --font-size-3xl: 1.875rem;
-  --font-size-4xl: 2.25rem;
-
-  /* Guideline hierarchy: body 400, labels/buttons 500-600, headings/main 700.
-     --font-weight-bold was referenced by recipe-detail/nutrition rules;
-     restore it at 700 rather than leaving dangling var() references. */
-  --font-weight-normal: 400;
-  --font-weight-medium: 500;
-  --font-weight-semibold: 600;
-  --font-weight-bold: 700;
-
+  --font-family-base: var(--cds-semantic-typography-body-font-family);
+  --font-size-xs: var(--cds-semantic-typography-body-font-size-sm);
+  --font-size-sm: var(--cds-semantic-typography-body-font-size-sm);
+  --font-size-base: var(--cds-semantic-typography-body-font-size-md);
+  --font-size-lg: var(--cds-semantic-typography-body-font-size-lg);
+  --font-size-xl: var(--cds-semantic-typography-header-font-size-md);
+  --font-size-2xl: var(--cds-semantic-typography-header-font-size-lg);
+  --font-size-3xl: var(--cds-semantic-typography-display-font-size-sm);
+  --font-size-4xl: var(--cds-semantic-typography-display-font-size-md);
+  --font-weight-normal: var(--cds-semantic-typography-body-font-weight-regular);
+  --font-weight-medium: var(--cds-semantic-typography-body-font-weight-regular);
+  --font-weight-semibold: var(--cds-semantic-typography-body-font-weight-bold);
+  --font-weight-bold: var(--cds-semantic-typography-header-font-weight-bold);
   --line-height-tight: 1.2;
   --line-height-normal: 1.5;
   --line-height-relaxed: 1.625;
-
-  /* Transitions */
   --transition-fast: 150ms ease;
   --transition-normal: 250ms ease;
   --transition-slow: 350ms ease;
 }
+@media (prefers-color-scheme: dark) { :root { --color-text-muted: #a8a098; } }
 
-/* Dark mode — CDS dark token values (colour page, Light/Dark pairs).
-   NOTE: CDS primary interactive is #008A14 in BOTH themes (white text still
-   passes AA on it); the previous #8EF54F primary in dark was wrong. */
 @media (prefers-color-scheme: dark) {
-  :root {
-    --cds-semantic-color-background-canvas: #1A1714;
-    --cds-semantic-color-background-elevated: #26221D;
-    --cds-semantic-color-background-sheet: #26221D;
-    --cds-semantic-color-background-subtle: #3A332C;
-    --cds-semantic-color-background-strong: #4B4339;
-    --cds-semantic-color-background-brand-secondary: #005E0E;
-    --cds-semantic-color-background-brand-tertiary: #003307;
-    --cds-semantic-color-text-primary: #FFFFFF;
-    --cds-semantic-color-text-secondary: #E2D8CA;
-    --cds-semantic-color-text-tertiary: #FFFFFF;
-    --cds-semantic-color-text-highlight: #52AF60;
-    --cds-semantic-color-icon-primary: #FFFFFF;
-    --cds-semantic-color-icon-secondary: #E2D8CA;
-    --cds-semantic-color-icon-highlight: #52AF60;
-    --cds-semantic-color-stroke-divider: #FFFFFF33;
-    --cds-semantic-color-stroke-subtle: #FFFFFF26;
-    --cds-semantic-color-stroke-strong: #A5947F;
-    --cds-semantic-color-stroke-highlight: #52AF60;
-    --cds-semantic-color-interactive-secondary-background: #7AC285;
-    --cds-semantic-color-interactive-secondary-text: #003307;
-    --cds-semantic-color-interactive-subtle-background: #3A332C;
-    --cds-semantic-color-interactive-subtle-stroke: #5C5347;
-    --cds-semantic-color-interactive-outlined-stroke: #D7C9B8;
-    --cds-semantic-color-interactive-outlined-text: #D7C9B8;
-    --cds-semantic-color-interactive-control-background: #5C5347;
-    --cds-semantic-color-interactive-control-stroke: #FFFFFF80;
-    --cds-semantic-color-interactive-control-text: #FFFFFF;
-    --cds-semantic-color-interactive-card-background: #26221D;
-    --cds-semantic-color-interactive-card-text: #FFFFFF;
-    --cds-semantic-color-text-feedback-error: #EB8E8E;
-    --color-bg-primary: var(--cds-semantic-color-background-canvas);
-    --color-bg-secondary: var(--cds-semantic-color-background-elevated);
-    --color-bg-tertiary: var(--cds-semantic-color-background-subtle);
-    --color-bg-card: var(--cds-semantic-color-background-elevated);
-    --color-bg-hover: var(--cds-semantic-color-background-subtle);
-    --color-text-primary: var(--cds-semantic-color-text-primary);
-    --color-text-secondary: var(--cds-semantic-color-text-secondary);
-    --color-text-muted: #a8a098;
-    --color-border-light: var(--cds-semantic-color-background-strong);
-    --color-border-medium: var(--cds-semantic-color-stroke-strong);
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
-    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.3);
-    --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.4);
-    --shadow-xl: 0 16px 40px rgba(0, 0, 0, 0.5);
-  }
-}
-
-/* Coop Sverige - 6 SEO/GEO themes mapping to recipe categories */
-
-.theme-middag {
-  --color-primary: #006a0f;
-  --color-primary-hover: #008A14;
-  --color-accent: #8EF54F;
-  --color-bg-primary: #F0F8F2;
-  --color-bg-tertiary: #E2F0E5;
-  --color-border-focus: #008A14;
-}
-
-.theme-frukost {
-  --color-primary: #2E5C44;
-  --color-primary-hover: #3A7A56;
-  --color-accent: #F4D03F;
-  --color-bg-primary: #FBF5E8;
-  --color-bg-tertiary: #F0E6B0;
-  --color-border-focus: #2E5C44;
-}
-
-.theme-efterratt {
-  --color-primary: #C44536;
-  --color-primary-hover: #E53935;
-  --color-accent: #FFA726;
-  --color-bg-primary: #FDF3F2;
-  --color-bg-tertiary: #F8C6C1;
-  --color-border-focus: #C44536;
-}
-
-.theme-fika {
-  --color-primary: #8D6E63;
-  --color-primary-hover: #A1887F;
-  --color-accent: #FFCC80;
-  --color-bg-primary: #F7F0EA;
-  --color-bg-tertiary: #E4CBBF;
-  --color-border-focus: #8D6E63;
-}
-
-.theme-vegetariskt {
-  --color-primary: #4CAF50;
-  --color-primary-hover: #66BB6A;
-  --color-accent: #A5D6A7;
-  --color-bg-primary: #F1F8F1;
-  --color-bg-tertiary: #C8E6C9;
-  --color-border-focus: #4CAF50;
-}
-
-.theme-snabb {
-  --color-primary: #FB8C00;
-  --color-primary-hover: #FF9800;
-  --color-accent: #FFECB3;
-  --color-bg-primary: #FFF7EE;
-  --color-bg-tertiary: #FFE0B2;
-  --color-border-focus: #FB8C00;
-}
-
-/* Recipe card theme application */
-.recipe-theme-middag {
-  border-left: 4px solid var(--color-primary, #008A14);
-}
-.recipe-theme-frukost {
-  border-left: 4px solid var(--color-primary, #2E5C44);
-}
-.recipe-theme-efterratt {
-  border-left: 4px solid var(--color-primary, #C44536);
-}
-.recipe-theme-fika {
-  border-left: 4px solid var(--color-primary, #8D6E63);
-}
-.recipe-theme-vegetariskt {
-  border-left: 4px solid var(--color-primary, #4CAF50);
-}
-.recipe-theme-snabb {
-  border-left: 4px solid var(--color-primary, #FB8C00);
-}
-
-/* Host theme (ChatGPT/MCP host via onhostcontextchanged in mcp-app.tsx).
-   CDS ID26 selectors (cds-code Tokens.md): light = `.theme-id26-light`
-   (base :root values above); dark = `.theme-dark.theme-id26-dark`.
-   We also keep the SDK's [data-theme="dark"] for @openai/apps-sdk-ui.
-   Values must mirror the prefers-color-scheme dark block above — until
-   the private @coop/cds-tokens ID26 sheets are importable, classic
-   documented pairs stand in for ID26 (see header note at :root). */
-:root[data-theme="dark"],
-:root.theme-dark.theme-id26-dark {
-  --cds-semantic-color-background-canvas: #1A1714;
-  --cds-semantic-color-background-elevated: #26221D;
-  --cds-semantic-color-background-sheet: #26221D;
-  --cds-semantic-color-background-subtle: #3A332C;
-  --cds-semantic-color-background-strong: #4B4339;
-  --cds-semantic-color-background-brand-secondary: #005E0E;
-  --cds-semantic-color-background-brand-tertiary: #003307;
-  --cds-semantic-color-text-primary: #FFFFFF;
-  --cds-semantic-color-text-secondary: #E2D8CA;
-  --cds-semantic-color-text-tertiary: #FFFFFF;
-  --cds-semantic-color-text-highlight: #52AF60;
-  --cds-semantic-color-icon-primary: #FFFFFF;
-  --cds-semantic-color-icon-secondary: #E2D8CA;
-  --cds-semantic-color-icon-highlight: #52AF60;
-  --cds-semantic-color-stroke-divider: #FFFFFF33;
-  --cds-semantic-color-stroke-subtle: #FFFFFF26;
-  --cds-semantic-color-stroke-strong: #A5947F;
-  --cds-semantic-color-stroke-highlight: #52AF60;
-  --cds-semantic-color-interactive-secondary-background: #7AC285;
+:root {
+  --cds-semantic-color-background-canvas: #000000;
+  --cds-semantic-color-background-elevated: #26221d;
+  --cds-semantic-color-background-sheet: #26221d;
+  --cds-semantic-color-background-subtle: #3a332c;
+  --cds-semantic-color-background-strong: #5c5347;
+  --cds-semantic-color-background-inverse: #fbf8f4;
+  --cds-semantic-color-background-brand-primary: #008a14;
+  --cds-semantic-color-background-brand-accent: #8ef54f;
+  --cds-semantic-color-background-brand-secondary: #005e0e;
+  --cds-semantic-color-background-brand-tertiary: #a3d5ab;
+  --cds-semantic-color-text-primary: #ffffff;
+  --cds-semantic-color-text-secondary: #e2d8ca;
+  --cds-semantic-color-text-tertiary: #ffffff;
+  --cds-semantic-color-text-highlight: #52af60;
+  --cds-semantic-color-text-inverse: #26221d;
+  --cds-semantic-color-icon-primary: #ffffff;
+  --cds-semantic-color-icon-secondary: #e2d8ca;
+  --cds-semantic-color-icon-highlight: #52af60;
+  --cds-semantic-color-stroke-divider: #857867;
+  --cds-semantic-color-stroke-subtle: #5c5347;
+  --cds-semantic-color-stroke-strong: #a5947f;
+  --cds-semantic-color-stroke-highlight: #52af60;
+  --cds-semantic-color-interactive-primary-background: #008a14;
+  --cds-semantic-color-interactive-primary-text: #ffffff;
+  --cds-semantic-color-interactive-secondary-background: #7ac285;
   --cds-semantic-color-interactive-secondary-text: #003307;
-  --cds-semantic-color-interactive-subtle-background: #3A332C;
-  --cds-semantic-color-interactive-subtle-stroke: #5C5347;
-  --cds-semantic-color-interactive-outlined-stroke: #D7C9B8;
-  --cds-semantic-color-interactive-outlined-text: #D7C9B8;
-  --cds-semantic-color-interactive-control-background: #5C5347;
-  --cds-semantic-color-interactive-control-stroke: #FFFFFF80;
-  --cds-semantic-color-interactive-control-text: #FFFFFF;
-  --cds-semantic-color-interactive-card-background: #26221D;
-  --cds-semantic-color-interactive-card-text: #FFFFFF;
-  --cds-semantic-color-text-feedback-error: #EB8E8E;
-  --color-bg-primary: var(--cds-semantic-color-background-canvas);
-  --color-bg-secondary: var(--cds-semantic-color-background-elevated);
-  --color-bg-tertiary: var(--cds-semantic-color-background-subtle);
-  --color-bg-card: var(--cds-semantic-color-background-elevated);
-  --color-bg-hover: var(--cds-semantic-color-background-subtle);
-  --color-text-primary: var(--cds-semantic-color-text-primary);
-  --color-text-secondary: var(--cds-semantic-color-text-secondary);
-  --color-text-muted: #a8a098;
-  --color-border-light: var(--cds-semantic-color-background-strong);
-  --color-border-medium: var(--cds-semantic-color-stroke-strong);
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.3);
-  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.4);
-  --shadow-xl: 0 16px 40px rgba(0, 0, 0, 0.5);
+  --cds-semantic-color-interactive-subtle-background: #3a332c;
+  --cds-semantic-color-interactive-subtle-stroke: #5c5347;
+  --cds-semantic-color-interactive-outlined-stroke: #d7c9b8;
+  --cds-semantic-color-interactive-outlined-text: #d7c9b8;
+  --cds-semantic-color-interactive-control-background: #5c5347;
+  --cds-semantic-color-interactive-control-stroke: #e2d8ca;
+  --cds-semantic-color-interactive-control-text: #ffffff;
+  --cds-semantic-color-interactive-card-background: #26221d;
+  --cds-semantic-color-interactive-card-text: #ffffff;
+  --cds-semantic-color-text-feedback-error: #eb8e8e;
+}
 }
 
-/* Base styles */
+/* Base styles. No padding:0 here — this unlayered rule beat Tailwind's
+   layered utilities (p-4 etc.) regardless of specificity, zeroing card
+   padding. Tailwind preflight already resets padding in @layer base. */
 *, *::before, *::after {
   box-sizing: border-box;
   margin: 0;
-  padding: 0;
 }
 
 html {
@@ -390,7 +928,9 @@ button, input, select, textarea {
   font-family: inherit;
   font-size: inherit;
   line-height: inherit;
-  color: inherit;
+  /* No color:inherit here — this unlayered rule beat the SDK's layered
+     variant colour (color: var(--button-text-color)), leaving black text
+     on the green primary fill. Inputs inherit via body color anyway. */
 }
 
 /* Coop Sans Variable Font — ID26 face from @coop/cds-fonts
@@ -429,7 +969,7 @@ button, input, select, textarea {
 
 ::-webkit-scrollbar-thumb {
   background: var(--color-border-medium);
-  border-radius: var(--radius-full);
+  border-radius: var(--cds-border-radius-full);
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -449,51 +989,68 @@ button, input, select, textarea {
    SDK mapping: solid+primary = CDS primary, soft+secondary = CDS secondary,
    ghost+secondary = CDS subtle, outline = CDS outlined (viewer uses
    outline+secondary for "Visa filter"/"Jämför" — treated as outlined). */
-.recipe-viewer .Button {
+.recipe-viewer .Button, .recipe-viewer [class*="_Button_"] {
   font-family: var(--font-family-base);
   font-weight: 600;
-  border-radius: var(--radius-xsm);
+  border-radius: var(--cds-border-radius-xsm);
   min-height: 44px;
+  /* SDK sets padding:0 var(--button-gutter) in @layer components, but the
+     theme-wise later @layer base preflight (button{padding:0}) wins the
+     cascade, collapsing buttons to text width. Unlayered rule restores it. */
+  padding: 0 var(--button-gutter, var(--cds-spacing-sm));
+  /* Tailwind preflight (button{color:inherit} in @layer base, declared after
+     @layer components) and the SDK's own layered color fight over the variant
+     text colour; this unlayered rule makes var(--button-text-color) win. */
+  color: var(--button-text-color, inherit);
 }
-.recipe-viewer .Button[data-variant="solid"][data-color="primary"] {
+.recipe-viewer .Button[data-variant="solid"][data-color="primary"], .recipe-viewer [class*="_Button_"][data-variant="solid"][data-color="primary"] {
   --button-background-color: var(--cds-semantic-color-interactive-primary-background);
   --button-background-color-hover: var(--cds-semantic-color-interactive-primary-background);
   --button-background-color-active: var(--cds-semantic-color-interactive-primary-background);
-  --button-color: var(--cds-semantic-color-interactive-primary-text);
+  --button-text-color: var(--cds-semantic-color-interactive-primary-text);
   --button-border-color: transparent;
   font-weight: 600;
 }
 /* CDS secondary: #A3D5AB bg / #004D0B text (light), #7AC285 / #003307 (dark) */
-.recipe-viewer .Button[data-variant="soft"][data-color="secondary"] {
+.recipe-viewer .Button[data-variant="soft"][data-color="secondary"], .recipe-viewer [class*="_Button_"][data-variant="soft"][data-color="secondary"] {
   --button-background-color: var(--cds-semantic-color-interactive-secondary-background);
   --button-background-color-hover: var(--cds-semantic-color-interactive-secondary-background);
   --button-background-color-active: var(--cds-semantic-color-interactive-secondary-background);
-  --button-color: var(--cds-semantic-color-interactive-secondary-text);
+  --button-text-color: var(--cds-semantic-color-interactive-secondary-text);
   --button-border-color: transparent;
 }
 /* CDS outlined: transparent bg, official stroke/text tokens */
-.recipe-viewer .Button[data-variant="outline"] {
+.recipe-viewer .Button[data-variant="outline"], .recipe-viewer [class*="_Button_"][data-variant="outline"] {
   --button-border-color: var(--cds-semantic-color-interactive-outlined-stroke);
-  --button-color: var(--cds-semantic-color-interactive-outlined-text);
+  --button-text-color: var(--cds-semantic-color-interactive-outlined-text);
   --button-background-color: transparent;
 }
-.recipe-viewer .Button[data-variant="outline"][data-color="secondary"]:hover {
+.recipe-viewer .Button[data-variant="outline"][data-color="secondary"]:hover, .recipe-viewer [class*="_Button_"][data-variant="outline"][data-color="secondary"]:hover {
   --button-border-color: var(--cds-semantic-color-stroke-highlight);
-  --button-color: var(--cds-semantic-color-text-highlight);
+  --button-text-color: var(--cds-semantic-color-text-highlight);
 }
 /* CDS subtle: canvas fill + strong stroke, primary text */
-.recipe-viewer .Button[data-variant="ghost"][data-color="secondary"] {
+.recipe-viewer .Button[data-variant="ghost"][data-color="secondary"], .recipe-viewer [class*="_Button_"][data-variant="ghost"][data-color="secondary"] {
   --button-background-color: var(--cds-semantic-color-interactive-subtle-background);
   --button-border-color: var(--cds-semantic-color-interactive-subtle-stroke);
-  --button-color: var(--cds-semantic-color-text-primary);
+  --button-text-color: var(--cds-semantic-color-text-primary);
 }
-.recipe-viewer .Button[data-variant="ghost"][data-color="secondary"]:hover {
-  --button-color: var(--cds-semantic-color-text-highlight);
+.recipe-viewer .Button[data-variant="ghost"][data-color="secondary"]:hover, .recipe-viewer [class*="_Button_"][data-variant="ghost"][data-color="secondary"]:hover {
+  --button-text-color: var(--cds-semantic-color-text-highlight);
 }
-.recipe-viewer .Button[data-disabled] {
+/* CDS interaction states are overlays above the unchanged rest fill
+   (colour page): hover #0000001A, pressed #00000033. Applied as inset
+   shadow so SDK button vars stay on rest tokens. */
+.recipe-viewer .Button:hover:not([data-disabled]), .recipe-viewer [class*="_Button_"]:hover:not([data-disabled]) {
+  box-shadow: inset 0 0 0 999px rgb(0 0 0 / 0.1);
+}
+.recipe-viewer .Button:active:not([data-disabled]), .recipe-viewer [class*="_Button_"]:active:not([data-disabled]) {
+  box-shadow: inset 0 0 0 999px rgb(0 0 0 / 0.2);
+}
+.recipe-viewer .Button[data-disabled], .recipe-viewer [class*="_Button_"][data-disabled] {
   opacity: 0.55;
 }
-.recipe-viewer .Button:focus-visible {
+.recipe-viewer .Button:focus-visible, .recipe-viewer [class*="_Button_"]:focus-visible {
   outline: 2px solid var(--color-border-focus);
   outline-offset: 2px;
 }
@@ -506,11 +1063,18 @@ button, input, select, textarea {
   background-color: var(--cds-semantic-color-background-subtle);
   color: var(--cds-semantic-color-text-secondary);
   border: 1px solid var(--cds-semantic-color-stroke-strong);
-  border-radius: var(--radius-full);
-  padding: var(--spacing-2xsm) var(--spacing-sm);
+  border-radius: var(--cds-border-radius-full);
+  padding: var(--cds-spacing-2xsm) var(--cds-spacing-sm);
   font-size: 0.875rem;
   line-height: 1.4;
   white-space: nowrap;
+  /* CDS Badge: small 23px, medium (default) 27px high (badge page). */
+  display: inline-flex;
+  align-items: center;
+  min-height: 27px;
+}
+.recipe-viewer [data-variant="soft"][data-size="sm"] {
+  min-height: 23px;
 }
 
 /* CDS Card: bordered shell, medium radius, medium padding by default;
@@ -520,12 +1084,11 @@ button, input, select, textarea {
   display: flex;
   flex-direction: column;
   height: 100%;
-  border-radius: var(--radius-md-token);
+  border-radius: var(--cds-border-radius-md);
   transition: box-shadow var(--transition-normal), border-color var(--transition-normal);
 }
 
 .recipe-card:hover {
-  box-shadow: var(--shadow-md);
   border-color: var(--cds-semantic-color-stroke-strong);
 }
 
@@ -534,9 +1097,13 @@ button, input, select, textarea {
 .recipe-viewer input:not([type="checkbox"]):not([type="radio"]),
 .recipe-viewer select,
 .recipe-viewer textarea {
-  min-height: 40px;
+  min-height: var(--cds-sizing-md); /* 40px medium (SearchField/TextField) */
   border-color: var(--cds-semantic-color-interactive-control-stroke);
-  border-radius: var(--radius-xsm);
+  border-radius: var(--cds-border-radius-xsm);
+}
+/* Large search is the one prominent field on screen: 48px. */
+.recipe-viewer .rv-search-input {
+  min-height: var(--cds-sizing-lg) !important;
 }
 .recipe-viewer input:focus-visible,
 .recipe-viewer select:focus-visible,
@@ -752,7 +1319,7 @@ button, input, select, textarea {
   justify-content: center;
   background-color: var(--color-primary);
   color: var(--color-bg-secondary);
-  border-radius: var(--radius-full);
+  border-radius: var(--cds-border-radius-full);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-bold);
   margin-top: 2px;
@@ -812,7 +1379,7 @@ button, input, select, textarea {
   gap: var(--space-1);
   background-color: var(--color-bg-secondary);
   border: 1px solid var(--color-border-light);
-  border-radius: var(--radius-full);
+  border-radius: var(--cds-border-radius-full);
   padding: var(--space-1);
 }
 
@@ -827,7 +1394,7 @@ button, input, select, textarea {
   color: var(--color-text-primary);
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-bold);
-  border-radius: var(--radius-full);
+  border-radius: var(--cds-border-radius-full);
   cursor: pointer;
   transition: all var(--transition-fast);
 }
@@ -962,7 +1529,7 @@ button, input, select, textarea {
   background-color: var(--color-bg-card);
   border: 1px solid var(--color-border-light);
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-lg);
+  border-color: var(--cds-semantic-color-stroke-strong);
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -988,6 +1555,10 @@ button, input, select, textarea {
     opacity: 1;
     transform: translateY(0);
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-slide-in { animation: none; }
 }
 
 /* Empty State */
@@ -1151,12 +1722,12 @@ button, input, select, textarea {
   --color-border-subtle: var(--cds-semantic-color-background-subtle);
   --color-ring: var(--cds-semantic-color-stroke-highlight);
   --color-background-primary-solid: var(--cds-semantic-color-interactive-primary-background);
-  --color-background-primary-solid-hover: var(--coop-green-hover);
-  --color-background-primary-solid-active: var(--coop-green-active);
+  --color-background-primary-solid-hover: var(--cds-semantic-color-interactive-primary-background);
+  --color-background-primary-solid-active: var(--cds-semantic-color-interactive-primary-background);
   --color-text-primary-solid: var(--cds-semantic-color-interactive-primary-text);
   --color-background-success-solid: var(--cds-semantic-color-interactive-primary-background);
-  --color-background-success-solid-hover: var(--coop-green-hover);
-  --color-background-success-solid-active: var(--coop-green-active);
+  --color-background-success-solid-hover: var(--cds-semantic-color-interactive-primary-background);
+  --color-background-success-solid-active: var(--cds-semantic-color-interactive-primary-background);
   --color-text-success-solid: var(--cds-semantic-color-interactive-primary-text);
   --color-background-secondary-soft: var(--cds-semantic-color-background-subtle);
   --color-background-secondary-soft-hover: var(--cds-semantic-color-background-strong);
@@ -1186,12 +1757,12 @@ body, .recipe-viewer { font-family: var(--font-sans); background: var(--color-bg
 .rv-brand { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 4px 0 16px; }
 .rv-brand-name { font-size: 28px; font-weight: 700; color: var(--color-text-primary); letter-spacing: -0.02em; }
 .rv-brand-sub { font-size: 14px; color: var(--color-text-secondary); }
-.rv-card-img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: var(--coop-bg-secondary); border-radius: var(--radius-sm-token) var(--radius-sm-token) 0 0; }
-.rv-hero-img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: var(--coop-bg-secondary); border-radius: var(--radius-md-token); }
-.rv-compare-img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: var(--coop-bg-secondary); border-radius: var(--radius-sm-token) var(--radius-sm-token) 0 0; }
+.rv-card-img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: var(--cds-semantic-color-background-subtle); border-radius: var(--cds-border-radius-sm) var(--cds-border-radius-sm) 0 0; }
+.rv-hero-img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: var(--cds-semantic-color-background-subtle); border-radius: var(--cds-border-radius-md); }
+.rv-compare-img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: var(--cds-semantic-color-background-subtle); border-radius: var(--cds-border-radius-sm) var(--cds-border-radius-sm) 0 0; }
 .rv-img-placeholder.rv-card-img, .rv-img-placeholder.rv-compare-img { display: flex; align-items: center; justify-content: center; color: var(--color-text-tertiary); }
 .rv-img-placeholder.rv-hero-img { display: flex; align-items: center; justify-content: center; color: var(--color-text-tertiary); min-height: 180px; }
-.rv-rating-chip { display: inline-flex; align-items: center; gap: var(--spacing-2xsm); background: var(--color-bg-secondary); border: 1px solid var(--color-border-light); border-radius: var(--radius-full); padding: var(--spacing-2xsm) var(--spacing-xsm); font-size: 12px; font-weight: 600; color: var(--color-text-primary); }
+.rv-rating-chip { display: inline-flex; align-items: center; gap: var(--cds-spacing-2xsm); background: var(--color-bg-secondary); border: 1px solid var(--color-border-light); border-radius: var(--cds-border-radius-full); padding: var(--cds-spacing-2xsm) var(--cds-spacing-xsm); font-size: 12px; font-weight: 600; color: var(--color-text-primary); }
 .rv-field { min-width: min(200px, 100%); }
 .rv-hint-xs { min-width: min(300px, 100%); }
 img { max-width: 100%; }

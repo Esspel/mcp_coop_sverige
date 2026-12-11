@@ -51,5 +51,5 @@ export interface TableHeadProps {
 }
 
 export function TableHead({ children, className = '' }: TableHeadProps) {
-  return <th className={`px-4 py-3 font-semibold text-[var(--color-text-primary)] ${className}`}>{children}</th>;
+  return <th scope="col" className={`px-4 py-3 font-semibold text-[var(--color-text-primary)] ${className}`}>{children}</th>;
 }

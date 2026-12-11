@@ -6,7 +6,7 @@ export interface CardProps {
 }
 
 export function Card({ children, className = '' }: CardProps) {
-  return <div className={`bg-[var(--color-bg-card)] rounded-lg border border-[var(--color-border-light)] shadow-[var(--shadow-sm)] ${className}`}>{children}</div>;
+  return <div className={`bg-[var(--color-bg-card)] rounded-[var(--cds-border-radius-md)] border border-[var(--color-border-light)] ${className}`}>{children}</div>;
 }
 
 export interface CardHeaderProps {
@@ -15,7 +15,7 @@ export interface CardHeaderProps {
 }
 
 export function CardHeader({ children, className = '' }: CardHeaderProps) {
-  return <div className={`px-6 py-4 border-b border-[var(--color-border-light)] ${className}`}>{children}</div>;
+  return <div className={`p-[var(--cds-spacing-md)] border-b border-[var(--color-border-light)] ${className}`}>{children}</div>;
 }
 
 export interface CardTitleProps {
@@ -42,5 +42,5 @@ export interface CardContentProps {
 }
 
 export function CardContent({ children, className = '' }: CardContentProps) {
-  return <div className={`px-6 py-4 ${className}`}>{children}</div>;
+  return <div className={`p-[var(--cds-spacing-md)] ${className}`}>{children}</div>;
 }

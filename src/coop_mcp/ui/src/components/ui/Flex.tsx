@@ -23,10 +23,15 @@ export function Flex({
   justify,
   items,
 }: FlexProps) {
+  // Callers pass unitless strings ("2", "3") as Tailwind-scale numbers; a bare
+  // number is invalid CSS, so map 2->8px, 3->12px (CDS xsm/sm). Literal px: the
+  // --cds-spacing-* tokens only exist under html.theme-id26-*, so a var() here
+  // resolves to nothing (gap: normal) whenever the host theme hasn't landed.
+  const gapMap: Record<string, string> = { '2': '8px', '3': '12px' };
   const baseStyle: CSSProperties = {
     display: 'flex',
     flexDirection: direction,
-    gap: typeof gap === 'number' ? `${gap}px` : gap,
+    gap: typeof gap === 'number' ? (gapMap[String(gap)] ?? `${gap}px`) : (gapMap[gap] ?? gap),
     flexWrap: wrap,
     alignItems: align || items,
     justifyContent: justify,

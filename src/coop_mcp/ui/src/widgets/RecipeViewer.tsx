@@ -528,7 +528,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
     if (score === undefined) return null;
     return (
       <Badge color="secondary" variant="soft" size="sm">
-        <Icon name="star" size={12} className="mr-1 text-warning" />
+        <Icon name="star" size={12} className="mr-1" aria-hidden="true" />
         {score.toFixed(1)}
         {present(r.number_of_votes) ? ` (${r.number_of_votes} röster)` : ''}
       </Badge>
@@ -635,16 +635,41 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
             >
               <Flex gap="2" wrap="wrap">
                 <Flex className="flex-1" style={{ minWidth: 'min(280px, 100%)' }} gap="2">
+                  <label htmlFor="rv-search" className="sr-only">Sök recept</label>
                   <Input
+                    id="rv-search"
                     type="search"
                     placeholder="Sök recept (t.ex. tacos, lax, vegetariskt)..."
                     value={searchParams.query ?? ''}
                     onChange={(e) => paramChange('query', e.target.value)}
-                    className="flex-1"
+                    onKeyDown={(e) => {
+                      // CDS SearchField: Escape clears and keeps focus.
+                      if (e.key === 'Escape' && (searchParams.query ?? '') !== '') {
+                        e.preventDefault();
+                        paramChange('query', '');
+                      }
+                    }}
+                    className="flex-1 rv-search-input"
                     size="lg"
-                    startAdornment={<Icons.Search width={20} height={20} />}
+                    startAdornment={<Icons.Search width={20} height={20} aria-hidden="true" />}
                     aria-label="Sök recept"
                   />
+                  {(searchParams.query ?? '') !== '' && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      color="secondary"
+                      size="sm"
+                      aria-label="Rensa sökning"
+                      onClick={(e) => {
+                        paramChange('query', '');
+                        document.getElementById('rv-search')?.focus();
+                        void e;
+                      }}
+                    >
+                      Rensa
+                    </Button>
+                  )}
                   <Button type="submit" size="lg" color="primary" disabled={loading}>
                     Sök
                   </Button>
@@ -797,7 +822,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
           </CardContent>
         </Card>
 
-        <div className="mb-4">
+        <div className="mb-4" aria-live="polite">
           <Text weight="medium" size="lg">
             {!searched
               ? 'Sök efter recept för att se resultat'
@@ -834,7 +859,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
                     <Flex gap="2" wrap="wrap" className="mb-3">
                       {present(cookTimeOf(recipe)) && (
                         <Badge variant="soft" color="secondary" size="sm">
-                          <Icon name="clock" size={12} className="mr-1" />
+                          <Icon name="clock" size={12} className="mr-1" aria-hidden="true" />
                           {formatTime(cookTimeOf(recipe))}
                         </Badge>
                       )}
@@ -843,7 +868,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
                       )}
                       {present(recipe.servings) && (
                         <Badge variant="soft" color="secondary" size="sm">
-                          <Icon name="users" size={12} className="mr-1" />
+                          <Icon name="users" size={12} className="mr-1" aria-hidden="true" />
                           {recipe.servings} portioner
                         </Badge>
                       )}
@@ -976,7 +1001,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
           <Flex gap="2" wrap="wrap">
             {present(detail.servings) && (
               <Badge color="secondary" variant="soft" size="md">
-                <Icon name="users" size={12} className="mr-1" />
+                <Icon name="users" size={12} className="mr-1" aria-hidden="true" />
                 {isScaled && present(originalServings) && Number(originalServings) !== servingsNum
                   ? `${originalServings} → ${currentServings} portioner`
                   : `${detail.servings} portioner`}
@@ -984,7 +1009,7 @@ export function RecipeViewer({ initialTool, initialArgs, initialResult }: Recipe
             )}
             {present(totalTimeOf(detail)) && (
               <Badge color="secondary" variant="soft" size="md">
-                <Icon name="clock" size={12} className="mr-1" />
+                <Icon name="clock" size={12} className="mr-1" aria-hidden="true" />
                 {formatTime(totalTimeOf(detail))}
               </Badge>
             )}

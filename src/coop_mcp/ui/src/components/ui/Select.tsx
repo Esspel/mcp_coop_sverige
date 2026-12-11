@@ -26,11 +26,11 @@ export const SelectTrigger = forwardRef<HTMLButtonElement, SelectTriggerProps>((
       ref={ref}
       type="button"
       disabled={disabled}
-      className={`flex min-h-[44px] items-center justify-between w-full px-4 py-2 text-sm bg-[var(--color-bg-secondary)] text-[var(--color-text-primary)] border border-[var(--color-border-medium)] rounded-md shadow-sm focus-visible:outline-2 focus-visible:outline-[var(--color-border-focus)] disabled:opacity-50 ${className}`}
+      className={`flex min-h-[max(var(--cds-sizing-md),44px)] items-center justify-between w-full px-4 py-2 text-sm bg-[var(--color-bg-secondary)] text-[var(--color-text-primary)] border border-[var(--color-border-medium)] rounded-md focus-visible:outline-2 focus-visible:outline-[var(--color-border-focus)] disabled:opacity-50 ${className}`}
       aria-haspopup="listbox"
     >
       <span>{children || placeholder}</span>
-      <svg className="w-4 h-4 ml-2 text-[var(--color-text-secondary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <svg aria-hidden="true" className="w-4 h-4 ml-2 text-[var(--color-text-secondary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
       </svg>
     </button>
@@ -105,7 +105,7 @@ export const SelectItem = forwardRef<HTMLDivElement, SelectItemProps>(({ childre
       role="option"
       aria-selected={selected}
       aria-disabled={disabled}
-      className={`px-4 py-2 text-sm cursor-pointer hover:bg-[var(--color-bg-tertiary)] disabled:opacity-50 ${selected ? 'bg-[var(--color-bg-tertiary)] text-[var(--coop-green)]' : ''} ${className}`}
+      className={`px-4 py-2 text-sm cursor-pointer hover:bg-[var(--color-bg-tertiary)] disabled:opacity-50 ${selected ? 'bg-[var(--color-bg-tertiary)] text-[var(--cds-semantic-color-text-highlight)]' : ''} ${className}`}
       onClick={handleClick}
     >
       {children}

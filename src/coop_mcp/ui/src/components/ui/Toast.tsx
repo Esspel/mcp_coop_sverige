@@ -10,7 +10,7 @@ export interface ToastProps {
 
 export function Toast({ id, message, type = 'info', duration = 5000, onClose }: ToastProps) {
   const [visible, setVisible] = useState(true);
-  const timeoutRef = useRef<ReturnType<typeof setTimeout>>();
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
     timeoutRef.current = setTimeout(() => {
@@ -24,14 +24,14 @@ export function Toast({ id, message, type = 'info', duration = 5000, onClose }: 
   if (!visible) return null;
 
   const typeClasses = {
-    success: 'bg-[var(--coop-green)] text-white',
+    success: 'bg-[var(--cds-semantic-color-interactive-primary-background)] text-white',
     error: 'bg-[var(--color-danger)] text-white',
     info: 'bg-[var(--color-text-secondary)] text-white',
     warning: 'bg-[var(--color-warning)] text-white',
   };
 
   return (
-    <div className={`flex items-center p-4 rounded-lg shadow-lg ${typeClasses[type]} animate-slide-in`} role="alert">
+    <div className={`flex items-center p-4 rounded-[var(--cds-border-radius-md)] border border-[var(--color-border-light)] ${typeClasses[type]} animate-slide-in`} role="alert">
       <span className="flex-1">{message}</span>
       <button
         onClick={() => onClose(id)}

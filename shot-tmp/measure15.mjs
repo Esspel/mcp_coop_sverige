@@ -1,0 +1,16 @@
+import { chromium } from 'playwright-core';
+import fs from 'node:fs';
+const stub = fs.readFileSync(new URL('./host-stub.js', import.meta.url), 'utf8');
+const browser = await chromium.launch({ executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', args:['--no-sandbox']});
+const page = await browser.newPage({viewport:{width:1280,height:900}});
+page.on('pageerror', e=>console.log('[pageerror]', e.stack?.slice(0,1200)||String(e)));
+page.on('console', m=>{ if(m.type()==='error') console.log('[console.error]', m.text().slice(0,600)); });
+await page.addInitScript(stub);
+await page.goto('http://127.0.0.1:4173/?tool=search_recipes&theme=light',{waitUntil:'networkidle',timeout:30000}).catch(()=>{});
+await page.waitForTimeout(2200);
+console.log('before click text:', (await page.evaluate(()=>document.body.innerText)).slice(0,200).replace(/\n/g,' | '));
+await page.getByRole('button',{name:/Visa filter/}).first().click().catch(e=>console.log('click fail',e.message));
+await page.waitForTimeout(1500);
+console.log('after click text:', (await page.evaluate(()=>document.body.innerText)).slice(0,500).replace(/\n/g,' | '));
+console.log('root html:', await page.evaluate(()=>document.getElementById('root')?.innerHTML.slice(0,400)));
+await browser.close();
