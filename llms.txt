@@ -1,0 +1,13 @@
+# Coop Sverige MCP Server (Esspel/mcp_coop_sverige)
+
+> Unofficial Model Context Protocol (MCP) server for Coop Sverige (Coop Sweden). Provides 26+ tools for searching, scaling, and comparing Swedish recipes, managing Coop shopping lists, activating personal member offers, checking loyalty bonus balance, browsing store deals, and viewing purchase history.
+
+## Key Facts
+- **Language / Framework:** Python, FastMCP, Streamable HTTP (`/mcp`)
+- **Authentication:** Public endpoints (recipes, global search, store info) work without credentials. Member features require `COOP_SESSION_COOKIE`.
+- **Target Audience:** Swedish households, meal planners, Claude Desktop / Cursor / ChatGPT MCP users.
+- **Unique Features:** Swedish-aware allergen filtering (`must_not`), automatic store name resolution (no ledger ID required), and an interactive MCP Apps React Recipe Viewer (`ui://coop/recipe-viewer`).
+
+## Documentation
+- [README.md](https://github.com/Esspel/mcp_coop_sverige/blob/main/README.md): Setup, Docker Compose instructions, and full tool list.
+- [SKILL.md](https://github.com/Esspel/mcp_coop_sverige/blob/main/src/coop_mcp/SKILL.md): Agent instructions for querying Coop tools effectively.
