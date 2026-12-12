@@ -41,15 +41,43 @@ def _parse_minutes(value: Any) -> int | None:
     return int(float(bare.group(1).replace(",", "."))) if bare else None
 
 
+def _to_float(value: Any) -> float | None:
+    """Numeric parse accepting Swedish comma decimals and numeric strings."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str) and value.strip():
+        try:
+            return float(value.strip().replace(",", "."))
+        except ValueError:
+            return None
+    return None
+
+
 def _item_rating(item: dict[str, Any]) -> float | None:
     """Rating where 0/missing votes mean unrated (None), never a low score."""
-    raw = item.get("averageRating", item.get("average_rating", item.get("rating")))
-    votes = item.get("number_of_votes", item.get("numberOfVotes"))
+    raw = _to_float(item.get("averageRating", item.get("average_rating", item.get("rating"))))
+    votes = _to_float(item.get("number_of_votes", item.get("numberOfVotes")))
     if votes == 0:
         return None
-    if isinstance(raw, (int, float)) and raw > 0:
-        return float(raw)
+    if raw is not None and raw > 0:
+        return raw
     return None
+
+
+def _swedish_key(text: str) -> tuple[int, ...]:
+    """Swedish collation order: a-z, then å, ä, ö (v and w equivalent)."""
+    order = {c: i for i, c in enumerate("abcdefghijklmnopqrstuvwxyz")}
+    order.update({"å": 26, "ä": 27, "ö": 28, "w": 21})  # w collates as v
+    return tuple(order.get(c, 100 + ord(c)) for c in text)
+
+
+def _name_sort_key(item: dict[str, Any]) -> tuple[int, tuple[int, ...], str, str]:
+    name = _norm_term(str(item.get("name") or ""))
+    # Missing names last in BOTH directions: caller pairs this with reverse
+    # on the value part only via two-pass sort (see search_recipes).
+    return (0 if name else 1, _swedish_key(name), name, str(item.get("id") or ""))
 
 
 def _item_time_minutes(item: dict[str, Any]) -> int | None:
@@ -78,7 +106,51 @@ _INGREDIENT_ALIASES: dict[str, frozenset[str]] = {
     "köttfärs": frozenset({"köttfärs", "nötfärs", "lammfärs", "fläskfärs", "kalkonfärs"}),
     "vitlök": frozenset({"vitlök", "vitlöksklyfta", "vitlöksklyftor", "vitlökspulver", "vitlöksås", "vitlökssås"}),
     "lök": frozenset({"lök", "gul lök", "röd lök", "rödlök", "gula lökar", "röda lökar", "rödlökar", "schalottenlök", "schalottenlökar", "purjolök", "purjolökar", "salladslök", "salladslökar"}),
+    # Generic nut needles expand to the nut family (incl. suffix compounds);
+    # specific nuts still match via the prefix/plural rules below.
+    "nötter": frozenset(
+        {
+            "mandel",
+            "mandlar",
+            "mandelmjöl",
+            "kastanj",
+            "kastanjer",
+            "jordnöt",
+            "jordnötter",
+            "jordnötssmör",
+            "hasselnöt",
+            "hasselnötter",
+            "valnöt",
+            "valnötter",
+            "cashewnöt",
+            "cashewnötter",
+            "pekannöt",
+            "pekannötter",
+            "pistagenöt",
+            "pistagenötter",
+            "pinjenöt",
+            "pinjenötter",
+            "paranöt",
+            "paranötter",
+        }
+    ),
+    # Cow's-milk compounds only; plant milks are a denylist in _term_matches.
+    "mjölk": frozenset({"mjölk", "filmjölk", "surmjölk", "lättmjölk", "standardmjölk", "minimjölk", "helmjölk", "mjölken"}),
 }
+
+_NUT_HEADS = ("jordnöt", "hasselnöt", "valnöt", "cashew", "pekannöt", "pistagenöt", "paranöt", "pinjenöt", "nöt")
+_PLANT_MILK_PREFIXES = ("havre", "soja", "kokos", "mandel", "ris", "cashew")
+_PLANT_MILKS = frozenset({"havremjölk", "sojamjölk", "kokosmjölk", "mandelmjölk", "rismjölk", "cashewmjölk", "växtdryck", "havredryck", "sojadryck"})
+_NOT_NUTS = frozenset({"muskatnöt", "kokosnöt", "muskat"})
+_PLURAL_SUFFIXES = ("arna", "erna", "orna", "ar", "er", "or", "en", "et")
+
+
+def _stem(word: str) -> str:
+    for suf in _PLURAL_SUFFIXES:
+        if word.endswith(suf) and len(word) - len(suf) >= 3:
+            return word[: -len(suf)]
+    return word
+
 
 # Head nouns that are not ingredients by themselves: "nöt" must not match
 # "valnötter"/"muskatnöt" (those are nuts/spice, not beef).
@@ -96,23 +168,52 @@ def _term_matches(needle: str, candidate: str) -> bool:
     c = _norm_term(candidate)
     if not n or not c:
         return False
+    # False friends first: spice/coconut are not nuts; plant milks are not cow's milk.
+    if c.split()[-1] in _NOT_NUTS or c in _PLANT_MILKS:
+        return False
+    if n == "mjölk" and (c.startswith(_PLANT_MILK_PREFIXES) and c.endswith("mjölk")):
+        return False
     if n in _BARE_NOUNS:
         return n == c
     if c == n:
         return True
-    # compound / multi-word head: needle is a prefix word or the last word
+    if c in _INGREDIENT_ALIASES.get(n, frozenset()) or n in _INGREDIENT_ALIASES.get(c, frozenset()):
+        return True
+    # Nut family: generic nut needle matches candidates built on a nut head
+    # (suffix compounds like jordnötter, prefix compounds like nötterkross).
+    if n in ("nötter", "nöt", "mandlar"):
+        head = c.replace(" ", "")
+        if n == "mandlar":
+            if "mandel" in head and "mjölk" not in head:
+                return True
+        elif any(h in head for h in _NUT_HEADS if h != "nöt") or "nötter" in head:
+            # nut compounds only: jordnötter/valnötskross/blandade nötter.
+            # NOT nötfärs/nötkött (beef) — the bare "nöt" prefix is meat here.
+            return True
+    if n == "mjölk":
+        # cow's-milk compounds: mjölk* prefix or *mjölk suffix (filmjölk...),
+        # plant milks already excluded above. Derived dairy never matches.
+        if "mjölk" in c and not c.startswith(_PLANT_MILK_PREFIXES):
+            return True
     words = c.split()
     if len(words) == 1:
+        # plural/inflection symmetry: tomater <-> tomat, kycklingar <-> kycklingfilé
+        if _stem(c) == _stem(n) or c.startswith(_stem(n)) and len(c) > len(_stem(n)) and (c[len(_stem(n))].isalpha() or c[len(_stem(n))] in "éè"):
+            return True
+        # suffix compounds ending in the needle/stem: tomater <-> körsbärstomater
+        if c.endswith(n) or c.endswith(_stem(n)):
+            return True
         if c.startswith(n) and len(c) > len(n):
             rest = c[len(n) :]
-            # allow head inflections: filé, färs, klyfta/... (compound continues the word)
             return rest[0].isalpha() or rest[0] in "éè"
     else:
         if n == words[-1] or n == " ".join(words[-2:]):
             return True
         if n in words:
             return True
-    return c in _INGREDIENT_ALIASES.get(n, frozenset()) or n in _INGREDIENT_ALIASES.get(c, frozenset())
+        if any(_term_matches(n, w) for w in words):
+            return True
+    return False
 
 
 def _item_text(item: dict[str, Any]) -> str:
@@ -192,8 +293,14 @@ def _cond_match(item: dict[str, Any], cond: str | dict[str, Any]) -> bool:
         if field == "ingredients":
             return any(_term_matches(value, v) for v in values)
         return any(_norm_term(v) == needle or _term_matches(value, v) for v in values)
-    # free text: name + categories + ingredients (documented broad fallback)
-    return any(_term_matches(value, v) for v in _field_values(item, "name") + _field_values(item, "categories") + _field_values(item, "ingredients")) or needle in _norm_term(_item_text(item))
+    # free text: name + categories + ingredients via the same Swedish-aware
+    # matcher (no raw-substring bypass: bare "nöt" must not hit "valnötter").
+    values = _field_values(item, "name") + _field_values(item, "categories") + _field_values(item, "ingredients")
+    if any(_term_matches(value, v) for v in values):
+        return True
+    # multi-word phrases only (single words must go through _term_matches,
+    # never raw substring — that is what let bare "nöt" hit "valnötter")
+    return " " in needle and any(needle in _norm_term(v) for v in values)
 
 
 def _facet_group_values(data: dict[str, Any], label: str) -> list[str]:
@@ -305,6 +412,7 @@ class CoopAsyncClient:
         must_not: list[str | dict[str, Any]] | None = None,
         sort_by: str | None = None,
         exclude_ids: list[int | str] | None = None,
+        sort_direction: str | None = None,
         page_size: int = 100,
         max_pages: int | None = None,
     ) -> dict[str, Any]:
@@ -520,19 +628,68 @@ class CoopAsyncClient:
             _apply("min_rating", None, lambda it: (r := _item_rating(it)) is not None and r >= min_rating)
         _apply("must", must, None)
         _apply("should", should, None)
+
+        # must_not diagnostics: capture ingredient-field matches before removal
+        # so clients see WHY recipes were excluded (ICA leaves them in results;
+        # Coop removes them AND reports them). Capped at 50 entries.
+        exclusion_matches: list[dict[str, Any]] = []
+        excluded_count = 0
+        recipes_without_ingredient_data = 0
+        must_not_conds = clean(must_not) or []
+        if must_not_conds:
+            ing_terms: list[str] = []
+            for cond in must_not_conds:
+                _f = cond.get("field") or cond.get("attribute") or cond.get("attributeName") if isinstance(cond, dict) else None
+                if _f == "ingredients":
+                    _v = cond.get("value") or cond.get("values") or cond.get("item") or cond.get("name")
+                    ing_terms.extend(_v if isinstance(_v, list) else ([_v] if isinstance(_v, str) else []))
+            for it in items:
+                ing_names = _field_values(it, "ingredients")
+                if ing_terms and not ing_names:
+                    recipes_without_ingredient_data += 1
+                matched_terms = [t for t in ing_terms if any(_term_matches(t, v) for v in ing_names)]
+                if matched_terms:
+                    excluded_count += 1
+                    matched_ings = sorted({v for t in matched_terms for v in ing_names if _term_matches(t, v)})
+                    if len(exclusion_matches) < 50:
+                        exclusion_matches.append({"recipe_id": it.get("id"), "name": it.get("name"), "matched_terms": matched_terms, "matched_ingredients": matched_ings})
         _apply("must_not", must_not, None)
         if exclude_ids:
             excluded = {str(i) for i in exclude_ids}
             _apply("exclude_ids", exclude_ids, lambda it: str(it.get("id")) not in excluded)
 
-        if sort_by not in (None, "rating", "cooking_time", "time", "name"):
-            raise ValueError(f"Unknown sort_by: {sort_by!r} (expected rating|cooking_time|time|name)")
-        if sort_by == "rating":
-            items = sorted(items, key=lambda it: (_item_rating(it) is None, -(_item_rating(it) or 0)))
-        elif sort_by in ("cooking_time", "time"):
-            items = sorted(items, key=lambda it: (_item_time_minutes(it) is None, _item_time_minutes(it) or 0))
-        elif sort_by == "name":
-            items = sorted(items, key=lambda it: str(it.get("name") or "").lower())
+        if sort_by not in (None, "rating", "cooking_time", "time", "name", "relevance"):
+            raise ValueError(f"Unknown sort_by: {sort_by!r} (expected rating|cooking_time|time|name|relevance)")
+        if sort_direction not in (None, "asc", "desc"):
+            raise ValueError(f"Unknown sort_direction: {sort_direction!r} (expected asc|desc)")
+        active_field = None if sort_by in (None, "relevance") else ("cooking_time" if sort_by == "time" else sort_by)
+        _default_dir = {"rating": "desc", "cooking_time": "asc", "name": "asc"}.get(active_field or "", "asc")
+        active_direction = sort_direction or _default_dir
+
+        def _value_desc(lst: list[dict[str, Any]], value_fn: Any) -> None:
+            # Two-pass: tiebreak (name, id) ascending first, then value.
+            # Python's sort is stable, so `reverse` flips only the value
+            # pass — equal values keep deterministic name/id order.
+            lst.sort(key=lambda it: (_swedish_key(_norm_term(str(it.get("name") or ""))), str(it.get("id") or "")))
+            lst.sort(key=lambda it: value_fn(it) or 0, reverse=(active_direction == "desc"))
+
+        if active_field == "rating":
+            rated = [it for it in items if _item_rating(it) is not None]
+            unrated = [it for it in items if _item_rating(it) is None]
+            _value_desc(rated, _item_rating)
+            items = rated + unrated
+        elif active_field == "cooking_time":
+            known = [it for it in items if _item_time_minutes(it) is not None]
+            unknown = [it for it in items if _item_time_minutes(it) is None]
+            _value_desc(known, _item_time_minutes)
+            items = known + unknown
+        elif active_field == "name":
+            named = [it for it in items if str(it.get("name") or "").strip()]
+            unnamed = [it for it in items if not str(it.get("name") or "").strip()]
+            named.sort(key=lambda it: str(it.get("id") or ""))
+            named.sort(key=lambda it: _swedish_key(_norm_term(str(it.get("name") or ""))), reverse=(active_direction == "desc"))
+            items = named + unnamed
+        active_sort = {"field": active_field or "relevance", "direction": active_direction if active_field else None}
 
         filtered_count = len(items)
         if limit is None:
@@ -564,6 +721,26 @@ class CoopAsyncClient:
                 "filter_counts": filter_counts,
                 "pagination_complete": pagination_complete,
                 "pagination_error": pagination_error,
+                "active_sort": active_sort,
+                "active_filters": {
+                    "ingredients": ingredients,
+                    "meal_type": meal_type,
+                    "difficulty": difficulty,
+                    "special_diet": special_diet,
+                    "max_time_minutes": max_time_minutes,
+                    "min_rating": min_rating,
+                    "must": must,
+                    "should": should,
+                    "must_not": must_not,
+                    "exclude_ids": exclude_ids,
+                    "category": category,
+                    "query": query,
+                },
+                "exclusion_matches": exclusion_matches,
+                "excluded_count": excluded_count,
+                "exclusion_truncated": excluded_count > len(exclusion_matches),
+                "excluded_terms_still_present": (sorted({t for t in ing_terms if any(_cond_match(it, {"field": "ingredients", "value": t}) for it in items)}) if must_not_conds else []),
+                "recipes_without_ingredient_data": recipes_without_ingredient_data,
             }
         }
 

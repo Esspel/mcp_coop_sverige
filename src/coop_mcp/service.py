@@ -219,6 +219,7 @@ async def search_recipes(
     should: list[str | dict[str, Any]] | None = None,
     must_not: list[str | dict[str, Any]] | None = None,
     exclude_ids: list[int | str] | None = None,
+    sort_direction: str | None = None,
 ) -> dict[str, Any]:
     """Search recipes using the Coop API."""
     client = get_client()
@@ -232,6 +233,7 @@ async def search_recipes(
         special_diet=special_diet,
         limit=limit if limit is not None else 20,
         sort_by=sort_by,
+        sort_direction=sort_direction,
         ingredients=ingredients,
         must=must,
         should=should,
@@ -367,7 +369,18 @@ async def get_recipe_ingredients(
     detail_dict = await _fetch_detail(recipe_id, url)
 
     ingredients = parse_ingredients(_detail_ingredients(detail_dict))
-    return {"ingredients": [ingredient_to_dict(ing) for ing in ingredients]}
+    out: dict[str, Any] = {"ingredients": [ingredient_to_dict(ing) for ing in ingredients]}
+    parts = detail_dict.get("recipePart") or detail_dict.get("parts") or []
+    if isinstance(parts, list) and parts:
+        groups = []
+        for part in parts:
+            part_dict = _plain(part) if not isinstance(part, dict) else part
+            part_ings = part_dict.get("ingredients") or []
+            if part_ings:
+                groups.append({"name": str(part_dict.get("name") or ""), "ingredients": [ingredient_to_dict(i) for i in parse_ingredients(part_ings)]})
+        if groups:
+            out["ingredient_groups"] = groups
+    return out
 
 
 async def get_recipe_scaled_ingredients(
@@ -423,18 +436,18 @@ async def scale_recipe(
                 scaled_groups.append(
                     {
                         "name": str(part_dict.get("name") or ""),
-                        "ingredients": [ingredient_to_dict(i) for i in scale_parsed_ingredients(parse_ingredients(part_ings), original_servings, servings)],
+                        "ingredients": [ingredient_to_dict(i, scaled=i) for i in scale_parsed_ingredients(parse_ingredients(part_ings), original_servings, servings)],
                     }
                 )
     if not scaled_groups:
-        scaled_groups = [{"name": "", "ingredients": [ingredient_to_dict(ing) for ing in scaled]}]
+        scaled_groups = [{"name": "", "ingredients": [ingredient_to_dict(ing, scaled=ing) for ing in scaled]}]
 
     return {
         "recipe_id": detail_dict.get("externalId") or detail_dict.get("external_id") or detail_dict.get("id") or detail_dict.get("recipe_id"),
         "name": detail_dict.get("name") or detail_dict.get("title"),
         "original_servings": original_servings,
         "target_servings": servings,
-        "scaled_ingredients": [ingredient_to_dict(ing) for ing in scaled],
+        "scaled_ingredients": [ingredient_to_dict(ing, scaled=ing) for ing in scaled],
         "scaled_ingredient_groups": scaled_groups,
     }
 
@@ -1072,6 +1085,13 @@ def _normalize_search_response(data: dict[str, Any]) -> dict[str, Any]:
         "filter_counts": results.get("filter_counts") if isinstance(results.get("filter_counts"), dict) else {},
         "pagination_complete": results.get("pagination_complete") if isinstance(results.get("pagination_complete"), bool) else not count_is_partial,
         "pagination_error": results.get("pagination_error"),
+        "active_sort": results.get("active_sort"),
+        "active_filters": results.get("active_filters") or {},
+        "exclusion_matches": results.get("exclusion_matches") or [],
+        "excluded_count": results.get("excluded_count") if isinstance(results.get("excluded_count"), int) else 0,
+        "exclusion_truncated": bool(results.get("exclusion_truncated")),
+        "excluded_terms_still_present": results.get("excluded_terms_still_present") or [],
+        "recipes_without_ingredient_data": results.get("recipes_without_ingredient_data") if isinstance(results.get("recipes_without_ingredient_data"), int) else 0,
         # Legacy aliases: total == upstream_total (never match count);
         # returned == len(final recipes) (post-filter, post-limit).
         "total": total,
@@ -1153,6 +1173,11 @@ def _normalize_detail_response(detail: Any) -> dict[str, Any]:
             nutrition[public] = value
     _kcal_raw = _get(d, "energyValueKcal", "caloriesPerServing", "calories")
     _servings_n = servings if isinstance(servings, (int, float)) and servings and servings > 0 else None
+    if _servings_n is None and isinstance(servings, str):
+        try:
+            _servings_n = parse_servings(servings)
+        except ValueError:
+            _servings_n = None
     if isinstance(_kcal_raw, (int, float)) and _kcal_raw and _servings_n:
         nutrition["calories_per_serving"] = round(_kcal_raw / _servings_n)
     _climate = _climate_kg(_get(d, "climateImpactKg", "climate_impact_kg"))

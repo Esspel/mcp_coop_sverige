@@ -145,19 +145,24 @@ Server runs on `0.0.0.0:8000` with MCP endpoint at `/mcp` (or `MCP_API_PATH`).
 ## Filter Semantics (Recipe Search)
 
 Upstream Coop search supports only `query` + `category` server-side; all
-other filters are applied client-side to the returned page.
+other filters are applied client-side — but over **all fetched pages**
+(upstream `results.count` paginated via skip/take, deduped by id), not just
+the first page. Unless `count_is_partial`/`pagination_complete` says
+otherwise, filtering covers the complete result set for the query/category.
 
 - **ingredients**: OR — recipe contains at least one listed ingredient
 - **category / meal_type / difficulty / special_diet**: matched against the recipe's flat `categories` list; OR within a group, AND across groups
 - **must**: AND — all `{field, value}` conditions must match (`field`: `ingredients` | `categories` | `name`)
 - **should**: OR — at least one must match (excludes none-matching)
-- **must_not**: NOT — exclude matches (use for concrete foods, e.g. `{field: "ingredients", value: "svamp"}`)
+- **must_not**: NOT — matches are removed from the final results, and reported in `exclusion_matches` (capped at 50; `excluded_count` is the true total, `exclusion_truncated` flags the cap, `excluded_terms_still_present` must be empty). Use for concrete foods, e.g. `{field: "ingredients", value: "svamp"}`. Swedish-aware: `nötter` matches the nut family (`jordnötter`, `valnötter`, `mandlar`), bare `nöt` does not match `valnötter`/`muskatnöt`; `mjölk` matches cow's-milk compounds (`filmjölk`) but not plant milks (`havremjölk`) or derived dairy (`grädde`/`ost` are separate terms). Recipes with no ingredient data are counted in `recipes_without_ingredient_data` — missing data is not proof of safety.
 - **exclude_ids**: hide already-shown recipe ids (refinement / meal-plan replacement)
-- **Response**: `total` = upstream match count, `returned` = recipes actually returned
+- **sort_by**: `rating` | `cooking_time` | `name` | `relevance`, plus optional `sort_direction` (`asc`/`desc`; defaults rating desc, time/name asc). Unrated/unknown-time/missing-name always sort last; `active_sort`/`active_filters` echo what was applied.
+- **Response**: `upstream_total` = Coop catalogue count for `query`/`category`, `returned_count` = fetched before filtering, `filtered_count` = matches after filtering before `limit`; legacy `total` = `upstream_total`, `returned` = recipes in the response.
 
 Dietary labels (in `special_diet`) are not ingredient guarantees: matching
-is substring-based on structured fields, so always verify the full
-ingredient list for allergies. Rating `0`/missing votes means *unrated*.
+runs on structured ingredient names (which cannot see hidden ingredients in
+sauces/stocks), so always verify the full ingredient list for allergies.
+Rating `0`/missing votes means *unrated*.
 See `docs/CONTEXT.md` for the full semantics and meal-planning guidance.
 
 ## Scale Recipe

@@ -272,14 +272,24 @@ async def health_check(request: Request) -> JSONResponse:
         "must/should/must_not items are objects {field, value} (field: ingredients|categories|name; plain strings = free text) or {field, values}. "
         "Only query+category are server-side at Coop; all other filters run client-side over ALL fetched pages (all upstream pages per results.count, deduped by id), "
         "so empty results mean no match in the full set (unless count_is_partial=true). Ingredient matching is Swedish-aware "
-        "(case/whitespace/Unicode-folded, compound heads vitlök→vitlöksklyfta, plurals, explicit aliases: nötkött also matches "
-        "nötfärs/entrecôte/lövbiff/oxfilé; bare 'nöt' never matches valnötter; categories never match as ingredients). "
-        "Dietary labels go in special_diet; concrete excluded foods in must_not[{field:ingredients}]. Never claim allergen-free. "
+        "(case/whitespace/Unicode-folded, compound heads vitlök→vitlöksklyfta, plurals symmetric, explicit aliases: nötkött also matches "
+        "nötfärs/entrecôte/lövbiff/oxfilé; bare 'nöt' never matches valnötter/muskatnöt but 'nötter' matches the nut family "
+        "jordnötter/valnötter/mandlar etc.; 'mjölk' matches cow's-milk compounds (filmjölk, mjölkdryck) but NOT plant milks "
+        "(havremjölk/kokosmjölk) nor derived dairy (grädde/ost/smör are separate terms); categories never match as ingredients). "
+        "Dietary labels go in special_diet; concrete excluded foods in must_not[{field:ingredients}]. Never claim allergen-free: "
+        "hidden/derived ingredients in sauces/stocks cannot be detected, and recipes_without_ingredient_data counts recipes "
+        "with no ingredient data to check (missing data is NOT proof of safety). "
+        "exclusion_matches (capped at 50) lists recipes removed by must_not ingredient conditions with matched_terms/"
+        "matched_ingredients; excluded_count is the true total, exclusion_truncated flags the cap, and "
+        "excluded_terms_still_present must be empty (excluded recipes are removed, unlike servers that leave them in results). "
         "Response counts: upstream_total=Coop catalogue count, returned_count=fetched before filtering, "
         "filtered_count=matches after filtering before limit, count_is_partial=true when retrieval was incomplete "
         "(pages_fetched/duplicates_removed/filter_counts/pagination_complete/pagination_error give the detail); "
         "legacy total=upstream_total, returned=len(final recipes). Unknown sort_by is rejected. "
-        "exclude_ids hides already-shown recipes. sort_by: rating|cooking_time|name (rating 0/null = unrated). "
+        "exclude_ids hides already-shown recipes. sort_by: rating|cooking_time|name|relevance; "
+        "sort_direction: asc|desc (defaults rating=desc, cooking_time/name=asc, relevance=upstream order; "
+        "unrated/unknown-time/missing-name always last; ties by name then id). "
+        "active_sort/active_filters echo the applied sort and filters. Unknown sort_by/sort_direction is rejected. "
         "Shows interactive search UI in MCP Apps hosts. Use get_recipe_filters for valid values before filtering."
     ),
     meta=RECIPE_VIEWER_UI_META,
@@ -299,6 +309,7 @@ async def search_recipes(
     should: list[str | dict[str, Any]] | None = None,
     must_not: list[str | dict[str, Any]] | None = None,
     exclude_ids: list[int | str] | None = None,
+    sort_direction: str | None = None,
 ) -> dict[str, Any]:
 
     if query and len(query) > 200:
@@ -324,10 +335,13 @@ async def search_recipes(
             should=should,
             must_not=must_not,
             exclude_ids=exclude_ids,
+            sort_direction=sort_direction,
         )
         return result
     except CoopAPIError as e:
         logger.error("Coop API error in search_recipes: %s", e)
+        return {"error": str(e)}
+    except ValueError as e:
         return {"error": str(e)}
     except Exception:
         logger.exception("Unexpected error in search_recipes")
