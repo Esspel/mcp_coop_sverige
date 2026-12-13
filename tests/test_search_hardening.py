@@ -47,6 +47,22 @@ def test_milk_family_precise():
         assert not _term_matches("mjölk", cand), cand
 
 
+def test_security_review_bypasses_closed():
+    # kokosnötter must not match generic nut exclusion (coconut != tree nuts here)
+    assert not _term_matches("nötter", "kokosnötter")
+    assert not _term_matches("nötter", "muskatnötspulver")
+    # "mjölkfri" products are free-from, not cow's milk
+    assert not _term_matches("mjölk", "mjölkfri havredryck")
+    assert not _term_matches("mjölk", "mjölkfritt")
+    # head nouns compound-match: excluding kött/färs/filé must catch compounds
+    assert _term_matches("kött", "köttfärs")
+    assert _term_matches("kött", "nötkött")
+    assert _term_matches("färs", "nötfärs")
+    assert _term_matches("filé", "kycklingfilé")
+    # but bare nöt stays exact-only (documented: use nötter/nötkött)
+    assert not _term_matches("nöt", "nötfärs")
+
+
 def test_plural_symmetry():
     assert _term_matches("tomater", "tomat")
     assert _term_matches("tomater", "körsbärstomater")

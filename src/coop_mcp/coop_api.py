@@ -152,9 +152,11 @@ def _stem(word: str) -> str:
     return word
 
 
-# Head nouns that are not ingredients by themselves: "nöt" must not match
-# "valnötter"/"muskatnöt" (those are nuts/spice, not beef).
-_BARE_NOUNS = {"nöt", "kött", "färs", "filé"}
+# Head noun that is not an ingredient by itself: "nöt" must not match
+# "valnötter"/"muskatnöt" (nuts/spice) nor "nötfärs" (beef). The other
+# head nouns ("kött"/"färs"/"filé") compound-match normally: köttfärs,
+# nötfärs, kycklingfilé are exactly what excluding them should catch.
+_BARE_NOUNS = {"nöt"}
 
 
 def _term_matches(needle: str, candidate: str) -> bool:
@@ -168,20 +170,27 @@ def _term_matches(needle: str, candidate: str) -> bool:
     c = _norm_term(candidate)
     if not n or not c:
         return False
-    # False friends first: spice/coconut are not nuts; plant milks are not cow's milk.
-    if c.split()[-1] in _NOT_NUTS or c in _PLANT_MILKS:
+    if c == n:
+        return True
+    # False friends first: spice/coconut are not nuts. Check every word and
+    # compound forms (kokosnötter, muskatnötspulver) — exact membership leaks.
+    # Exempt a needle that itself names the false friend (exclude kokosnöt).
+    if n not in _NOT_NUTS and any(w.startswith(x) for w in c.split() for x in _NOT_NUTS if x != n):
+        return False
+    if n == "nötter" and "kokosnöt" in c.replace(" ", ""):
+        return False
+    # Plant milks / "mjölkfri" products are not cow's milk (any word).
+    if n == "mjölk" and any(w in _PLANT_MILKS or "mjölkf" in w or "mjölkfri" in w for w in c.split()):
         return False
     if n == "mjölk" and (c.startswith(_PLANT_MILK_PREFIXES) and c.endswith("mjölk")):
         return False
     if n in _BARE_NOUNS:
         return n == c
-    if c == n:
-        return True
     if c in _INGREDIENT_ALIASES.get(n, frozenset()) or n in _INGREDIENT_ALIASES.get(c, frozenset()):
         return True
     # Nut family: generic nut needle matches candidates built on a nut head
     # (suffix compounds like jordnötter, prefix compounds like nötterkross).
-    if n in ("nötter", "nöt", "mandlar"):
+    if n in ("nötter", "mandlar"):
         head = c.replace(" ", "")
         if n == "mandlar":
             if "mandel" in head and "mjölk" not in head:
@@ -189,12 +198,16 @@ def _term_matches(needle: str, candidate: str) -> bool:
         elif any(h in head for h in _NUT_HEADS if h != "nöt") or "nötter" in head:
             # nut compounds only: jordnötter/valnötskross/blandade nötter.
             # NOT nötfärs/nötkött (beef) — the bare "nöt" prefix is meat here.
+            # Generic needles return here: prefix/suffix rules below must
+            # not re-match false friends (kokosnötter, muskatnöt...).
             return True
+        return False
     if n == "mjölk":
         # cow's-milk compounds: mjölk* prefix or *mjölk suffix (filmjölk...),
         # plant milks already excluded above. Derived dairy never matches.
-        if "mjölk" in c and not c.startswith(_PLANT_MILK_PREFIXES):
-            return True
+        # Generic needle returns here too: prefix/suffix rules below must
+        # not re-match mjölkfri/plant compounds by the back door.
+        return "mjölk" in c and not c.startswith(_PLANT_MILK_PREFIXES) and "mjölkf" not in c
     words = c.split()
     if len(words) == 1:
         # plural/inflection symmetry: tomater <-> tomat, kycklingar <-> kycklingfilé
