@@ -355,6 +355,14 @@ def _to_dict(obj: Any) -> dict[str, Any]:
     return {}
 
 
+def _to_dict_or(item: Any) -> dict[str, Any]:
+    """_to_dict, falling back to the item itself when it is already a dict-less raw value."""
+    result = _to_dict(item)
+    if result:
+        return result
+    return item if isinstance(item, dict) else {}
+
+
 class CoopAsyncClient:
     """Wrapper providing the interface expected by the MCP service layer.
 
@@ -961,16 +969,16 @@ class CoopAsyncClient:
         client = await self._ensure_client()
         result = await client.get_stores_by_coordinates(latitude, longitude)
         if isinstance(result, list):
-            return [item.model_dump() if hasattr(item, "model_dump") else item for item in result]  # type: ignore
+            return [_to_dict_or(item) for item in result]
         return []
 
-    async def get_store_info(self, ledger_account_number: str | int) -> dict[str, Any]:
+    async def get_store_info(self, ledger_account_number: str | int, *, include_flyers: bool = False) -> dict[str, Any]:
         """Get store info using public endpoint. Requires 6-digit ledgerAccountNumber."""
         ledger = str(ledger_account_number).strip()
         if not (ledger.isdigit() and len(ledger) == 6):
             raise CoopAPIError(f"ledgerAccountNumber must be six digits, got {ledger_account_number!r}")
         client = await self._ensure_client()
-        return _to_dict(await client.get_store_info(ledger))
+        return _to_dict(await client.get_store_info(ledger, include_flyers=include_flyers))
 
     async def get_sorting_groups(self, store_ledger_account_number: str | int) -> list[dict[str, Any]]:
         """Get sorting groups for a store. Requires 6-digit ledger account number."""
@@ -1013,7 +1021,7 @@ class CoopAsyncClient:
         client = await self._ensure_client()
         result = await client.get_shopping_lists()
         if isinstance(result, list):
-            return [item.model_dump() if hasattr(item, "model_dump") else item for item in result]  # type: ignore
+            return [_to_dict_or(item) for item in result]
         return []
 
     async def create_shopping_list(self, name: str) -> dict[str, Any]:
@@ -1089,7 +1097,7 @@ class CoopAsyncClient:
         client = await self._ensure_client()
         result = await client.get_personal_offers(store_ledger=store_ledger)
         if isinstance(result, list):
-            return [item.model_dump() if hasattr(item, "model_dump") else item for item in result]  # type: ignore
+            return [_to_dict_or(item) for item in result]
         return []
 
     async def activate_offer(self, identifier: str) -> dict[str, Any]:
@@ -1147,5 +1155,321 @@ class CoopAsyncClient:
         client = await self._ensure_client()
         result = await client.get_favorite_stores()
         if isinstance(result, list):
-            return [item.model_dump() if hasattr(item, "model_dump") else item for item in result]  # type: ignore
+            return [_to_dict_or(item) for item in result]
         return []
+
+    # --- Extended loyalty / account (requires session cookie) ---
+
+    async def get_household(self) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_household())
+
+    async def get_associations(self) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_associations())
+
+    async def get_eligible_for_points(self) -> bool:
+        client = await self._ensure_client()
+        return bool(await client.get_eligible_for_points())
+
+    async def get_points_matrix(self, levels: int = 5) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_points_matrix(levels=levels))
+
+    async def get_expiring_points(self, year: int) -> list[dict[str, Any]]:
+        client = await self._ensure_client()
+        result = await client.get_expiring_points(year)
+        return [_to_dict_or(item) for item in result] if isinstance(result, list) else []
+
+    async def get_monthly_earnings(self, year: int, month: int) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_monthly_earnings(year, month))
+
+    async def get_previous_summary(self) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_previous_summary())
+
+    async def get_timeline_summary(self) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_timeline_summary())
+
+    async def get_consumption(self) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_consumption())
+
+    async def get_consumption_peer(self) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_consumption_peer())
+
+    async def get_health_summary(self) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_health_summary())
+
+    async def get_voucher_details(self, code: str) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_voucher_details(code))
+
+    async def get_point_transactions(self, *, from_date: str | None = None, to_date: str | None = None, year: int | None = None, month: int | None = None, page: int = 0, size: int = 5) -> list[dict[str, Any]]:
+        client = await self._ensure_client()
+        result = await client.get_point_transactions(from_date=from_date, to_date=to_date, year=year, month=month, page=page, size=size)
+        return [_to_dict_or(item) for item in result] if isinstance(result, list) else []
+
+    async def get_point_withdrawals(self, *, from_date: str | None = None, to_date: str | None = None, year: int | None = None, month: int | None = None, page: int = 0, size: int = 5) -> list[dict[str, Any]]:
+        client = await self._ensure_client()
+        result = await client.get_point_withdrawals(from_date=from_date, to_date=to_date, year=year, month=month, page=page, size=size)
+        return [_to_dict_or(item) for item in result] if isinstance(result, list) else []
+
+    async def get_bonus_transactions(self, *, from_date: str | None = None, to_date: str | None = None, year: int | None = None, month: int | None = None, page: int = 0, size: int = 5) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_bonus_transactions(from_date=from_date, to_date=to_date, year=year, month=month, page=page, size=size))
+
+    async def purchase_offer(self, offer_id: str | int, payload: dict[str, Any] | None = None) -> Any:
+        client = await self._ensure_client()
+        return await client.purchase_offer(offer_id, payload)
+
+    async def add_household_member(self, social_security_number: str) -> Any:
+        client = await self._ensure_client()
+        return await client.add_household_member(social_security_number)
+
+    async def get_connected_cards(self) -> list[dict[str, Any]]:
+        client = await self._ensure_client()
+        result = await client.get_connected_cards()
+        return [_to_dict_or(item) for item in result] if isinstance(result, list) else []
+
+    async def add_connected_card(self, payload: dict[str, Any]) -> Any:
+        client = await self._ensure_client()
+        return await client.add_connected_card(payload)
+
+    async def delete_connected_card(self, card_id: str | int) -> Any:
+        client = await self._ensure_client()
+        return await client.delete_connected_card(card_id)
+
+    # --- Extended stores (public unless noted) ---
+
+    async def get_stores_by_ids(self, store_ids: list[str | int]) -> list[dict[str, Any]]:
+        client = await self._ensure_client()
+        result = await client.get_stores_by_ids(store_ids)
+        return [_to_dict_or(item) for item in result] if isinstance(result, list) else []
+
+    async def add_favorite_store(self, ledger_id: str | int) -> Any:
+        ledger = str(ledger_id).strip()
+        if not (ledger.isdigit() and len(ledger) == 6):
+            raise CoopAPIError(f"store ledger account number must be six digits, got {ledger_id!r}")
+        client = await self._ensure_client()
+        return await client.add_favorite_store(ledger)
+
+    async def remove_favorite_store(self, ledger_id: str | int) -> Any:
+        ledger = str(ledger_id).strip()
+        if not (ledger.isdigit() and len(ledger) == 6):
+            raise CoopAPIError(f"store ledger account number must be six digits, got {ledger_id!r}")
+        client = await self._ensure_client()
+        return await client.remove_favorite_store(ledger)
+
+    async def get_store_sub_pages(self, ledger_id: str | int) -> list[dict[str, Any]]:
+        ledger = str(ledger_id).strip()
+        if not (ledger.isdigit() and len(ledger) == 6):
+            raise CoopAPIError(f"store ledger account number must be six digits, got {ledger_id!r}")
+        client = await self._ensure_client()
+        result = await client.get_store_sub_pages(ledger)
+        return [_to_dict_or(item) for item in result] if isinstance(result, list) else []
+
+    async def get_store_campaign_page(self, name: str) -> dict[str, Any] | None:
+        client = await self._ensure_client()
+        result = await client.get_store_campaign_page(name)
+        return _to_dict(result) if result is not None else None
+
+    # --- Profile (requires session cookie) ---
+
+    async def get_profile(self) -> dict[str, Any] | None:
+        client = await self._ensure_client()
+        result = await client.get_profile()
+        return _to_dict(result) if result is not None else None
+
+    async def create_default_profile(self) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.create_default_profile())
+
+    async def update_profile(self, payload: dict[str, Any]) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.update_profile(payload))
+
+    async def get_favorite_products(self) -> list[dict[str, Any]]:
+        client = await self._ensure_client()
+        result = await client.get_favorite_products()
+        return [_to_dict_or(item) for item in result] if isinstance(result, list) else []
+
+    async def add_favorite_product(self, product_id: str | int) -> Any:
+        client = await self._ensure_client()
+        return await client.add_favorite_product(product_id)
+
+    async def remove_favorite_product(self, product_id: str | int) -> Any:
+        client = await self._ensure_client()
+        return await client.remove_favorite_product(product_id)
+
+    async def get_current_user(self) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_current_user())
+
+    # --- Smart shopping lists (requires session cookie) ---
+
+    async def get_smart_shopping_lists(self) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_smart_shopping_lists())
+
+    async def get_smart_shopping_list(self, list_id: str | int) -> Any:
+        client = await self._ensure_client()
+        result = await client.get_smart_shopping_list(list_id)
+        return _to_dict(result) if hasattr(result, "model_dump") or hasattr(result, "to_dict") else result
+
+    async def get_suggested_list(self) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_suggested_list())
+
+    async def save_suggested_list(self, name: str, products: list[dict[str, Any]]) -> Any:
+        client = await self._ensure_client()
+        return await client.save_suggested_list(name, products)
+
+    async def search_ingredients(self, name: str) -> list[dict[str, Any]]:
+        client = await self._ensure_client()
+        result = await client.search_ingredients(name)
+        return [_to_dict_or(item) for item in result] if isinstance(result, list) else []
+
+    async def get_grouped_recommendations(self, amount: int = 150) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_grouped_recommendations(amount=amount))
+
+    async def rename_smart_shopping_list(self, list_id: str | int, name: str) -> Any:
+        client = await self._ensure_client()
+        return await client.rename_smart_shopping_list(list_id, name)
+
+    async def add_recipe_to_smart_list(self, list_id: str | int, recipe_id: str | int, ingredients: Any = None) -> Any:
+        client = await self._ensure_client()
+        return await client.add_recipe_to_smart_list(list_id, recipe_id, ingredients)
+
+    async def remove_recipe_from_smart_list(self, list_id: str | int, recipe_id: str | int) -> Any:
+        client = await self._ensure_client()
+        return await client.remove_recipe_from_smart_list(list_id, recipe_id)
+
+    # --- Personalization search (public) ---
+
+    async def search_products(self, query: str, *, store_id: str | int | None = None, page: int = 0, take: int = 20, quick_search: bool = False) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.search_products_loop(query, store_id=store_id, page=page, take=take, quick_search=quick_search))
+
+    async def search_stores_query(self, query: str, *, take: int = 4) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.search_stores_loop(query, take=take))
+
+    async def search_entities(self, query: str, *, take: int = 20, page: int = 0) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.search_entities(query, take=take, page=page))
+
+    async def search_entities_by_attribute(self, body: dict[str, Any], *, store_id: str | int | None = None) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.search_entities_by_attribute(body, store_id=store_id))
+
+    async def search_entities_by_id(self, ids: list[str | int], *, store_id: str | int | None = None) -> list[dict[str, Any]]:
+        client = await self._ensure_client()
+        result = await client.search_entities_by_id(ids, store_id=store_id)
+        return [_to_dict_or(item) for item in result] if isinstance(result, list) else []
+
+    async def search_pointshop_by_id(self, ids: list[str | int]) -> list[dict[str, Any]]:
+        client = await self._ensure_client()
+        result = await client.search_pointshop_by_id(ids)
+        return [_to_dict_or(item) for item in result] if isinstance(result, list) else []
+
+    async def search_pointshop(self, query: str = "", *, take: int = 20, page: int = 0) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.search_pointshop(query, take=take, page=page))
+
+    async def autocomplete(self, query: str, *, take: int = 5) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.autocomplete(query, take=take))
+
+    async def get_related_products(self, product_id: str | int, *, take: int = 10, store_id: str | int | None = None) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_related_products(product_id, take=take, store_id=store_id))
+
+    async def get_related_products_multiple(self, product_ids: list[str | int], *, take: int = 10, store_id: str | int | None = None) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_related_products_multiple(product_ids, take=take, store_id=store_id))
+
+    async def get_product_promotions(self, body: dict[str, Any], *, store_id: str | int | None = None) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_product_promotions(body, store_id=store_id))
+
+    async def get_popular_recommendations(self, *, store_id: str | int | None = None, take: int = 20) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_popular_recommendations(store_id=store_id, take=take))
+
+    async def get_basket_recommendations(self, body: dict[str, Any], *, store_id: str | int | None = None) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_basket_recommendations(body, store_id=store_id))
+
+    async def get_complementary_recommendations(self, body: dict[str, Any], *, store_id: str | int | None = None) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_complementary_recommendations(body, store_id=store_id))
+
+    async def get_recent_recommendations(self, *, behavior_type: str | None = None, page: int = 0, take: int = 20, store_id: str | int | None = None) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_recent_recommendations(behavior_type=behavior_type, page=page, take=take, store_id=store_id))
+
+    async def get_recent_recipe_recommendations(self, *, take: int = 20, page: int = 0, behavior_type: str | None = None) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_recent_recipe_recommendations(take=take, page=page, behavior_type=behavior_type))
+
+    async def get_article_sustainability(self, article_id: str | int) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_article_sustainability(article_id))
+
+    # --- Recipe extras (public unless noted) ---
+
+    async def get_recipe_rating(self, recipe_id: str | int) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_recipe_rating(recipe_id))
+
+    async def get_my_recipe_rating(self, recipe_id: str | int) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_my_recipe_rating(recipe_id))
+
+    async def rate_recipe(self, recipe_id: str | int, rating: int) -> Any:
+        client = await self._ensure_client()
+        return await client.rate_recipe(recipe_id, rating)
+
+    async def get_recipe_comments(self, recipe_id: str | int) -> list[dict[str, Any]]:
+        client = await self._ensure_client()
+        result = await client.get_recipe_comments(recipe_id)
+        return [_to_dict_or(item) for item in result] if isinstance(result, list) else []
+
+    async def save_recipe_comment(self, recipe_id: str | int, author_name: str, comment: str) -> Any:
+        client = await self._ensure_client()
+        return await client.save_recipe_comment(recipe_id, author_name, comment)
+
+    async def get_favorite_recipes(self) -> list[dict[str, Any]]:
+        client = await self._ensure_client()
+        result = await client.get_favorite_recipes()
+        return [_to_dict_or(item) for item in result] if isinstance(result, list) else []
+
+    async def save_favorite_recipe(self, recipe_id: str | int) -> bool:
+        client = await self._ensure_client()
+        return bool(await client.save_favorite_recipe(recipe_id))
+
+    async def remove_favorite_recipe(self, recipe_id: str | int) -> bool:
+        client = await self._ensure_client()
+        return bool(await client.remove_favorite_recipe(recipe_id))
+
+    async def get_recipe_category_list(self) -> Any:
+        client = await self._ensure_client()
+        return await client.get_recipe_categories()
+
+    async def get_recipe_categories_by_id(self, recipe_id: str | int) -> Any:
+        client = await self._ensure_client()
+        return await client.get_recipe_categories_by_id(recipe_id)
+
+    async def get_product_substitutes(self, store_id: str | int, product_substitute_id: str | int) -> Any:
+        client = await self._ensure_client()
+        return await client.get_product_substitutes(store_id, product_substitute_id)
+
+    async def search_recipes_by_ean(self, eans: Any) -> Any:
+        client = await self._ensure_client()
+        return await client.search_recipes_by_ean(eans)

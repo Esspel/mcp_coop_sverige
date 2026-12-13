@@ -7,7 +7,7 @@ description: Use when helping with Coop recipes, search, scaling, comparison, sh
 
 ## Overview
 
-This skill is the authoritative, continuously maintained guide for AI assistants using the Coop MCP server (`src/coop_mcp/mcp_server.py`). It covers 29 tools:
+This skill is the authoritative, continuously maintained guide for AI assistants using the Coop MCP server (`src/coop_mcp/mcp_server.py`). It covers 98 tools (29 core + 69 extended; see Extended endpoints below):
 
 - Recipes (public): `search_recipes`, `get_recipe`, `get_recipe_ingredients`, `scale_recipe`, `compare_recipes`, `get_recipe_categories`, `get_recipe_filters`
 - Loyalty (session cookie required): `get_loyalty_balance`, `get_loyalty_summary`, `get_loyalty_bonus_levels`
@@ -26,6 +26,19 @@ Core principles:
 - Never claim a filter was enforced if the implementation does not enforce it (see Limitations).
 
 This skill is also discoverable through the MCP Skills extension (SEP-2640 `skills/list`/`skills/get`, URI `skill://coop-mcp/SKILL.md`) for clients that negotiate it; all other clients use the `coop://skill` resource or the `coop_skill` prompt. All three surfaces serve this exact file from the server package.
+
+## Extended endpoints (coop-api HEAD 3046280)
+
+The server also exposes the full extended coop-api surface. All tools follow the conventions above (dict result, `{"error": ...}` on failure, cookie required unless noted public). Grouped tool names:
+
+- Loyalty/account (cookie): `get_household`, `add_household_member` (MUTATING — takes a personnummer; only with explicit authorization), `get_associations`, `get_eligible_for_points`, `get_points_matrix`, `get_expiring_points`, `get_monthly_earnings`, `get_previous_summary`, `get_timeline_summary`, `get_consumption`, `get_consumption_peer`, `get_health_summary`, `get_voucher_details`, `purchase_offer` (MUTATING), `get_point_transactions`, `get_point_withdrawals`, `get_bonus_transactions`, `get_connected_cards`, `add_connected_card` (MUTATING), `delete_connected_card` (MUTATING)
+- Stores (public unless noted): `get_stores_by_ids`, `add_favorite_store` (MUTATING, cookie, 6-digit ledger validated server-side), `remove_favorite_store` (MUTATING, cookie), `get_store_sub_pages`, `get_store_campaign_page`
+- Profile (cookie): `get_profile`, `create_default_profile` (MUTATING), `update_profile` (MUTATING), `get_favorite_products`, `add_favorite_product` (MUTATING), `remove_favorite_product` (MUTATING), `get_current_user`
+- Smart shopping lists (cookie; external v3): `get_smart_shopping_lists`, `get_smart_shopping_list`, `get_suggested_list`, `save_suggested_list` (MUTATING), `search_ingredients`, `get_grouped_recommendations`, `rename_smart_shopping_list` (MUTATING), `add_recipe_to_smart_list` (MUTATING), `remove_recipe_from_smart_list` (MUTATING)
+- Personalization search (public): `search_products`, `search_stores_query`, `search_entities`, `search_entities_by_attribute`, `search_entities_by_id`, `search_pointshop_by_id`, `search_pointshop`, `autocomplete`, `get_related_products`, `get_related_products_multiple`, `get_product_promotions`, `get_popular_recommendations`, `get_basket_recommendations`, `get_complementary_recommendations`, `get_recent_recommendations`, `get_recent_recipe_recommendations`, `get_article_sustainability`
+- Recipe extras: `get_recipe_rating`, `get_my_recipe_rating` (cookie), `rate_recipe` (MUTATING, cookie), `get_recipe_comments`, `save_recipe_comment` (MUTATING, cookie), `get_favorite_recipes` (cookie), `save_favorite_recipe` (MUTATING, cookie), `remove_favorite_recipe` (MUTATING, cookie), `get_recipe_category_list` (category endpoint — distinct from the facet-based `get_recipe_categories` above), `get_recipe_categories_by_id`, `get_product_substitutes` (cookie), `search_recipes_by_ean` (cookie)
+
+Known upstream quirks: bonus-transaction date-range queries currently 404 live (year/month required — pass those; a date-range call surfaces as an error result, not empty data). Personalization search store scoping uses `store=` (not `storeId=`). `get_store_info` gained `include_flyers=True` (API v7 flyers). Never confirm a mutation succeeded without re-reading state where a read tool exists; never echo a personnummer back in prose.
 
 ## Critical limitations — read first
 
