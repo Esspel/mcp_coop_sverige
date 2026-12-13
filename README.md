@@ -1,6 +1,35 @@
-# Coop Sverige MCP Server
+# Coop Sverige MCP Server (Coop Sweden API)
 
-A Model Context Protocol (MCP) server that provides tools for searching, fetching, scaling, and comparing Coop Sverige recipes, plus loyalty, shopping lists, personal offers, stores, and purchase history.
+[![MCP Compatible](https://img.shields.io/badge/MCP-Model%20Context%20Protocol-008A14)](https://modelcontextprotocol.io)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
+
+An open-source **Model Context Protocol (MCP) server for Coop Sverige (Coop Sweden)** built with FastMCP. Connect **Claude Desktop, Cursor, ChatGPT, or Windsurf** directly to Coop's Swedish grocery ecosystem to search and scale recipes, manage digital shopping lists (*inköpslistor*), activate personal member offers (*personliga erbjudanden*), check weekly store deals (*butikserbjudanden*), and inspect Coop loyalty bonus points.
+
+## Example Prompts
+
+Once connected, you can ask your AI assistant things like:
+- *"Sök efter snabba kycklingrecept på Coop utan nötter och skala om till 6 portioner."*
+- *"Vilka personliga erbjudanden har jag på Coop just nu, och vilka kampanjer gäller på Coop Östra Torget Torshälla?"*
+- *"Lägg till alla ingredienser för receptet i min inköpslista på Coop."*
+- *"Hur många Coop-poäng och vilket bonussaldo har jag?"*
+
+## Quick Client Configuration (Streamable HTTP)
+
+Add this to your MCP client configuration (e.g. Cursor, Claude Desktop via `mcp-remote`, or any HTTP-capable MCP host):
+
+```json
+{
+  "mcpServers": {
+    "coop-sverige": {
+      "type": "http",
+      "url": "http://localhost:8001/mcp",
+      "headers": {
+        "MCP-API-Key": "your_mcp_api_key_here"
+      }
+    }
+  }
+}
+```
 
 ## Overview
 
@@ -220,6 +249,16 @@ Build/run: `cd src/coop_mcp/ui && npm ci && npm run build` (Docker does this
 automatically). Recipe images require the CSP `resourceDomains` declared on the
 UI resource `_meta` (Coop CDNs); upstream `http://` image URLs are normalized
 to `https://` in `service.py` (mixed content is blocked in HTTPS iframes).
-Verified locally via pytest; full rendering in ChatGPT still needs a connected
-MCP Apps host.
+
+
+## Why Use This Server? (Comparison)
+
+| Feature | `mcp_coop_sverige` (This Repo) | Generic Flyer Scrapers (e.g. Tjek/TilbudsTrolden) | Web Scrapers (e.g. Apify) |
+| :--- | :---: | :---: | :---: |
+| **Recipe Search, Scaling & Comparison** | ✅ Full support + Swedish allergen filters | ❌ | ❌ |
+| **Personal Member Offers & Activation** | ✅ (`activate_offer`) | ❌ | ❌ |
+| **Coop Shopping Lists (Read/Write)** | ✅ Full CRUD | ❌ | ❌ |
+| **Loyalty Bonus & Purchase History** | ✅ | ❌ | ❌ |
+| **Store Deals & Aisle Sorting** | ✅ (By store name or ledger ID) | ⚠️ Flyers only | ⚠️ Catalog only |
+| **Cost & Hosting** | Free / Self-hosted (Docker) | Free / Local | Paid / Cloud |
 
