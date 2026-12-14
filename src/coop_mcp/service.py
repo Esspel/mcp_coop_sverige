@@ -112,8 +112,12 @@ def get_client() -> "CoopAsyncClient":
     return client  # type: ignore[no-any-return]
 
 
-def _plain(obj: Any) -> dict[str, Any]:
-    """Dataclass/model/dict -> plain dict; merge nested ``raw`` underneath."""
+def _plain(obj: Any, *, keep_raw: bool = True) -> dict[str, Any]:
+    """Dataclass/model/dict -> plain dict; merge nested ``raw`` underneath.
+
+    keep_raw=False drops the duplicated upstream payload (search passthroughs):
+    parsed fields already carry the data, and ``raw`` doubles wire size.
+    """
     if obj is None:
         return {}
     if hasattr(obj, "model_dump"):
@@ -126,6 +130,8 @@ def _plain(obj: Any) -> dict[str, Any]:
         return {}
     if not isinstance(data, dict):
         return {}
+    if not keep_raw:
+        return {k: v for k, v in data.items() if k != "raw"}
     raw = data.get("raw")
     if isinstance(raw, dict) and raw:
         merged = dict(raw)
@@ -774,7 +780,7 @@ async def add_offer_to_shopping_list(
     shopping_list_id: str | int,
     offer: Any,
 ) -> dict[str, Any]:
-    """Add a personal offer to shopping list."""
+    """Add an offer (personal GKE or store campaign DKE) to a shopping list."""
     client = get_client()
     result = await client.add_offer_to_shopping_list(
         shopping_list_id=shopping_list_id,
@@ -798,12 +804,15 @@ async def get_favorite_stores() -> dict[str, Any]:
 async def get_stores_by_coordinates(
     latitude: float,
     longitude: float,
+    *,
+    limit: int = 10,
 ) -> dict[str, Any]:
-    """Get stores near coordinates."""
+    """Get nearest stores by coordinates (default 10 nearest)."""
     client = get_client()
     stores = await client.get_stores_by_coordinates(
         latitude=latitude,
         longitude=longitude,
+        limit=limit,
     )
     return {"stores": [_normalize_store(s) for s in stores]}
 
@@ -1056,7 +1065,7 @@ async def get_smart_shopping_list(list_id: str | int) -> dict[str, Any]:
 
 
 async def get_suggested_list() -> dict[str, Any]:
-    return _plain(await get_client().get_suggested_list())
+    return _plain(await get_client().get_suggested_list(), keep_raw=False)
 
 
 async def save_suggested_list(name: str, products: list[dict[str, Any]]) -> dict[str, Any]:
@@ -1069,7 +1078,7 @@ async def search_ingredients(name: str) -> dict[str, Any]:
 
 
 async def get_grouped_recommendations(amount: int = 150) -> dict[str, Any]:
-    return _plain(await get_client().get_grouped_recommendations(amount=amount))
+    return _plain(await get_client().get_grouped_recommendations(amount=amount), keep_raw=False)
 
 
 async def rename_smart_shopping_list(list_id: str | int, name: str) -> dict[str, Any]:
@@ -1093,71 +1102,71 @@ async def remove_recipe_from_smart_list(list_id: str | int, recipe_id: str | int
 
 
 async def search_products(query: str, *, store_id: str | int | None = None, page: int = 0, take: int = 20, quick_search: bool = False) -> dict[str, Any]:
-    return _plain(await get_client().search_products(query, store_id=store_id, page=page, take=take, quick_search=quick_search))
+    return _plain(await get_client().search_products(query, store_id=store_id, page=page, take=take, quick_search=quick_search), keep_raw=False)
 
 
 async def search_stores_query(query: str, *, take: int = 4) -> dict[str, Any]:
-    return _plain(await get_client().search_stores_query(query, take=take))
+    return _plain(await get_client().search_stores_query(query, take=take), keep_raw=False)
 
 
-async def search_entities(query: str, *, take: int = 20, page: int = 0) -> dict[str, Any]:
-    return _plain(await get_client().search_entities(query, take=take, page=page))
+async def search_entities(query: str, *, store_id: str | int | None = "253000", take: int = 20, page: int = 0) -> dict[str, Any]:
+    return _plain(await get_client().search_entities(query, store_id=store_id, take=take, page=page), keep_raw=False)
 
 
 async def search_entities_by_attribute(body: dict[str, Any], *, store_id: str | int | None = None) -> dict[str, Any]:
-    return _plain(await get_client().search_entities_by_attribute(body, store_id=store_id))
+    return _plain(await get_client().search_entities_by_attribute(body, store_id=store_id), keep_raw=False)
 
 
 async def search_entities_by_id(ids: list[str | int], *, store_id: str | int | None = None) -> dict[str, Any]:
-    return {"entities": [_plain(x) for x in await get_client().search_entities_by_id(ids, store_id=store_id)]}
+    return {"entities": [_plain(x, keep_raw=False) for x in await get_client().search_entities_by_id(ids, store_id=store_id)]}
 
 
 async def search_pointshop_by_id(ids: list[str | int]) -> dict[str, Any]:
-    return {"entities": [_plain(x) for x in await get_client().search_pointshop_by_id(ids)]}
+    return {"entities": [_plain(x, keep_raw=False) for x in await get_client().search_pointshop_by_id(ids)]}
 
 
 async def search_pointshop(query: str = "", *, take: int = 20, page: int = 0) -> dict[str, Any]:
-    return _plain(await get_client().search_pointshop(query, take=take, page=page))
+    return _plain(await get_client().search_pointshop(query, take=take, page=page), keep_raw=False)
 
 
 async def autocomplete(query: str, *, take: int = 5) -> dict[str, Any]:
-    return _plain(await get_client().autocomplete(query, take=take))
+    return _plain(await get_client().autocomplete(query, take=take), keep_raw=False)
 
 
 async def get_related_products(product_id: str | int, *, take: int = 10, store_id: str | int | None = None) -> dict[str, Any]:
-    return _plain(await get_client().get_related_products(product_id, take=take, store_id=store_id))
+    return _plain(await get_client().get_related_products(product_id, take=take, store_id=store_id), keep_raw=False)
 
 
 async def get_related_products_multiple(product_ids: list[str | int], *, take: int = 10, store_id: str | int | None = None) -> dict[str, Any]:
-    return _plain(await get_client().get_related_products_multiple(product_ids, take=take, store_id=store_id))
+    return _plain(await get_client().get_related_products_multiple(product_ids, take=take, store_id=store_id), keep_raw=False)
 
 
 async def get_product_promotions(body: dict[str, Any], *, store_id: str | int | None = None) -> dict[str, Any]:
-    return _plain(await get_client().get_product_promotions(body, store_id=store_id))
+    return _plain(await get_client().get_product_promotions(body, store_id=store_id), keep_raw=False)
 
 
 async def get_popular_recommendations(*, store_id: str | int | None = None, take: int = 20) -> dict[str, Any]:
-    return _plain(await get_client().get_popular_recommendations(store_id=store_id, take=take))
+    return _plain(await get_client().get_popular_recommendations(store_id=store_id, take=take), keep_raw=False)
 
 
 async def get_basket_recommendations(body: dict[str, Any], *, store_id: str | int | None = None) -> dict[str, Any]:
-    return _plain(await get_client().get_basket_recommendations(body, store_id=store_id))
+    return _plain(await get_client().get_basket_recommendations(body, store_id=store_id), keep_raw=False)
 
 
 async def get_complementary_recommendations(body: dict[str, Any], *, store_id: str | int | None = None) -> dict[str, Any]:
-    return _plain(await get_client().get_complementary_recommendations(body, store_id=store_id))
+    return _plain(await get_client().get_complementary_recommendations(body, store_id=store_id), keep_raw=False)
 
 
 async def get_recent_recommendations(*, behavior_type: str | None = None, page: int = 0, take: int = 20, store_id: str | int | None = None) -> dict[str, Any]:
-    return _plain(await get_client().get_recent_recommendations(behavior_type=behavior_type, page=page, take=take, store_id=store_id))
+    return _plain(await get_client().get_recent_recommendations(behavior_type=behavior_type, page=page, take=take, store_id=store_id), keep_raw=False)
 
 
 async def get_recent_recipe_recommendations(*, take: int = 20, page: int = 0, behavior_type: str | None = None) -> dict[str, Any]:
-    return _plain(await get_client().get_recent_recipe_recommendations(take=take, page=page, behavior_type=behavior_type))
+    return _plain(await get_client().get_recent_recipe_recommendations(take=take, page=page, behavior_type=behavior_type), keep_raw=False)
 
 
 async def get_article_sustainability(article_id: str | int) -> dict[str, Any]:
-    return _plain(await get_client().get_article_sustainability(article_id))
+    return _plain(await get_client().get_article_sustainability(article_id), keep_raw=False)
 
 
 # ============================================================
@@ -1697,12 +1706,26 @@ def _normalize_shopping_list_item(item: Any) -> dict[str, Any]:
 
 
 def _normalize_personal_offer(offer: Any) -> dict[str, Any]:
-    """Normalize personal offer."""
+    """Normalize personal offer, guaranteeing a display ``title``.
+
+    model_dump() carries identifier/title/offer_data at top level, but older
+    dict shapes put the name only in offer_data/raw.offer (and upstream
+    itself uses name/heading). Fall back through those so callers never see
+    an empty title for a named offer.
+    """
     if hasattr(offer, "model_dump"):
-        return offer.model_dump()  # type: ignore[no-any-return]
-    if isinstance(offer, dict):
-        return offer
-    return {}
+        d = offer.model_dump()  # type: ignore[no-any-return]
+    elif isinstance(offer, dict):
+        d = offer
+    else:
+        return {}
+    if not d.get("title"):
+        offer_data = d.get("offer_data") or d.get("offer") or {}
+        raw_offer = ((d.get("raw") or {}).get("offer") if isinstance(d.get("raw"), dict) else None) or {}
+        d["title"] = (offer_data.get("name") or offer_data.get("title") or offer_data.get("heading") or "") or (raw_offer.get("name") or raw_offer.get("title") or raw_offer.get("heading") or "") or d.get("name") or ""
+    if not d.get("identifier"):
+        d["identifier"] = d.get("id") or ""
+    return d
 
 
 def _normalize_store(store: Any) -> dict[str, Any]:
@@ -1786,8 +1809,9 @@ def _normalize_deal(campaign: Any) -> dict[str, Any]:
         "price": price or None,
         "is_member_price": bool(price_info.get("isMemberPrice")),
         "comparison_price": price_info.get("comparativePriceText") or price_info.get("enrichedComparisonPrice") or content.get("comparativePriceText") or None,
-        "valid_from": _get(d, "validFrom", "startDate") or validity.get("from") or price_info.get("validFrom"),
-        "valid_to": _get(d, "validTo", "endDate") or validity.get("to") or price_info.get("validTo"),
+        # sorting-groups deals carry campaignStartDate/campaignEndDate (verified live)
+        "valid_from": _get(d, "campaignStartDate", "validFrom", "startDate") or validity.get("from") or price_info.get("validFrom"),
+        "valid_to": _get(d, "campaignEndDate", "validTo", "endDate") or validity.get("to") or price_info.get("validTo"),
         "image_url": _https_image_url(d.get("imageUrl") or content.get("imageUrl") or d.get("image")),
         "products": products,
     }

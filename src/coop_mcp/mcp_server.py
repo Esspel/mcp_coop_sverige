@@ -185,8 +185,12 @@ destructive list/offer changes."""
 
 
 # Create FastMCP server instance with FastMCPApp provider
+# version=: without it the handshake reports the fastmcp library version (4.2.7).
+from . import __version__ as _server_version
+
 mcp = FastMCP(
     name="Coop Recept",
+    version=_server_version,
     lifespan=lifespan,
     instructions=SERVER_INSTRUCTIONS,
 )
@@ -761,7 +765,11 @@ async def execute_shopping_list_actions(
 
 @mcp.tool(
     name="add_offer_to_shopping_list",
-    description=("Add a personal offer to a shopping list. Requires session cookie authentication."),
+    description=(
+        "Add an offer to a shopping list via the offer endpoint. Pass a dict from "
+        "get_personal_offers (GKE) or a store deal from get_store_offers (DKE); "
+        "requires session cookie authentication. Store campaigns must NOT be activated first."
+    ),
 )
 async def add_offer_to_shopping_list(
     shopping_list_id: str | int,
@@ -859,16 +867,18 @@ async def get_favorite_stores() -> dict[str, Any]:
 
 @mcp.tool(
     name="get_stores_by_coordinates",
-    description=("Get stores near given coordinates. Returns store info with distance."),
+    description=("Get nearest stores to given coordinates (default 10 nearest; limit caps the result size)."),
 )
 async def get_stores_by_coordinates(
     latitude: float,
     longitude: float,
+    limit: int = 10,
 ) -> dict[str, Any]:
     try:
         result = await service.get_stores_by_coordinates(
             latitude=latitude,
             longitude=longitude,
+            limit=limit,
         )
         return result
     except CoopAPIError as e:
@@ -1677,9 +1687,9 @@ async def get_store_campaign_page(name: str) -> dict[str, Any]:
 
 @mcp.tool(
     name="search_products",
-    description=("Search Coop products (personalization search endpoint). Optional store_id (6-digit ledger) scopes prices/availability; quick_search short-circuits to fast matches. Public endpoint."),
+    description=("Search Coop products. store_id must be an ONLINE store (available for ordering on coop.se, default 253000); other stores return 0 hits. Without store_id upstream 404s. Public endpoint."),
 )
-async def search_products(query: str, store_id: str | int | None = None, page: int = 0, take: int = 20, quick_search: bool = False) -> dict[str, Any]:
+async def search_products(query: str, store_id: str | int | None = "253000", page: int = 0, take: int = 20, quick_search: bool = False) -> dict[str, Any]:
     try:
         return await service.search_products(query, store_id=store_id, page=page, take=take, quick_search=quick_search)
     except CoopAPIError as e:
@@ -1707,11 +1717,11 @@ async def search_stores_query(query: str, take: int = 4) -> dict[str, Any]:
 
 @mcp.tool(
     name="search_entities",
-    description=("Search Coop entities (products, recipes, articles, stores, pointshop) by query. Public endpoint, no authentication required."),
+    description=("Search Coop entities by query. store_id must be an ONLINE store (default 253000); without store upstream 404s and non-online stores return empty. Public endpoint."),
 )
-async def search_entities(query: str, take: int = 20, page: int = 0) -> dict[str, Any]:
+async def search_entities(query: str, store_id: str | int | None = "253000", take: int = 20, page: int = 0) -> dict[str, Any]:
     try:
-        return await service.search_entities(query, take=take, page=page)
+        return await service.search_entities(query, store_id=store_id, take=take, page=page)
     except CoopAPIError as e:
         logger.error("Coop API error in search_entities: %s", e)
         return {"error": str(e)}
@@ -1842,9 +1852,9 @@ async def get_product_promotions(body: dict[str, Any], store_id: str | int | Non
 
 @mcp.tool(
     name="get_popular_recommendations",
-    description=("Get popular product recommendations. Public endpoint, no authentication required."),
+    description=("Get popular product recommendations. store_id is REQUIRED upstream (400 without it) and must be an ONLINE store (default 253000); non-online stores return empty. Public endpoint."),
 )
-async def get_popular_recommendations(store_id: str | int | None = None, take: int = 20) -> dict[str, Any]:
+async def get_popular_recommendations(store_id: str | int | None = "253000", take: int = 20) -> dict[str, Any]:
     try:
         return await service.get_popular_recommendations(store_id=store_id, take=take)
     except CoopAPIError as e:
@@ -1857,9 +1867,11 @@ async def get_popular_recommendations(store_id: str | int | None = None, take: i
 
 @mcp.tool(
     name="get_basket_recommendations",
-    description=("Get 'completes your basket' recommendations using a raw request body (forwarded verbatim). Public endpoint, no authentication required."),
+    description=(
+        'Get \'completes your basket\' recommendations. Body shape (verified live): {"basket": [{"type": "Product", "id": "<product id>"}], "resultsOptions": {"skip": 0, "take": 5}}. store_id should be an online store (default via service callers / 253000). Public endpoint.'
+    ),
 )
-async def get_basket_recommendations(body: dict[str, Any], store_id: str | int | None = None) -> dict[str, Any]:
+async def get_basket_recommendations(body: dict[str, Any], store_id: str | int | None = "253000") -> dict[str, Any]:
     try:
         return await service.get_basket_recommendations(body, store_id=store_id)
     except CoopAPIError as e:
@@ -1872,9 +1884,11 @@ async def get_basket_recommendations(body: dict[str, Any], store_id: str | int |
 
 @mcp.tool(
     name="get_complementary_recommendations",
-    description=("Get complementary-product recommendations using a raw request body (forwarded verbatim). Public endpoint, no authentication required."),
+    description=(
+        'Get complementary-product recommendations. Body shape (verified live): {"entity": {"type": "Product", "id": "<product id>"}, "resultsOptions": {"skip": 0, "take": 5}}. store_id should be an online store. Public endpoint.'
+    ),
 )
-async def get_complementary_recommendations(body: dict[str, Any], store_id: str | int | None = None) -> dict[str, Any]:
+async def get_complementary_recommendations(body: dict[str, Any], store_id: str | int | None = "253000") -> dict[str, Any]:
     try:
         return await service.get_complementary_recommendations(body, store_id=store_id)
     except CoopAPIError as e:
@@ -1887,7 +1901,7 @@ async def get_complementary_recommendations(body: dict[str, Any], store_id: str 
 
 @mcp.tool(
     name="get_recent_recommendations",
-    description=("Get recently viewed/bought product recommendations for the authenticated user. Requires session cookie authentication."),
+    description=("Get recently viewed/bought product recommendations. Public endpoint (no cookie); upstream may legitimately return empty without a Loop54 session. store_id must be an online store if given."),
 )
 async def get_recent_recommendations(behavior_type: str | None = None, page: int = 0, take: int = 20, store_id: str | int | None = None) -> dict[str, Any]:
     try:
@@ -1902,7 +1916,7 @@ async def get_recent_recommendations(behavior_type: str | None = None, page: int
 
 @mcp.tool(
     name="get_recent_recipe_recommendations",
-    description=("Get recently viewed recipe recommendations for the authenticated user. Requires session cookie authentication."),
+    description=("Get recently viewed recipe recommendations. Public endpoint (no cookie); sends api-version upstream (required, else 404). May legitimately return empty without a session."),
 )
 async def get_recent_recipe_recommendations(take: int = 20, page: int = 0, behavior_type: str | None = None) -> dict[str, Any]:
     try:

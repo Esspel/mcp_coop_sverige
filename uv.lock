@@ -658,7 +658,7 @@ wheels = [
 [[package]]
 name = "coop-api"
 version = "0.1.3"
-source = { git = "https://github.com/Esspel/coop-api?rev=30462808afd4331c5bb7c4cf10fdc79237e021a6#30462808afd4331c5bb7c4cf10fdc79237e021a6" }
+source = { git = "https://github.com/Esspel/coop-api?rev=de516721beb139ac1b6feb69cc56ff5c552ad684#de516721beb139ac1b6feb69cc56ff5c552ad684" }
 dependencies = [
     { name = "aiohttp" },
     { name = "httpx" },
@@ -667,7 +667,7 @@ dependencies = [
 
 [[package]]
 name = "coop-mcp"
-version = "0.1.2"
+version = "0.1.3"
 source = { editable = "." }
 dependencies = [
     { name = "beautifulsoup4" },
@@ -689,7 +689,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "beautifulsoup4", specifier = ">=4.12" },
-    { name = "coop-api", git = "https://github.com/Esspel/coop-api?rev=30462808afd4331c5bb7c4cf10fdc79237e021a6" },
+    { name = "coop-api", git = "https://github.com/Esspel/coop-api?rev=de516721beb139ac1b6feb69cc56ff5c552ad684" },
     { name = "fastmcp", specifier = ">=4.0.0,<5" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.8" },

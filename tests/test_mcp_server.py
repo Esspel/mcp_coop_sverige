@@ -258,7 +258,7 @@ class MockCoopAsyncClient:
     async def get_favorite_stores(self):
         return self._favorite_stores_result
 
-    async def get_stores_by_coordinates(self, latitude, longitude):
+    async def get_stores_by_coordinates(self, latitude, longitude, *, limit=None):
         return self._stores_by_coords_result
 
     async def get_store_info(self, ledger_account_number):

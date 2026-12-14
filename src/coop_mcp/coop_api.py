@@ -964,10 +964,10 @@ class CoopAsyncClient:
         return unique
 
     # Store lookup - uses public endpoint
-    async def get_stores_by_coordinates(self, latitude: float, longitude: float) -> list[dict[str, Any]]:
+    async def get_stores_by_coordinates(self, latitude: float, longitude: float, *, limit: int | None = None) -> list[dict[str, Any]]:
         """Get stores by coordinates using public endpoint."""
         client = await self._ensure_client()
-        result = await client.get_stores_by_coordinates(latitude, longitude)
+        result = await client.get_stores_by_coordinates(latitude, longitude, limit=limit)
         if isinstance(result, list):
             return [_to_dict_or(item) for item in result]
         return []
@@ -1111,11 +1111,20 @@ class CoopAsyncClient:
         shopping_list_id: str | int,
         offer: Any,
     ) -> Any:
-        """Add an offer to a shopping list as a product row."""
+        """Add an offer to a shopping list via the offer endpoint (REST)."""
         if isinstance(offer, dict):
-            from coop_api.models.offers import PersonalOffer
+            from coop_api.models.offers import Deal, PersonalOffer
 
-            offer = PersonalOffer.from_dict(offer)
+            # model_dump() shape: identifier/title/offer_data at top level —
+            # PersonalOffer.from_dict handles it, but campaign ids must go
+            # via Deal so the library sends DKE:<campaign_id>. Dicts already
+            # carrying offer_type (e.g. from get_store_offers) route likewise.
+            if offer.get("offer_type") == "DKE" or offer.get("offerType") == "DKE" or offer.get("campaign_id") or offer.get("campaignId"):
+                offer = Deal.from_dict({**offer, "campaignId": offer.get("campaign_id") or offer.get("campaignId") or offer.get("id")})
+            elif offer.get("offer_data") is not None or offer.get("identifier") or offer.get("offer"):
+                offer = PersonalOffer.from_dict(offer)
+            else:
+                offer = PersonalOffer.from_dict(offer)
         client = await self._ensure_client()
         return await client.add_offer_to_shopping_list(shopping_list_id, offer)
 
@@ -1360,9 +1369,9 @@ class CoopAsyncClient:
         client = await self._ensure_client()
         return _to_dict(await client.search_stores_loop(query, take=take))
 
-    async def search_entities(self, query: str, *, take: int = 20, page: int = 0) -> dict[str, Any]:
+    async def search_entities(self, query: str, *, store_id: str | int | None = None, take: int = 20, page: int = 0) -> dict[str, Any]:
         client = await self._ensure_client()
-        return _to_dict(await client.search_entities(query, take=take, page=page))
+        return _to_dict(await client.search_entities(query, store_id=store_id, take=take, page=page))
 
     async def search_entities_by_attribute(self, body: dict[str, Any], *, store_id: str | int | None = None) -> dict[str, Any]:
         client = await self._ensure_client()

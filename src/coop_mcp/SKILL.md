@@ -249,7 +249,7 @@ Normalised list/item shape returned by read tools: list `{id, name, items, item_
 #### `add_offer_to_shopping_list` — MUTATING, cookie
 
 - Parameters: `shopping_list_id`, `offer` (any). Intended: add a personal offer’s product to a list.
-- Implementation note: the wrapper converts a dict offer to a Coop `PersonalOffer` object before calling upstream (upstream needs `identifier`/`offer_data`). Pass the dicts from `get_personal_offers` as-is. If it still fails, say so, do not claim the offer was added, and offer to add the product by name via `add_shopping_list_item` instead (with user confirmation). Always verify by re-listing after apparent success. Output on success: `{success: true, result: <upstream raw>}`.
+- Implementation note: the wrapper converts a dict offer to `PersonalOffer` (personal, type `GKE`) or `Deal` (store campaign, type `DKE` + `campaign_id`) before calling upstream, which only accepts the REST endpoint `POST /{listId}/offer/{offerType}:{offerId}` — never `activate_offer` for store offers (personal-only, 404s). Pass the dicts from `get_personal_offers`/`get_store_offers` as-is. If it still fails, say so, do not claim the offer was added, and offer to add the product by name via `add_shopping_list_item` instead (with user confirmation). Always verify by re-listing after apparent success. Output on success: `{success: true, result: <upstream raw>}`.
 
 ### Personal offers (cookie-gated; activation mutates)
 
@@ -264,7 +264,7 @@ Membership/session is required; without a configured cookie these tools fail (se
 
 #### `activate_offer` — MUTATING, cookie
 
-- Parameters: `identifier` (string, required, from `get_personal_offers`; empty string rejected). This is a side-effecting GET upstream. Requires explicit user authorization. Output: `{success: true, offer: <upstream dict>}`.
+- Parameters: `identifier` (string, required, from `get_personal_offers`; empty string rejected). This is a side-effecting **PUT** upstream (GET 404s — verified). Personal offers only; store campaign ids 404. Requires explicit user authorization. Output: `{success: true, offer: <upstream dict>}`.
 - **Offers cannot be deactivated through the Coop API.** Coop intentionally offers no deactivation endpoint (members activate offers in the Coop app to encourage engagement). There is deliberately no `deactivate_offer` tool — never claim an offer was deactivated, and do not work around this. After activation, re-check status via `get_personal_offers` and report the verified state.
 
 ### Loyalty (all cookie-gated, read-only)
@@ -294,7 +294,7 @@ Points are counts (integers where present); monetary fields are SEK. A genuine z
 
 - Purpose: **non-personal** public in-store campaigns/deals for one store. Not to be confused with `get_personal_offers` (member-targeted, per-user). Upstream this is the same `/dke/offers/sorting-groups/{ledger}` payload as `get_sorting_groups`, structured into deals.
 - Parameters: exactly one of `store_name` (e.g. `Coop Östra Torget Torshälla`, resolved server-side) or `store_ledger_account_number` (6 digits).
-- Output: `{store_ledger_account_number, store_name, sorting_groups: [{id, name, parent_id, sort_order, deals: [...]}], offers_count}`. Each deal: `{id, campaign_id, name, brand, description, price, is_member_price, comparison_price, valid_from, valid_to, image_url, products: [{ean, name, brand, volume, campaign_id, image_url}]}`. Fields are null when upstream does not report them (validity is only present when the campaign carries it). Empty → `sorting_groups: []`, `offers_count: 0`.
+- Output: `{store_ledger_account_number, store_name, sorting_groups: [{id, name, parent_id, sort_order, deals: [...]}], offers_count}`. Each deal: `{id, campaign_id, name, brand, description, price, is_member_price, comparison_price, valid_from, valid_to, image_url, products: [{ean, name, brand, volume, campaign_id, image_url}]}`. `valid_from`/`valid_to` come from `campaignStartDate`/`campaignEndDate` upstream (verified live) and are null only when absent. Empty → `sorting_groups: []`, `offers_count: 0`.
 - Errors: unknown/ambiguous store name, invalid ledger, or upstream/auth failure → `{"error": ...}` (check `error` first).
 
 #### `global_search` — read-only, public
@@ -317,7 +317,7 @@ Store identifiers are different things — do not confuse them:
 
 #### `get_stores_by_coordinates` — read-only, public
 
-- Parameters: `latitude` (float, required), `longitude` (float, required). No range validation server-side — sanity-check ranges yourself (latitude −90…90, longitude −180…180) before calling, and correct obvious user input errors (e.g. swapped lat/lon) by asking. No radius/limit parameter exists.
+- Parameters: `latitude` (float, required), `longitude` (float, required), `limit` (int, default 10 nearest — caps payload size). No range validation server-side — sanity-check ranges yourself (latitude −90…90, longitude −180…180) before calling, and correct obvious user input errors (e.g. swapped lat/lon) by asking.
 - Output: `{stores: [...same store shape...]}` with `distance_km` populated when upstream provides it. Empty stores → `{"error": ...}` (“no stores …”) in the service normalisation — report “no stores returned for those coordinates”, not “no such place exists” if coordinates may be off.
 
 #### `get_store_info` — read-only, public
@@ -329,6 +329,14 @@ Store identifiers are different things — do not confuse them:
 - Parameters: exactly one of `store_ledger_account_number` (str|int, exactly 6 digits) or `store_name` (resolved).
 - The upstream call requires a bearer token from the session cookie (unlike public `get_store_info`); without it, expect an auth error. The tool description now says so — present it as cookie-gated.
 - Output: `{store_ledger_account_number, sorting_groups: [{id, name, parent_id, sort_order, deals: [...]}]}`. The `deals` inside each group are the same structured campaigns as in `get_store_offers` (name/brand/price/validity/products when reported); use `get_store_offers` when only offers are wanted. Empty → `{"sorting_groups": []}`. These group names/ids are the `placement` vocabulary context for shopping-list items at that store; use exact names returned.
+
+### Personalization search notes (verified live, Dec 2026)
+
+- **Online stores only**: `search_products`, `search_entities`, `get_popular_recommendations`, `get_basket_recommendations`, `get_complementary_recommendations` only return hits for stores available for ordering on coop.se ("online" stores, default `253000`). A normal physical store (e.g. `182300`) returns 0 hits — that is expected, not a search failure. Without `store_id`, `search_products`/`search_entities` 404 and `get_popular_recommendations` 400 upstream.
+- `get_basket_recommendations` body: `{"basket": [{"type": "Product", "id": "<product id>"}], "resultsOptions": {"skip": 0, "take": 5}}`.
+- `get_complementary_recommendations` body: `{"entity": {"type": "Product", "id": "<product id>"}, "resultsOptions": {"skip": 0, "take": 5}}`.
+- `get_recent_recommendations` / `get_recent_recipe_recommendations` are public (no cookie) and may legitimately return empty without a Loop54 session.
+- `get_grouped_recommendations` and `get_suggested_list` return only product name/rank/placement upstream — no prices, no product ids — so they cannot be chained into `get_related_products`/`get_product_substitutes` without a separate `search_products` lookup by name.
 
 ### Purchase history
 
