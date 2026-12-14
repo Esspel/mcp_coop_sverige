@@ -8,10 +8,12 @@ dependencies = [
     "beautifulsoup4>=4.12",
     "httpx>=0.27",
     # Pinned: the wrapper calls the extended endpoints added in 3046280, the
-    # REST offer endpoint in 9e817b5 and the endpoint fixes in de51672. An
-    # unpinned git req + stale uv.lock installed an older coop-api whose
+    # REST offer endpoint in 9e817b5, the endpoint fixes in de51672 and the
+    # live-verified route fixes in 44d7df5 (online-store default, related_multiple
+    # list parse, stores ledger routing, currentUser + substitutes hybris routes).
+    # An unpinned git req + stale uv.lock installed an older coop-api whose
     # CoopAsyncClient lacked them (AttributeError at runtime). Bump together.
-    "coop-api @ git+https://github.com/Esspel/coop-api@de516721beb139ac1b6feb69cc56ff5c552ad684",
+    "coop-api @ git+https://github.com/Esspel/coop-api@44d7df548133afac910047a1225bdb8f53e65cd6",
 ]
 
 [project.optional-dependencies]
