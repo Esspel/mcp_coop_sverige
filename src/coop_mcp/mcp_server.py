@@ -1447,7 +1447,7 @@ async def remove_favorite_product(product_id: str | int) -> dict[str, Any]:
 
 @mcp.tool(
     name="get_current_user",
-    description=("Get the current authenticated Coop user. Requires session cookie authentication."),
+    description=("Get the current authenticated Coop user (www SPA profile endpoint; needs session cookie)."),
 )
 async def get_current_user() -> dict[str, Any]:
     try:
@@ -1607,7 +1607,7 @@ async def remove_recipe_from_smart_list(list_id: str | int, recipe_id: str | int
 
 @mcp.tool(
     name="get_stores_by_ids",
-    description=("Get store details by a list of store/ledger ids. Public endpoint, no authentication required."),
+    description=("Get store details by ids: 6-digit ledgers (e.g. 182300) and internal store ids (e.g. 517) both work. Public endpoint."),
 )
 async def get_stores_by_ids(store_ids: list[str | int]) -> dict[str, Any]:
     try:
@@ -1687,7 +1687,7 @@ async def get_store_campaign_page(name: str) -> dict[str, Any]:
 
 @mcp.tool(
     name="search_products",
-    description=("Search Coop products. store_id must be an ONLINE store (available for ordering on coop.se, default 253000); other stores return 0 hits. Without store_id upstream 404s. Public endpoint."),
+    description=("Search Coop products. store_id defaults to online store 253000 (upstream 404s without a store); physical-store ledgers return 0 hits. Public endpoint."),
 )
 async def search_products(query: str, store_id: str | int | None = "253000", page: int = 0, take: int = 20, quick_search: bool = False) -> dict[str, Any]:
     try:
@@ -1717,7 +1717,9 @@ async def search_stores_query(query: str, take: int = 4) -> dict[str, Any]:
 
 @mcp.tool(
     name="search_entities",
-    description=("Search Coop entities by query. store_id must be an ONLINE store (default 253000); without store upstream 404s and non-online stores return empty. Public endpoint."),
+    description=(
+        "Search Coop entities by query. KNOWN UPSTREAM BUG (verified live 2026-12-14): query is ignored and unfiltered Tabasco results return for every query. store_id defaults to online store 253000. Public endpoint."
+    ),
 )
 async def search_entities(query: str, store_id: str | int | None = "253000", take: int = 20, page: int = 0) -> dict[str, Any]:
     try:
@@ -1807,7 +1809,7 @@ async def autocomplete(query: str, take: int = 5) -> dict[str, Any]:
 
 @mcp.tool(
     name="get_related_products",
-    description=("Get products related to one product id. Public endpoint, no authentication required."),
+    description=("Get products related to one product id. Defaults to online store 253000 (upstream 404s without store). Public endpoint."),
 )
 async def get_related_products(product_id: str | int, take: int = 10, store_id: str | int | None = None) -> dict[str, Any]:
     try:
@@ -1852,7 +1854,7 @@ async def get_product_promotions(body: dict[str, Any], store_id: str | int | Non
 
 @mcp.tool(
     name="get_popular_recommendations",
-    description=("Get popular product recommendations. store_id is REQUIRED upstream (400 without it) and must be an ONLINE store (default 253000); non-online stores return empty. Public endpoint."),
+    description=("Get popular product recommendations. Defaults to online store 253000 (upstream 400s without store); physical-store ledgers return empty. Public endpoint."),
 )
 async def get_popular_recommendations(store_id: str | int | None = "253000", take: int = 20) -> dict[str, Any]:
     try:
@@ -1901,7 +1903,7 @@ async def get_complementary_recommendations(body: dict[str, Any], store_id: str 
 
 @mcp.tool(
     name="get_recent_recommendations",
-    description=("Get recently viewed/bought product recommendations. Public endpoint (no cookie); upstream may legitimately return empty without a Loop54 session. store_id must be an online store if given."),
+    description=("Get recently viewed/bought product recommendations. Public (no cookie); defaults to online store 253000 (upstream 400s without store) and legitimately returns empty without a Loop54 session."),
 )
 async def get_recent_recommendations(behavior_type: str | None = None, page: int = 0, take: int = 20, store_id: str | int | None = None) -> dict[str, Any]:
     try:
@@ -1916,7 +1918,7 @@ async def get_recent_recommendations(behavior_type: str | None = None, page: int
 
 @mcp.tool(
     name="get_recent_recipe_recommendations",
-    description=("Get recently viewed recipe recommendations. Public endpoint (no cookie); sends api-version upstream (required, else 404). May legitimately return empty without a session."),
+    description=("Get recently viewed recipe recommendations. Public endpoint (no cookie); sends api-version upstream (required, else 404). Legitimately returns empty without a Loop54 session."),
 )
 async def get_recent_recipe_recommendations(take: int = 20, page: int = 0, behavior_type: str | None = None) -> dict[str, Any]:
     try:
@@ -2101,7 +2103,9 @@ async def get_recipe_categories_by_id(recipe_id: str | int) -> dict[str, Any]:
 
 @mcp.tool(
     name="get_product_substitutes",
-    description=("Get substitute products for a product entity at a store. Requires session cookie authentication."),
+    description=(
+        "Get substitute products for a cart/recipe item via the www hybris route GET /api/hybris/carts/current/recipe/{product_substitute_id} (live-verified Dec 2026; replaces the old guessed proxy route that 404d everywhere). product_substitute_id is the cart item's substituteId/substituteIdentifier; store_id is accepted for compatibility but unused upstream. Requires session cookie authentication."
+    ),
 )
 async def get_product_substitutes(store_id: str | int, product_substitute_id: str | int) -> dict[str, Any]:
     try:
