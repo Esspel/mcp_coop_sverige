@@ -2,6 +2,7 @@
 
 [![MCP Compatible](https://img.shields.io/badge/MCP-Model%20Context%20Protocol-008A14)](https://modelcontextprotocol.io)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
+[![Listed on Best MCP](https://bestmcp.it/badge/github/Esspel/mcp_coop_sverige.svg)](https://bestmcp.it/e-commerce-retail/mcp-coop-sverige/?utm_source=github&utm_medium=readme_badge&utm_campaign=badge)
 
 An open-source **Model Context Protocol (MCP) server for Coop Sverige (Coop Sweden)** built with FastMCP. Connect **Claude Desktop, Cursor, ChatGPT, or Windsurf** directly to Coop's Swedish grocery ecosystem to search and scale recipes, manage digital shopping lists (*inköpslistor*), activate personal member offers (*personliga erbjudanden*), check weekly store deals (*butikserbjudanden*), and inspect Coop loyalty bonus points.
 
