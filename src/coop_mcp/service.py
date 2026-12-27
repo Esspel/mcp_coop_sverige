@@ -135,7 +135,13 @@ def _plain(obj: Any, *, keep_raw: bool = True) -> dict[str, Any]:
     raw = data.get("raw")
     if isinstance(raw, dict) and raw:
         merged = dict(raw)
-        merged.update({k: v for k, v in data.items() if v is not None and v != "" and k != "raw"})
+        parsed = {k: v for k, v in data.items() if k != "raw" and v is not None and v != ""}
+        merged.update(parsed)
+        # Drop camelCase duplicates of already-present snake_case fields
+        for k in list(merged.keys()):
+            snake = _snake_key(k)
+            if k != snake and snake in merged:
+                merged.pop(k, None)
         return merged
     return data
 
@@ -1087,6 +1093,9 @@ async def rename_smart_shopping_list(list_id: str | int, name: str) -> dict[str,
 
 
 async def add_recipe_to_smart_list(list_id: str | int, recipe_id: str | int, ingredients: Any = None) -> dict[str, Any]:
+    # Upstream rejects json=None with 415; send an empty dict body instead.
+    if ingredients is None:
+        ingredients = {}
     result = await get_client().add_recipe_to_smart_list(list_id, recipe_id, ingredients)
     return {"success": True, "result": _plain(result) if not isinstance(result, dict) else result}
 
@@ -1228,7 +1237,11 @@ async def get_product_substitutes(store_id: str | int, product_substitute_id: st
 
 
 async def search_recipes_by_ean(eans: Any) -> dict[str, Any]:
-    result = await get_client().search_recipes_by_ean(eans)
+    """Search recipes by EAN barcode(s). Upstream expects {"eans": [...]} not [....]."""
+    client = get_client()
+    # Wrap in {"eans": ...} if it's a list/tuple; pass through otherwise
+    payload = {"eans": eans} if isinstance(eans, (list, tuple)) else eans
+    result = await client.search_recipes_by_ean(payload)
     return _plain(result) if not isinstance(result, dict) else result
 
 
@@ -1693,10 +1706,14 @@ def _normalize_shopping_list(lst: Any) -> dict[str, Any]:
 
 def _normalize_shopping_list_item(item: Any) -> dict[str, Any]:
     d = _plain(item) if not isinstance(item, dict) else item
+    quantity = _get(d, "quantity")
+    # Normalize: store as int when it's a whole number (e.g. 3.0 → 3)
+    if isinstance(quantity, float) and quantity == int(quantity):
+        quantity = int(quantity)
     return {
         "id": _get(d, "id"),
         "name": _get(d, "name"),
-        "quantity": _get(d, "quantity"),
+        "quantity": quantity,
         "unit": _get(d, "unit"),
         "sorting_group": _get(d, "placement", "sorting_group", "sortingGroup"),
         "is_checked": _get(d, "checked", "is_checked", "isChecked"),

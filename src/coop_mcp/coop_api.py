@@ -863,10 +863,21 @@ class CoopAsyncClient:
         return names
 
     async def get_all_categories(self) -> list[str]:
-        """Get all categories."""
+        """Get all category values, excluding facet group labels (Typ av rätt, ...).
+
+        The old _facet_names walk added both labels and values to one flat
+        list; _facet_groups keeps them apart, so flatten its values only.
+        """
         client = await self._ensure_client()
         result = await client.search_recipes(query="")
-        return self._facet_names(getattr(result, "raw", result), ("categories", "category"))
+        names: list[str] = []
+        seen: set[str] = set()
+        for values in self._facet_groups(getattr(result, "raw", result)).values():
+            for name in values:
+                if name not in seen:
+                    seen.add(name)
+                    names.append(name)
+        return names
 
     @staticmethod
     def _facet_groups(raw: Any) -> dict[str, list[str]]:
