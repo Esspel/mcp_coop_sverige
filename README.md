@@ -2,7 +2,7 @@
 
 [![MCP Compatible](https://img.shields.io/badge/MCP-Model%20Context%20Protocol-008A14)](https://modelcontextprotocol.io)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Listed on Best MCP](https://bestmcp.it/badge/github/Esspel/mcp_coop_sverige.svg)](https://bestmcp.it/e-commerce-retail/mcp-coop-sverige/?utm_source=github&utm_medium=readme_badge&utm_campaign=badge)
+[![Listed on Best MCP](https://bestmcp.it/badge/github/Esspel/mcp_coop_sverige.svg)](https://bestmcp.it/e-commerce-retail/mcp-coop-sverige/?utm_source=github&utm_medium=web&utm_campaign=badge)
 
 An open-source **Model Context Protocol (MCP) server for Coop Sverige (Coop Sweden)** built with FastMCP. Connect **Claude Desktop, Cursor, ChatGPT, or Windsurf** directly to Coop's Swedish grocery ecosystem to search and scale recipes, manage digital shopping lists (*inköpslistor*), activate personal member offers (*personliga erbjudanden*), check weekly store deals (*butikserbjudanden*), and inspect Coop loyalty bonus points.
 
@@ -14,9 +14,29 @@ Once connected, you can ask your AI assistant things like:
 - *"Lägg till alla ingredienser för receptet i min inköpslista på Coop."*
 - *"Hur många Coop-poäng och vilket bonussaldo har jag?"*
 
-## Quick Client Configuration (Streamable HTTP)
+## Authentication — per-user accounts (AAA + CIA)
 
-Add this to your MCP client configuration (e.g. Cursor, Claude Desktop via `mcp-remote`, or any HTTP-capable MCP host):
+Unlike the previous version, **there is no shared `COOP_SESSION_COOKIE` or single `MCP_API_KEY`**. Each user creates their own account and gets a personal API key.
+
+Security model (Authentication • Authorization • Accounting; Confidentiality • Integrity • Availability):
+
+- **Authentication:** every MCP request must send header `MCP-API-Key: <your-key>` — wrong or missing key → `401`.
+- **Authorization:** your key is PBKDF2-hashed and looked up against your account; only your decrypted Coop cookie is used for Coop API calls. User A can never send User B's cookie to Coop.
+- **Confidentiality:** your Coop cookie is **Fernet-encrypted at rest** (`COOP_ENCRYPTION_KEY`) — plaintext exists only in memory during a single request, never in the database.
+- **Integrity:** all secret comparisons use `secrets.compare_digest` (constant-time).
+- **Availability:** `/healthz` and `/ui` assets remain open; `/register` is rate-limited.
+
+### 1. Create an account
+
+Open `http://<your-server>/register` in a browser:
+
+1. Enter a username.
+2. Paste your Coop session cookie `.AspNetCore.Cookies` (from coop.se → DevTools → Application → Cookies → `https://www.coop.se`).
+3. Submit → you get a **personal MCP-API-Key** (`sk_coop_…`) shown **once** — save it.
+
+### 2. Connect your MCP client
+
+Add to your MCP client config (e.g. Cursor, Claude Desktop via `mcp-remote`):
 
 ```json
 {
@@ -25,54 +45,41 @@ Add this to your MCP client configuration (e.g. Cursor, Claude Desktop via `mcp-
       "type": "http",
       "url": "http://localhost:8001/mcp",
       "headers": {
-        "MCP-API-Key": "your_mcp_api_key_here"
+        "MCP-API-Key": "sk_coop_din_personliga_nyckel"
       }
     }
   }
 }
 ```
 
-## Overview
+### 3. Update your cookie (when it expires)
 
-This server wraps the Coop API and exposes tools for recipe management, loyalty program, shopping lists, personal offers, store information, and purchase history.
+Coop session cookies expire/rotate. When you get `401 / Invalid session cookie` from Coop, update it without creating a new account:
 
-## Configuration
+- **Web:** `http://<your-server>/update-cookie` — enter your API key + new cookie.
+- **MCP tool:** call `update_coop_cookie(new_cookie="…")` from your AI client.
 
-| Variable | Description | Required |
-|----------|-------------|----------|
-| `COOP_SESSION_COOKIE` | Session cookie for authenticated Coop features (loyalty, shopping lists, offers, purchase history) | No |
-| `MCP_API_KEY` | API key to protect the MCP endpoint (leave empty to disable). When set, MCP clients must send header `MCP-API-Key: <key>`; missing/wrong → `401`. `/healthz` and `/ui` assets are exempt | No |
-| `MCP_HOST` | Server host (default: 0.0.0.0) | No |
-| `MCP_PORT` | Server port (default: 8000) | No |
-| `MCP_API_PATH` | MCP endpoint path (default: /mcp). Clients/plugin config must use the same path when changed | No |
-
-**Note:** Coop subscription keys are handled internally by the `coop-api` library based on the API endpoint being called. No `COOP_SUBSCRIPTION_KEY` configuration is needed.
-
-## Running the Server
-
-### With Docker Compose (Recommended)
+## Quick Start (Docker)
 
 ```bash
+# 1. Generate an encryption key (required — encrypts cookies at rest):
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+
+# 2. Create .env:
+cat > .env <<EOF
+COOP_ENCRYPTION_KEY=<the-key-from-above>
+MCP_HOST=0.0.0.0
+MCP_PORT=8000
+MCP_API_PATH=/mcp
+EOF
+
+# 3. Build and run:
 docker compose build
 docker compose up -d
 ```
 
-The MCP endpoint will be available at `http://localhost:8001/mcp`.
-
-### With Environment Variables
-
-Create a `.env` file:
-
-```env
-COOP_SESSION_COOKIE=your_session_cookie_here
-MCP_API_KEY=your_mcp_api_key_here
-```
-
-Then run:
-
-```bash
-docker compose up -d
-```
+The MCP endpoint will be available at `http://localhost:8001/mcp`.  
+Open `http://localhost:8001/register` to create your first account.
 
 ## Development
 
@@ -101,9 +108,19 @@ python -m mypy src/
 python -m coop_mcp
 ```
 
-Server runs on `0.0.0.0:8000` with MCP endpoint at `/mcp` (or `MCP_API_PATH`).
+Server runs on `0.0.0.0:8000` with MCP endpoint at `/mcp`.
 
-**Authentication (`MCP_API_KEY`):** if set, send header `MCP-API-Key: <key>` with MCP requests (e.g. `curl -H "MCP-API-Key: …"` or your MCP client's header config). Unset/empty = endpoint open (previous LAN behaviour).
+## Configuration
+
+| Variable | Description | Required |
+|----------|-------------|----------|
+| `COOP_ENCRYPTION_KEY` | Fernet key to encrypt Coop cookies at rest (generate with `cryptography`) | **Yes** |
+| `COOP_USERS_DB` | Path to SQLite user database (default `~/.coop_mcp/users.db`) | No |
+| `MCP_HOST` | Server host (default: `0.0.0.0`) | No |
+| `MCP_PORT` | Server port (default: `8000`) | No |
+| `MCP_API_PATH` | MCP endpoint path (default: `/mcp`) | No |
+
+**Note:** Coop subscription keys are handled internally by the `coop-api` library based on the API endpoint being called. No `COOP_SUBSCRIPTION_KEY` configuration is needed.
 
 ## MCP Tools
 
@@ -119,15 +136,21 @@ Server runs on `0.0.0.0:8000` with MCP endpoint at `/mcp` (or `MCP_API_PATH`).
 | `get_recipe_categories` | Hämta receptkategorier | Get available recipe categories |
 | `get_recipe_filters` | Hämta receptfilter | Get available filter values |
 
-### Loyalty Tools (require `COOP_SESSION_COOKIE`)
+### Auth / Session Tools
+
+| Tool | Description |
+|------|-------------|
+| `update_coop_cookie` | Update your Coop session cookie (authenticated via MCP-API-Key) |
+
+### Loyalty Tools (require Coop cookie)
 
 | Tool | Swedish | Description |
 |------|---------|-------------|
 | `get_loyalty_balance` | Hämta lojalitetssaldo | Get current bonus balance |
 | `get_loyalty_summary` | Hämta lojalitetssammanfattning | Get loyalty summary with tier info |
-| `get_loyalty_bonus_levels` | Hämta bonusnivåer | Get bonus-progress levels (points ladder — not a transaction history) |
+| `get_loyalty_bonus_levels` | Hämta bonusnivåer | Get bonus-progress levels |
 
-### Shopping List Tools (require `COOP_SESSION_COOKIE`)
+### Shopping List Tools (require Coop cookie)
 
 | Tool | Swedish | Description |
 |------|---------|-------------|
@@ -140,21 +163,21 @@ Server runs on `0.0.0.0:8000` with MCP endpoint at `/mcp` (or `MCP_API_PATH`).
 | `toggle_shopping_list_item` | Markera/avmarkera artikel | Toggle item checked status |
 | `execute_shopping_list_actions` | Utför inköpslista-aktioner | Execute multiple actions at once |
 | `add_offer_to_shopping_list` | Lägg till erbjudande i lista | Add personal offer to shopping list |
-| `add_recipe_to_shopping_list` | Lägg recept i inköpslista | Add a recipe's ingredients to a regular list (omit `ingredients` for the full recipe; verifies by re-listing) |
+| `add_recipe_to_shopping_list` | Lägg recept i inköpslista | Add a recipe's ingredients to a regular list |
 
-### Personal Offers Tools (require `COOP_SESSION_COOKIE`)
+### Personal Offers Tools (require Coop cookie)
 
 | Tool | Swedish | Description |
 |------|---------|-------------|
-| `get_personal_offers` | Hämta personliga erbjudanden | Get personal (member-targeted) offers; optional `store_ledger` or `store_name` filter |
-| `activate_offer` | Aktivera erbjudande | Activate a personal offer (offers cannot be deactivated via the Coop API — no such tool) |
+| `get_personal_offers` | Hämta personliga erbjudanden | Get personal (member-targeted) offers |
+| `activate_offer` | Aktivera erbjudande | Activate a personal offer |
 
 ### Store Offers & Global Search Tools
 
 | Tool | Swedish | Description |
 |------|---------|-------------|
-| `get_store_offers` | Hämta butikserbjudanden | Get NON-personal store campaigns/deals for one store (cookie in practice) |
-| `global_search` | Globalt sök | Search products, stores, recipes, articles and pointshop in one call (public) |
+| `get_store_offers` | Hämta butikserbjudanden | Get NON-personal store campaigns/deals |
+| `global_search` | Globalt sök | Search products, stores, recipes, articles, pointshop |
 
 ### Store Tools
 
@@ -162,105 +185,79 @@ Server runs on `0.0.0.0:8000` with MCP endpoint at `/mcp` (or `MCP_API_PATH`).
 |------|---------|-------------|
 | `get_favorite_stores` | Hämta favoritbutiker | Get user's favorite stores |
 | `get_stores_by_coordinates` | Hitta butiker nära koordinater | Find stores near coordinates |
-| `get_store_info` | Hämta butiksinfo | Get detailed store information — by 6-digit ledger number **or store name** |
-| `get_sorting_groups` | Hämta sorteringsgrupper | Get store sorting groups (aisles) with campaign deals — by ledger number or store name |
+| `get_store_info` | Hämta butiksinfo | Get detailed store information |
+| `get_sorting_groups` | Hämta sorteringsgrupper | Get store sorting groups (aisles) with deals |
 
-**Store-name resolution:** `get_store_info`, `get_sorting_groups`, `get_store_offers`, `get_personal_offers` (via `store_name`), and `global_search` (via `store_name`) accept either a 6-digit ledger account number or a store name such as `Coop Östra Torget Torshälla`. Names are resolved server-side against the public global-search stores index (exact match first, then an unambiguous partial match); ambiguous names return an error listing the candidate stores, and a ledger number is never guessed. Example: `get_store_offers(store_name="Coop Östra Torget Torshälla")` — the user does not need to know the ledger number, and does not need to call `get_favorite_stores` first.
-
-### Purchase History Tools (require `COOP_SESSION_COOKIE`)
+### Purchase History Tools (require Coop cookie)
 
 | Tool | Swedish | Description |
 |------|---------|-------------|
 | `get_purchase_history` | Hämta köphistorik | Get purchase history |
 
+**Note:** Tools marked "require Coop cookie" need your Coop session cookie — set it at registration (`/register`) or update it (`/update-cookie` or `update_coop_cookie`). Public tools (recipes, stores, global search) work without a cookie.
+
 ## Filter Semantics (Recipe Search)
 
-Upstream Coop search supports only `query` + `category` server-side; all
-other filters are applied client-side — but over **all fetched pages**
-(upstream `results.count` paginated via skip/take, deduped by id), not just
-the first page. Unless `count_is_partial`/`pagination_complete` says
-otherwise, filtering covers the complete result set for the query/category.
+Upstream Coop search supports only `query` + `category` server-side; all other filters are applied client-side — but over **all fetched pages** (upstream `results.count` paginated via skip/take, deduped by id), not just the first page. Unless `count_is_partial`/`pagination_complete` says otherwise, filtering covers the complete result set for the query/category.
 
 - **ingredients**: OR — recipe contains at least one listed ingredient
 - **category / meal_type / difficulty / special_diet**: matched against the recipe's flat `categories` list; OR within a group, AND across groups
-- **must**: AND — all `{field, value}` conditions must match (`field`: `ingredients` | `categories` | `name`)
+- **must**: AND — all `{field, value}` conditions must match
 - **should**: OR — at least one must match (excludes none-matching)
-- **must_not**: NOT — matches are removed from the final results, and reported in `exclusion_matches` (capped at 50; `excluded_count` is the true total, `exclusion_truncated` flags the cap, `excluded_terms_still_present` must be empty). Use for concrete foods, e.g. `{field: "ingredients", value: "svamp"}`. Swedish-aware: `nötter` matches the nut family (`jordnötter`, `valnötter`, `mandlar`), bare `nöt` does not match `valnötter`/`muskatnöt`; `mjölk` matches cow's-milk compounds (`filmjölk`) but not plant milks (`havremjölk`) or derived dairy (`grädde`/`ost` are separate terms). Recipes with no ingredient data are counted in `recipes_without_ingredient_data` — missing data is not proof of safety.
-- **exclude_ids**: hide already-shown recipe ids (refinement / meal-plan replacement)
-- **sort_by**: `rating` | `cooking_time` | `name` | `relevance`, plus optional `sort_direction` (`asc`/`desc`; defaults rating desc, time/name asc). Unrated/unknown-time/missing-name always sort last; `active_sort`/`active_filters` echo what was applied.
-- **Response**: `upstream_total` = Coop catalogue count for `query`/`category`, `returned_count` = fetched before filtering, `filtered_count` = matches after filtering before `limit`; legacy `total` = `upstream_total`, `returned` = recipes in the response.
-
-Dietary labels (in `special_diet`) are not ingredient guarantees: matching
-runs on structured ingredient names (which cannot see hidden ingredients in
-sauces/stocks), so always verify the full ingredient list for allergies.
-Rating `0`/missing votes means *unrated*.
-See `docs/CONTEXT.md` for the full semantics and meal-planning guidance.
-
-## Scale Recipe
-
-The `scale_recipe` tool handles various formats for the original servings value:
-
-- Numeric: `4`, `4.0`
-- String numbers: `"4"`
-- Swedish text: `"4 portioner"`, `"10 stycken"`, `"Ca 6 portioner"`
-
-If the original servings cannot be determined, the tool returns a clear error message instead of failing with a TypeError.
-
-## Agent Skill (SKILL.md via MCP)
-
-The bundled agent skill (`src/coop_mcp/SKILL.md`, mirrored byte-identically at
-`.claude/skills/coop-mcp/SKILL.md`) is exposed three ways, all serving the same bytes:
-
-1. **MCP Skills extension (SEP-2640)** — clients that negotiate
-   `io.modelcontextprotocol/skills` discover it with `skills/list` and retrieve it
-   with `skills/get` (URI `skill://coop-mcp/SKILL.md`), then read the file as a
-   `skill://coop-mcp/SKILL.md` resource. Implemented via FastMCP's
-   `SkillCatalogProvider` (`Skill.from_files` over the packaged `SKILL.md`).
-2. **Fallback resource** — `coop://skill` (`resources/read`) for any client.
-3. **Fallback prompt** — `coop_skill` (`prompts/get`).
-
-The server `instructions` point clients at the skill. Clients that support
-neither the extension nor resources/prompts will not auto-discover it — that is
-a client limitation, not a server one.
+- **must_not**: NOT — matches are removed and reported in `exclusion_matches`
+- **exclude_ids**: hide already-shown recipe ids
+- **sort_by**: `rating` | `cooking_time` | `name` | `relevance`, plus optional `sort_direction` (`asc`/`desc`)
+- **Response**: `upstream_total`, `returned_count`, `filtered_count`, `count_is_partial`
 
 ## Recipe Viewer (MCP App)
 
-One unified app (`ui://coop/recipe-viewer`, React + `@modelcontextprotocol/ext-apps`,
-built to a single `dist/index.html` with vite-plugin-singlefile) replaces the old
-search/detail/compare widgets. The invoking tool selects the initial view and the
-app then navigates internally, calling the real tools via `callServerTool`:
+One unified app (`ui://coop/recipe-viewer`, React + `@modelcontextprotocol/ext-apps`) replaces the old search/detail/compare widgets.
 
-Only `search_recipes` advertises the viewer (`_meta.ui.resourceUri`); inside the
-viewer, cards open detail and **Jämför** opens comparison, both via
-`callServerTool(get_recipe|scale_recipe|compare_recipes)` — no separate UI
-instances:
+## Producing safely for external users
 
-| Viewer view | Entered from |
-|-------------|--------------|
-| Search (query, server-backed filters, sort) | `search_recipes` result |
-| Detail (image, rating+votes, times, nutrition, grouped ingredients, portion scaler) | card click → `get_recipe`/`scale_recipe` |
-| Comparison table (2–5 recipes picked in search) | **Jämför** → `compare_recipes` |
+If you expose this server to external users:
 
-`get_recipe`, `scale_recipe`, `compare_recipes`, `get_recipe_ingredients` and
-all other tools remain ordinary backend tools with no UI metadata.
-Branding uses the Coop palette (`#008A14`, `#8EF54F`, `#003D09`, `#38332E`,
-`#FBF8F4`, `#EFE9E1`, `#E2D8CA`) and the bundled Coop Sans variable font
-(`ui/assets/CoopSansVariableVF.woff2`, inlined by the single-file build).
+1. **Terminate TLS** in front (reverse proxy, e.g. Nginx/Cloudflare) — cookies and API keys travel in cleartext over HTTP otherwise.
+2. **Keep `COOP_ENCRYPTION_KEY` secret** — anyone with it can decrypt stored cookies.
+3. **Rotate `COOP_ENCRYPTION_KEY` only with care** — existing encrypted cookies become unreadable (users must re-register/update cookie).
+4. The database lives at `~/.coop_mcp/users.db` (or `COOP_USERS_DB`) — back it up if you care about accounts.
 
-Build/run: `cd src/coop_mcp/ui && npm ci && npm run build` (Docker does this
-automatically). Recipe images require the CSP `resourceDomains` declared on the
-UI resource `_meta` (Coop CDNs); upstream `http://` image URLs are normalized
-to `https://` in `service.py` (mixed content is blocked in HTTPS iframes).
+## Security Checklist Compliance (SlowMist MCP Security Checklist)
 
+| Category | Item | Priority | Status |
+|----------|------|----------|--------|
+| Server Auth | Per-user API key auth (`MCP-API-Key`) | High | ✅ |
+| Server Auth | PBKDF2-hashed keys, never stored plaintext | High | ✅ |
+| Server Auth | Constant-time key comparison | High | ✅ |
+| Data Security | Coop cookies Fernet-encrypted at rest | High | ✅ |
+| Data Security | Cookie plaintext only in memory per request | High | ✅ |
+| Data Security | Per-user session isolation (contextvars) | High | ✅ |
+| Data Security | Per-user `CoopAsyncClient` (no shared client) | High | ✅ |
+| API Security | Input validation on all tool params | High | ✅ |
+| API Security | Rate limiting on MCP endpoint (per IP) | Medium | ✅ |
+| API Security | Rate limiting on register/update-cookie | Medium | ✅ |
+| API Security | Output sanitization (script/event-handler stripping) | Medium | ✅ |
+| Error Handling | Generic client errors, internals logged server-side | Medium | ✅ |
+| Error Handling | No stack traces/paths/cookies leaked to clients | Medium | ✅ |
+| Logging | Audit log (register, cookie update) | Medium | ✅ |
+| Logging | Sanitized log rendering (`_log_safe`) | Medium | ✅ |
+| Deployment | Docker runs as non-root user | High | ✅ |
+| Deployment | Coop API dependency pinned to exact git commit | High | ✅ |
+| Web Security | CSRF double-submit tokens on forms | Medium | ✅ |
+| Web Security | Secure headers (X-Frame-Options, CSP, etc.) | Medium | ✅ |
+| Web Security | TLS termination required for production | High | ⚠️ (operator) |
 
-## Why Use This Server? (Comparison)
+### Cookie rotation (when your Coop session expires)
 
-| Feature | `mcp_coop_sverige` (This Repo) | Generic Flyer Scrapers (e.g. Tjek/TilbudsTrolden) | Web Scrapers (e.g. Apify) |
-| :--- | :---: | :---: | :---: |
-| **Recipe Search, Scaling & Comparison** | ✅ Full support + Swedish allergen filters | ❌ | ❌ |
-| **Personal Member Offers & Activation** | ✅ (`activate_offer`) | ❌ | ❌ |
-| **Coop Shopping Lists (Read/Write)** | ✅ Full CRUD | ❌ | ❌ |
-| **Loyalty Bonus & Purchase History** | ✅ | ❌ | ❌ |
-| **Store Deals & Aisle Sorting** | ✅ (By store name or ledger ID) | ⚠️ Flyers only | ⚠️ Catalog only |
-| **Cost & Hosting** | Free / Self-hosted (Docker) | Free / Local | Paid / Cloud |
+Use `update_coop_cookie(new_cookie="…")` from your AI client, or open `/update-cookie` in a browser and enter your API key + new cookie. No need to re-register.
 
+### API key rotation
+
+API keys are displayed once at registration. If you lose or suspect compromise of your key, create a new account at `/register` — there is no key recovery by design (the hash is one-way).
+
+### Operational security for server operators
+
+- **TLS termination** is mandatory when exposing the server externally — API keys and cookies travel in cleartext over HTTP.
+- **`COOP_ENCRYPTION_KEY`** must be kept secret and backed up; losing it makes all stored cookies undecryptable.
+- **`COOP_USERS_DB`** (`~/.coop_mcp/users.db` by default) contains account records and audit logs — back it up and restrict filesystem access.
+- **Anomaly detection / alerting** is not built-in; operate the server behind your own monitoring if you expose it to external users.

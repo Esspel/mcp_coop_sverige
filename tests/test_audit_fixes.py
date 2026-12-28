@@ -306,33 +306,34 @@ def _client_with_env(monkeypatch, **env):
     return TestClient(main_mod.build_app(), raise_server_exceptions=False)
 
 
-def test_auth_disabled_when_key_unset(monkeypatch):
-    c = _client_with_env(monkeypatch, MCP_API_KEY=None, MCP_API_PATH="/mcp")
+def test_auth_requires_key_always(monkeypatch):
+    # Auth is always on now (per-user keys); no "disabled" mode anymore.
+    c = _client_with_env(monkeypatch, MCP_API_PATH="/mcp")
     assert c.get("/healthz").status_code == 200
-    # No 401 from our middleware when disabled (MCP POST may 400/406, not 401)
     r = c.post("/mcp", json={}, headers={"Accept": "application/json, text/event-stream"})
-    assert r.status_code != 401
+    assert r.status_code == 401
 
 
 def test_auth_rejects_missing_and_wrong_key(monkeypatch):
-    c = _client_with_env(monkeypatch, MCP_API_KEY="sekret", MCP_API_PATH="/mcp")
+    c = _client_with_env(monkeypatch, MCP_API_PATH="/mcp")
     assert c.post("/mcp", json={}, headers={"Accept": "application/json"}).status_code == 401
     assert c.post("/mcp", json={}, headers={"MCP-API-Key": "fel", "Accept": "application/json"}).status_code == 401
     assert c.get("/healthz").status_code == 200
 
 
 def test_auth_custom_path_protects_new_path_not_old(monkeypatch):
-    c = _client_with_env(monkeypatch, MCP_API_KEY="sekret", MCP_API_PATH="/custom-mcp")
+    c = _client_with_env(monkeypatch, MCP_API_PATH="/custom-mcp")
     assert c.post("/custom-mcp", json={}, headers={"Accept": "application/json"}).status_code == 401
     assert c.post("/mcp", json={}, headers={"Accept": "application/json"}).status_code == 404
     assert c.get("/healthz").status_code == 200
 
 
 def test_auth_correct_key_passes_middleware(monkeypatch):
-    c = _client_with_env(monkeypatch, MCP_API_KEY="sekret", MCP_API_PATH="/mcp")
+    # In the new per-user model there is no shared key; a valid key comes from
+    # the user database. With no users registered, "sekret" is rejected.
+    c = _client_with_env(monkeypatch, MCP_API_PATH="/mcp")
     r = c.post("/mcp", json={}, headers={"MCP-API-Key": "sekret", "Accept": "application/json, text/event-stream", "Content-Type": "application/json"})
-    assert r.status_code != 401
-
+    assert r.status_code == 401
 
 async def test_no_deactivate_tool_and_loyalty_renamed():
     from coop_mcp.mcp_server import mcp

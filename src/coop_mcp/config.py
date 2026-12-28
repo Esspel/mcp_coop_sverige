@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Final
 
 # Coop search API configuration
@@ -20,6 +21,9 @@ COOP_RECIPE_API_VERSION = "v1"
 # become fetchable absolute URLs.
 COOP_WEBSITE_BASE_URL = "https://www.coop.se"
 
+# Name of the Coop session cookie users submit at registration.
+COOKIE_NAME = ".AspNetCore.Cookies"
+
 # HTTP client defaults
 HTTP_TIMEOUT: float = 15.0
 MAX_RETRIES: int = 2
@@ -32,7 +36,7 @@ MAX_CATEGORIES_LENGTH = 50
 MAX_LIMIT = 50
 MIN_LIMIT = 1
 
-# Optional API key for the MCP endpoint (header: MCP-API-Key)
+# MCP-API-Key header used for per-user authentication of the MCP endpoint.
 MCP_API_KEY_HEADER = "MCP-API-Key"
 
 # Allowed Coop domains for URL validation
@@ -62,25 +66,34 @@ RECIPE_SUB_KEY: Final[str] = "a1b2c3d4e5f6g7h8i9j0"
 DEFAULT_SUB_KEY: Final[str] = "3becf0ce306f41a1ae94077c16798187"
 RECEIPT_SUB_KEY: Final[str] = "1859ada0cc7f4a60b6b9a60a60adc75d"
 
+# ---------------------------------------------------------------------------
+# Per-user auth configuration (replaces single shared COOP_SESSION_COOKIE /
+# MCP_API_KEY model)
+# ---------------------------------------------------------------------------
+
+# SQLite database path for user accounts + audit log.
+USERS_DB_PATH = str(Path.home() / ".coop_mcp" / "users.db")
+
+# Fernet key (base64) used to encrypt Coop cookies at rest. Required — without
+# it cookies cannot be stored safely. Generate:
+#   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+ENCRYPTION_KEY: str | None = os.environ.get("COOP_ENCRYPTION_KEY") or None
+
 
 @dataclass(frozen=True)
 class Config:
     """Runtime configuration loaded from environment variables."""
 
-    mcp_api_key: str | None
     http_host: str
     http_port: int
     api_path: str
-    session_cookie: str | None
 
     @classmethod
     def from_env(cls) -> "Config":
         return cls(
-            mcp_api_key=os.environ.get("MCP_API_KEY") or None,
             http_host=os.environ.get("MCP_HOST", "0.0.0.0"),
             http_port=int(os.environ.get("MCP_PORT", "8000")),
             api_path=os.environ.get("MCP_API_PATH", "/mcp"),
-            session_cookie=os.environ.get("COOP_SESSION_COOKIE") or None,
         )
 
 

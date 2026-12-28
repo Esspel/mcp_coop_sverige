@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-import aiohttp
 from coop_api.exceptions import CoopAPIError
 from fastmcp import FastMCP
 from fastmcp.apps import FastMCPApp
@@ -20,8 +20,9 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from . import service
-from .config import MAX_LIMIT, MIN_LIMIT, load_config
-from .coop_api import CoopAsyncClient
+from .auth import init_db, update_user_cookie
+from .config import MAX_LIMIT, MIN_LIMIT
+from .service import _log_safe
 
 # MCP Apps UI constants - using correct MIME type per MCP Apps spec
 RESOURCE_MIME_TYPE = "text/html;profile=mcp-app"
@@ -47,6 +48,81 @@ RECIPE_VIEWER_UI_META = {
 }
 
 logger = logging.getLogger("coop_mcp")
+
+
+def safe_mcp_tool(func):
+    """Decorator: wrap an MCP tool so errors never leak internals to clients
+    and third-party data is sanitized before returning.
+
+    Catches ``CoopAPIError`` (upstream responses may contain cookies/tokens),
+    ``ValueError`` (validation messages may echo user input), and generic
+    exceptions, logging the full server-side detail via ``_log_safe`` and
+    returning a generic message to the client. Auth failures (401) and
+    ToolErrors we raise intentionally (e.g. from ``update_coop_cookie``) are
+    re-raised as-is so clients get meaningful auth/session errors.
+
+    Return values are passed through ``_sanitize_output`` so data from Coop's
+    API (recipe names, descriptions, etc.) cannot inject scripts or HTML into
+    MCP client UIs.
+    """
+    from functools import wraps
+
+    @wraps(func)
+    async def wrapper(*args, **kwargs):
+        from .service import _safe_error
+
+        try:
+            result = await func(*args, **kwargs)
+            return _sanitize_output(result)
+        except ToolError:
+            # Intentionally raised by the tool itself (e.g. auth/session errors).
+            raise
+        except CoopAPIError as e:
+            logger.error("Coop API error in %s: %s", func.__name__, _log_safe(e))
+            raise ToolError(_safe_error(e))
+        except ValueError as e:
+            logger.error("Validation error in %s: %s", func.__name__, _log_safe(e))
+            raise ToolError(_safe_error(e))
+        except Exception as e:
+            logger.exception("Unexpected error in %s", func.__name__)
+            raise ToolError(_safe_error(e))
+
+    return wrapper
+
+
+# ---------------------------------------------------------------------------
+# Output sanitization (third-party data safety)
+# ---------------------------------------------------------------------------
+
+
+def _sanitize_output(value: Any) -> Any:
+    """Recursively strip dangerous content from third-party data.
+
+    Removes ``<script>`` blocks and common HTML event-handler attributes
+    from strings so Coop API data (recipe names, descriptions, offers)
+    cannot inject scripts into MCP client UIs. Non-string values pass
+    through unchanged. Structured containers (dict/list/tuple) are
+    recursed into.
+    """
+    if isinstance(value, str):
+        return _sanitize_str(value)
+    if isinstance(value, dict):
+        return {k: _sanitize_output(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_sanitize_output(v) for v in value]
+    if isinstance(value, tuple):
+        return tuple(_sanitize_output(v) for v in value)
+    return value
+
+
+_SCRIPT_RE = re.compile(r"<script\b[^>]*>.*?</script>", re.IGNORECASE | re.DOTALL)
+_EVENT_ATTR_RE = re.compile(r"\s(on\w+)\s*=\s*[\"'][^\"']*[\"']", re.IGNORECASE)
+
+
+def _sanitize_str(text: str) -> str:
+    text = _SCRIPT_RE.sub("", text)
+    text = _EVENT_ATTR_RE.sub("", text)
+    return text
 
 
 # Path to the built UI dist directory
@@ -91,31 +167,17 @@ app = FastMCPApp("Coop Recept")
 
 @asynccontextmanager
 async def lifespan(server: FastMCP) -> AsyncIterator[None]:
-    """Lifespan to create and close the CoopAsyncClient in the correct event loop."""
-    cfg = load_config()
-    client: CoopAsyncClient | None = None
-    session: aiohttp.ClientSession | None = None
+    """Lifespan: initialize the user database on startup.
 
-    try:
-        session = aiohttp.ClientSession()
-        client = CoopAsyncClient(
-            session=session,
-            session_cookie=cfg.session_cookie or "",
-        )
-        server.coop_client = client  # type: ignore[attr-defined]
-    except Exception as exc:
-        logger.warning("Failed to create CoopAsyncClient: %s", exc)
-        if session:
-            await session.close()
-
+    The CoopAsyncClient is no longer a shared singleton — it is created
+    per-request per authenticated user in the auth middleware (security.py),
+    so each user's session cookie is isolated to their own requests.
+    """
+    init_db()  # Create users/audit_log tables if missing
     try:
         yield
     finally:
-        if client:
-            await client.close()
-            server.coop_client = None  # type: ignore[attr-defined]
-        elif session:
-            await session.close()
+        pass
 
 
 def create_server() -> FastMCP:
@@ -264,6 +326,41 @@ async def health_check(request: Request) -> JSONResponse:
 
 
 # ============================================================
+# AUTH TOOLS (per-user session management)
+# ============================================================
+
+
+@mcp.tool(
+    name="update_coop_cookie",
+    description=(
+        "Update the authenticated user's Coop session cookie (.AspNetCore.Cookies). "
+        "Use when the cookie has expired or rotated (401/Invalid session cookie from Coop). "
+        "The new cookie is encrypted at rest and used only for your own requests — no other "
+        "user can read or use it. Requires authentication via MCP-API-Key."
+    ),
+)
+@safe_mcp_tool
+async def update_coop_cookie(new_cookie: str) -> dict[str, Any]:
+    """Update the current user's Coop session cookie."""
+    from .auth import get_current_user
+
+    user = get_current_user()
+    if user is None:
+        raise ToolError("Not authenticated — MCP-API-Key required")
+
+    if not new_cookie or not new_cookie.strip():
+        raise ToolError("new_cookie must not be empty")
+    if len(new_cookie.strip()) < 10:
+        raise ToolError("Cookie appears too short — check the value")
+
+    ok = update_user_cookie(user["id"], new_cookie.strip())
+    if not ok:
+        raise ToolError("User not found")
+
+    return {"success": True, "username": user["username"]}
+
+
+# ============================================================
 # RECIPE TOOLS (existing)
 # ============================================================
 
@@ -299,6 +396,7 @@ async def health_check(request: Request) -> JSONResponse:
     ),
     meta=RECIPE_VIEWER_UI_META,
 )
+@safe_mcp_tool
 async def search_recipes(
     query: str = "",
     ingredients: list[str] | None = None,
@@ -361,6 +459,7 @@ async def search_recipes(
         "Use before claiming anything about allergens, servings or nutrition."
     ),
 )
+@safe_mcp_tool
 async def get_recipe(
     recipe_id: int | str | None = None,
     url: str | None = None,
@@ -391,6 +490,7 @@ async def get_recipe(
         "Use for shopping lists and allergy verification; do not merge incompatible units."
     ),
 )
+@safe_mcp_tool
 async def get_recipe_ingredients(
     recipe_id: int | str | None = None,
     url: str | None = None,
@@ -423,6 +523,7 @@ async def get_recipe_ingredients(
         "Textual/missing quantities pass through unscaled (scalable=false)."
     ),
 )
+@safe_mcp_tool
 async def scale_recipe(
     servings: int,
     url: str | None = None,
@@ -456,6 +557,7 @@ async def scale_recipe(
         "plus comparison.common (fields identical in all recipes + shared_ingredients) and comparison.differences. Missing fields stay absent — never infer difficulty from cooking time or compare incompatible units."
     ),
 )
+@safe_mcp_tool
 async def compare_recipes(
     recipe_ids: list[int | str] | None = None,
     urls: list[str] | None = None,
@@ -487,6 +589,7 @@ async def compare_recipes(
     name="get_recipe_categories",
     description="List Coop recipe categories (from search facets). Call before using category= in search_recipes instead of guessing values.",
 )
+@safe_mcp_tool
 async def get_recipe_categories() -> dict[str, Any]:
     try:
         result = await service.get_recipe_categories()
@@ -506,6 +609,7 @@ async def get_recipe_categories() -> dict[str, Any]:
         "Call before searching with category/meal_type/difficulty/special_diet; values are Swedish labels exactly as Coop stores them (e.g. 'vegetariskt (lakto-ovo)')."
     ),
 )
+@safe_mcp_tool
 async def get_recipe_filters() -> dict[str, Any]:
     try:
         result = await service.get_filter_metadata()
@@ -527,6 +631,7 @@ async def get_recipe_filters() -> dict[str, Any]:
     name="get_loyalty_balance",
     description=("Get Coop loyalty balance (MedMera points, cash balance, and membership tier info). Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def get_loyalty_balance() -> dict[str, Any]:
     try:
         result = await service.get_loyalty_balance()
@@ -543,6 +648,7 @@ async def get_loyalty_balance() -> dict[str, Any]:
     name="get_loyalty_summary",
     description=("Get yearly loyalty summary (current year from Coop; upstream has no year parameter). Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def get_loyalty_summary() -> dict[str, Any]:
     try:
         result = await service.get_loyalty_summary()
@@ -561,6 +667,7 @@ async def get_loyalty_summary() -> dict[str, Any]:
     name="get_loyalty_bonus_levels",
     description=("Get MedMera bonus-progress levels (points ladder: progress toward next bonus level). Coop does not expose a transaction timeline here. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def get_loyalty_bonus_levels(limit: int = 50) -> dict[str, Any]:
     try:
         result = await service.get_loyalty_bonus_levels(limit=limit)
@@ -584,6 +691,7 @@ async def get_loyalty_bonus_levels(limit: int = 50) -> dict[str, Any]:
     name="get_shopping_lists",
     description=("Get all shopping lists for the authenticated user. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def get_shopping_lists() -> dict[str, Any]:
     try:
         result = await service.get_shopping_lists()
@@ -600,6 +708,7 @@ async def get_shopping_lists() -> dict[str, Any]:
     name="create_shopping_list",
     description=("Create a new shopping list. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def create_shopping_list(name: str) -> dict[str, Any]:
     if not name or not name.strip():
         raise ToolError("Shopping list name cannot be empty")
@@ -619,6 +728,7 @@ async def create_shopping_list(name: str) -> dict[str, Any]:
     name="delete_shopping_list",
     description=("Delete a shopping list by ID. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def delete_shopping_list(shopping_list_id: str | int) -> dict[str, Any]:
     try:
         result = await service.delete_shopping_list(shopping_list_id=shopping_list_id)
@@ -635,6 +745,7 @@ async def delete_shopping_list(shopping_list_id: str | int) -> dict[str, Any]:
     name="add_shopping_list_item",
     description=("Add an item to a shopping list. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def add_shopping_list_item(
     shopping_list_id: str | int,
     name: str,
@@ -663,6 +774,7 @@ async def add_shopping_list_item(
     name="update_shopping_list_item",
     description=("Update an item in a shopping list. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def update_shopping_list_item(
     shopping_list_id: str | int,
     product_id: str | int,
@@ -697,6 +809,7 @@ async def update_shopping_list_item(
     name="delete_shopping_list_item",
     description=("Delete an item from a shopping list. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def delete_shopping_list_item(
     shopping_list_id: str | int,
     product_id: str | int | list[str | int],
@@ -723,6 +836,7 @@ async def delete_shopping_list_item(
         "Pass is_checked=true/false to set explicitly. Requires session cookie authentication."
     ),
 )
+@safe_mcp_tool
 async def toggle_shopping_list_item(
     shopping_list_id: str | int,
     product_id: str | int,
@@ -747,6 +861,7 @@ async def toggle_shopping_list_item(
     name="execute_shopping_list_actions",
     description=("Execute multiple shopping list actions in batch (add, update, delete items). Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def execute_shopping_list_actions(
     actions: list[dict[str, Any]],
 ) -> dict[str, Any]:
@@ -773,6 +888,7 @@ async def execute_shopping_list_actions(
         "(DKE:<campaign id>); requires session cookie authentication. Store campaigns must NOT be activated first."
     ),
 )
+@safe_mcp_tool
 async def add_offer_to_shopping_list(
     shopping_list_id: str | int,
     offer: Any,
@@ -803,6 +919,7 @@ async def add_offer_to_shopping_list(
         "Optional store_ledger (6-digit) or store_name filters upstream by store; pass exactly one. Requires session cookie authentication."
     ),
 )
+@safe_mcp_tool
 async def get_personal_offers(
     store_ledger: str | None = None,
     store_name: str | None = None,
@@ -831,6 +948,7 @@ async def get_personal_offers(
     name="activate_offer",
     description=("Activate a personal offer by identifier. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def activate_offer(identifier: str) -> dict[str, Any]:
     if not identifier:
         raise ToolError("Offer identifier cannot be empty")
@@ -855,6 +973,7 @@ async def activate_offer(identifier: str) -> dict[str, Any]:
     name="get_favorite_stores",
     description=("Get favorite stores for the authenticated user. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def get_favorite_stores() -> dict[str, Any]:
     try:
         result = await service.get_favorite_stores()
@@ -871,6 +990,7 @@ async def get_favorite_stores() -> dict[str, Any]:
     name="get_stores_by_coordinates",
     description=("Get nearest stores to given coordinates (default 10 nearest; limit caps the result size)."),
 )
+@safe_mcp_tool
 async def get_stores_by_coordinates(
     latitude: float,
     longitude: float,
@@ -900,6 +1020,7 @@ async def get_stores_by_coordinates(
         "include_flyers=True also returns current store flyers (API v7)."
     ),
 )
+@safe_mcp_tool
 async def get_store_info(
     ledger_account_number: str | int | None = None,
     store_name: str | None = None,
@@ -929,6 +1050,7 @@ async def get_store_info(
         "For a structured offers-only view use get_store_offers."
     ),
 )
+@safe_mcp_tool
 async def get_sorting_groups(
     store_ledger_account_number: str | int | None = None,
     store_name: str | None = None,
@@ -958,6 +1080,7 @@ async def get_sorting_groups(
         "Sorting-groups endpoint requires session cookie in practice."
     ),
 )
+@safe_mcp_tool
 async def get_store_offers(
     store_name: str | None = None,
     store_ledger_account_number: str | int | None = None,
@@ -987,6 +1110,7 @@ async def get_store_offers(
         "Takes are per-section counts (1-50)."
     ),
 )
+@safe_mcp_tool
 async def global_search(
     query: str,
     store: str | None = None,
@@ -1037,6 +1161,7 @@ async def global_search(
         "Requires session cookie authentication."
     ),
 )
+@safe_mcp_tool
 async def get_purchase_history(
     year: int,
     month: int,
@@ -1061,6 +1186,7 @@ async def get_purchase_history(
     name="get_household",
     description=("Get the authenticated user's household (members). Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def get_household() -> dict[str, Any]:
     try:
         return await service.get_household()
@@ -1076,6 +1202,7 @@ async def get_household() -> dict[str, Any]:
     name="get_associations",
     description=("Get the authenticated user's Coop associations (memberships). Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def get_associations() -> dict[str, Any]:
     try:
         return await service.get_associations()
@@ -1091,6 +1218,7 @@ async def get_associations() -> dict[str, Any]:
     name="get_eligible_for_points",
     description=("Check whether the authenticated user is eligible to earn Coop points. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def get_eligible_for_points() -> dict[str, Any]:
     try:
         return await service.get_eligible_for_points()
@@ -1106,6 +1234,7 @@ async def get_eligible_for_points() -> dict[str, Any]:
     name="get_points_matrix",
     description=("Get the MedMera points matrix / bonus levels. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def get_points_matrix(levels: int = 5) -> dict[str, Any]:
     try:
         return await service.get_points_matrix(levels=levels)
@@ -1125,6 +1254,7 @@ async def get_points_matrix(levels: int = 5) -> dict[str, Any]:
         "client-side). Requires session cookie authentication."
     ),
 )
+@safe_mcp_tool
 async def get_expiring_points(year: int) -> dict[str, Any]:
     try:
         return await service.get_expiring_points(year)
@@ -1140,6 +1270,7 @@ async def get_expiring_points(year: int) -> dict[str, Any]:
     name="get_monthly_earnings",
     description=("Get monthly MedMera earnings for a year/month. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def get_monthly_earnings(year: int, month: int) -> dict[str, Any]:
     try:
         return await service.get_monthly_earnings(year, month)
@@ -1155,6 +1286,7 @@ async def get_monthly_earnings(year: int, month: int) -> dict[str, Any]:
     name="get_previous_summary",
     description=("Get the previous-period loyalty summary. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def get_previous_summary() -> dict[str, Any]:
     try:
         return await service.get_previous_summary()
@@ -1170,6 +1302,7 @@ async def get_previous_summary() -> dict[str, Any]:
     name="get_timeline_summary",
     description=("Get the loyalty timeline summary. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def get_timeline_summary() -> dict[str, Any]:
     try:
         return await service.get_timeline_summary()
@@ -1185,6 +1318,7 @@ async def get_timeline_summary() -> dict[str, Any]:
     name="get_consumption",
     description=("Get the authenticated user's consumption summary. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def get_consumption() -> dict[str, Any]:
     try:
         return await service.get_consumption()
@@ -1200,6 +1334,7 @@ async def get_consumption() -> dict[str, Any]:
     name="get_consumption_peer",
     description=("Get peer consumption comparison data. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def get_consumption_peer() -> dict[str, Any]:
     try:
         return await service.get_consumption_peer()
@@ -1219,6 +1354,7 @@ async def get_consumption_peer() -> dict[str, Any]:
         "unavailable (503 CAP_NOT_AVAILABLE wrapping a 404), so calls currently error upstream."
     ),
 )
+@safe_mcp_tool
 async def get_health_summary() -> dict[str, Any]:
     try:
         return await service.get_health_summary()
@@ -1234,6 +1370,7 @@ async def get_health_summary() -> dict[str, Any]:
     name="get_voucher_details",
     description=("Get voucher/offer details by voucher code. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def get_voucher_details(code: str) -> dict[str, Any]:
     try:
         return await service.get_voucher_details(code)
@@ -1249,6 +1386,7 @@ async def get_voucher_details(code: str) -> dict[str, Any]:
     name="get_point_transactions",
     description=("Get point purchase transactions. Use either a date range (from_date/to_date, ISO dates) or year+month. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def get_point_transactions(from_date: str | None = None, to_date: str | None = None, year: int | None = None, month: int | None = None, page: int = 0, size: int = 5) -> dict[str, Any]:
     try:
         return await service.get_point_transactions(from_date=from_date, to_date=to_date, year=year, month=month, page=page, size=size)
@@ -1264,6 +1402,7 @@ async def get_point_transactions(from_date: str | None = None, to_date: str | No
     name="get_point_withdrawals",
     description=("Get point withdrawal/usage transactions. Use either a date range (from_date/to_date) or year+month. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def get_point_withdrawals(from_date: str | None = None, to_date: str | None = None, year: int | None = None, month: int | None = None, page: int = 0, size: int = 5) -> dict[str, Any]:
     try:
         return await service.get_point_withdrawals(from_date=from_date, to_date=to_date, year=year, month=month, page=page, size=size)
@@ -1279,6 +1418,7 @@ async def get_point_withdrawals(from_date: str | None = None, to_date: str | Non
     name="get_bonus_transactions",
     description=("Get bonus transactions (categories + transactions). Upstream by-date-range lookup returns 404 live, so pass year+month (date range raises an upstream error). Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def get_bonus_transactions(from_date: str | None = None, to_date: str | None = None, year: int | None = None, month: int | None = None, page: int = 0, size: int = 5) -> dict[str, Any]:
     try:
         return await service.get_bonus_transactions(from_date=from_date, to_date=to_date, year=year, month=month, page=page, size=size)
@@ -1294,6 +1434,7 @@ async def get_bonus_transactions(from_date: str | None = None, to_date: str | No
     name="purchase_offer",
     description=("Purchase a voucher/offer by offer id, spending Coop points. Optional JSON payload is forwarded verbatim. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def purchase_offer(offer_id: str | int, payload: dict[str, Any] | None = None) -> dict[str, Any]:
     try:
         return await service.purchase_offer(offer_id, payload)
@@ -1309,6 +1450,7 @@ async def purchase_offer(offer_id: str | int, payload: dict[str, Any] | None = N
     name="add_household_member",
     description=("Add a household member by Swedish personal identity number (social_security_number). Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def add_household_member(social_security_number: str) -> dict[str, Any]:
     try:
         return await service.add_household_member(social_security_number)
@@ -1324,6 +1466,7 @@ async def add_household_member(social_security_number: str) -> dict[str, Any]:
     name="get_connected_cards",
     description=("List connected payment/membership cards. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def get_connected_cards() -> dict[str, Any]:
     try:
         return await service.get_connected_cards()
@@ -1339,6 +1482,7 @@ async def get_connected_cards() -> dict[str, Any]:
     name="add_connected_card",
     description=("Connect a card using a raw JSON payload. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def add_connected_card(payload: dict[str, Any]) -> dict[str, Any]:
     try:
         return await service.add_connected_card(payload)
@@ -1354,6 +1498,7 @@ async def add_connected_card(payload: dict[str, Any]) -> dict[str, Any]:
     name="delete_connected_card",
     description=("Remove a connected card by card id. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def delete_connected_card(card_id: str | int) -> dict[str, Any]:
     try:
         return await service.delete_connected_card(card_id)
@@ -1374,6 +1519,7 @@ async def delete_connected_card(card_id: str | int) -> dict[str, Any]:
     name="get_profile",
     description=("Get the authenticated user's Coop profile. Returns {} when no profile exists. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def get_profile() -> dict[str, Any]:
     try:
         return await service.get_profile()
@@ -1389,6 +1535,7 @@ async def get_profile() -> dict[str, Any]:
     name="create_default_profile",
     description=("Create the default Coop profile. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def create_default_profile() -> dict[str, Any]:
     try:
         return await service.create_default_profile()
@@ -1404,6 +1551,7 @@ async def create_default_profile() -> dict[str, Any]:
     name="update_profile",
     description=("Update the Coop profile with a raw JSON payload. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def update_profile(payload: dict[str, Any]) -> dict[str, Any]:
     try:
         return await service.update_profile(payload)
@@ -1419,6 +1567,7 @@ async def update_profile(payload: dict[str, Any]) -> dict[str, Any]:
     name="get_favorite_products",
     description=("List favorite products. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def get_favorite_products() -> dict[str, Any]:
     try:
         return await service.get_favorite_products()
@@ -1434,6 +1583,7 @@ async def get_favorite_products() -> dict[str, Any]:
     name="add_favorite_product",
     description=("Add a favorite product by product id. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def add_favorite_product(product_id: str | int) -> dict[str, Any]:
     try:
         return await service.add_favorite_product(product_id)
@@ -1449,6 +1599,7 @@ async def add_favorite_product(product_id: str | int) -> dict[str, Any]:
     name="remove_favorite_product",
     description=("Remove a favorite product by product id. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def remove_favorite_product(product_id: str | int) -> dict[str, Any]:
     try:
         return await service.remove_favorite_product(product_id)
@@ -1470,6 +1621,7 @@ async def remove_favorite_product(product_id: str | int) -> dict[str, Any]:
         "validFrom), status}. socialSecurityNumber is always redacted. Requires session cookie authentication."
     ),
 )
+@safe_mcp_tool
 async def get_customer_data() -> dict[str, Any]:
     try:
         return await service.get_customer_data()
@@ -1485,6 +1637,7 @@ async def get_customer_data() -> dict[str, Any]:
     name="get_current_user",
     description=("Get the current authenticated Coop user (www SPA profile endpoint; needs session cookie)."),
 )
+@safe_mcp_tool
 async def get_current_user() -> dict[str, Any]:
     try:
         return await service.get_current_user()
@@ -1505,6 +1658,7 @@ async def get_current_user() -> dict[str, Any]:
     name="get_smart_shopping_lists",
     description=("Get smart (personalized) shopping list data: household members and lists. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def get_smart_shopping_lists() -> dict[str, Any]:
     try:
         return await service.get_smart_shopping_lists()
@@ -1520,6 +1674,7 @@ async def get_smart_shopping_lists() -> dict[str, Any]:
     name="get_smart_shopping_list",
     description=("Get one smart shopping list by id. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def get_smart_shopping_list(list_id: str | int) -> dict[str, Any]:
     try:
         return await service.get_smart_shopping_list(list_id)
@@ -1535,6 +1690,7 @@ async def get_smart_shopping_list(list_id: str | int) -> dict[str, Any]:
     name="get_suggested_list",
     description=("Get the suggested smart shopping list. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def get_suggested_list() -> dict[str, Any]:
     try:
         return await service.get_suggested_list()
@@ -1555,6 +1711,7 @@ async def get_suggested_list() -> dict[str, Any]:
         "usable remains or upstream saves an empty list. Requires session cookie authentication."
     ),
 )
+@safe_mcp_tool
 async def save_suggested_list(name: str, products: list[dict[str, Any]]) -> dict[str, Any]:
     try:
         return await service.save_suggested_list(name, products)
@@ -1570,6 +1727,7 @@ async def save_suggested_list(name: str, products: list[dict[str, Any]]) -> dict
     name="search_ingredients",
     description=("Search ingredient suggestions by name. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def search_ingredients(name: str) -> dict[str, Any]:
     try:
         return await service.search_ingredients(name)
@@ -1585,6 +1743,7 @@ async def search_ingredients(name: str) -> dict[str, Any]:
     name="get_grouped_recommendations",
     description=("Get grouped product recommendations personalized for the user. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def get_grouped_recommendations(amount: int = 150) -> dict[str, Any]:
     try:
         return await service.get_grouped_recommendations(amount=amount)
@@ -1600,6 +1759,7 @@ async def get_grouped_recommendations(amount: int = 150) -> dict[str, Any]:
     name="rename_smart_shopping_list",
     description=("Rename a smart shopping list. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def rename_smart_shopping_list(list_id: str | int, name: str) -> dict[str, Any]:
     try:
         return await service.rename_smart_shopping_list(list_id, name)
@@ -1620,6 +1780,7 @@ async def rename_smart_shopping_list(list_id: str | int, name: str) -> dict[str,
         "Requires session cookie authentication."
     ),
 )
+@safe_mcp_tool
 async def add_recipe_to_smart_list(list_id: str | int, recipe_id: str | int, ingredients: Any = None) -> dict[str, Any]:
     try:
         return await service.add_recipe_to_smart_list(list_id, recipe_id, ingredients)
@@ -1641,6 +1802,7 @@ async def add_recipe_to_smart_list(list_id: str | int, recipe_id: str | int, ing
         "Verifies by re-reading the list before returning success. Requires session cookie authentication."
     ),
 )
+@safe_mcp_tool
 async def add_recipe_to_shopping_list(
     shopping_list_id: str | int,
     recipe_id: str | int,
@@ -1662,6 +1824,7 @@ async def add_recipe_to_shopping_list(
     name="remove_recipe_from_smart_list",
     description=("Remove a recipe from a smart shopping list. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def remove_recipe_from_smart_list(list_id: str | int, recipe_id: str | int) -> dict[str, Any]:
     try:
         return await service.remove_recipe_from_smart_list(list_id, recipe_id)
@@ -1682,6 +1845,7 @@ async def remove_recipe_from_smart_list(list_id: str | int, recipe_id: str | int
     name="get_stores_by_ids",
     description=("Get store details by ids: 6-digit ledgers (e.g. 182300) and internal store ids (e.g. 517) both work. Public endpoint."),
 )
+@safe_mcp_tool
 async def get_stores_by_ids(store_ids: list[str | int]) -> dict[str, Any]:
     try:
         return await service.get_stores_by_ids(store_ids)
@@ -1697,6 +1861,7 @@ async def get_stores_by_ids(store_ids: list[str | int]) -> dict[str, Any]:
     name="add_favorite_store",
     description=("Add a store (6-digit ledger id) to favorite stores. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def add_favorite_store(ledger_id: str | int) -> dict[str, Any]:
     try:
         return await service.add_favorite_store(ledger_id)
@@ -1712,6 +1877,7 @@ async def add_favorite_store(ledger_id: str | int) -> dict[str, Any]:
     name="remove_favorite_store",
     description=("Remove a favorite store by 6-digit ledger id. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def remove_favorite_store(ledger_id: str | int) -> dict[str, Any]:
     try:
         return await service.remove_favorite_store(ledger_id)
@@ -1727,6 +1893,7 @@ async def remove_favorite_store(ledger_id: str | int) -> dict[str, Any]:
     name="get_store_sub_pages",
     description=("Get sub-pages (store content pages) for a 6-digit ledger id. Public endpoint, no authentication required."),
 )
+@safe_mcp_tool
 async def get_store_sub_pages(ledger_id: str | int) -> dict[str, Any]:
     try:
         return await service.get_store_sub_pages(ledger_id)
@@ -1742,6 +1909,7 @@ async def get_store_sub_pages(ledger_id: str | int) -> dict[str, Any]:
     name="get_store_campaign_page",
     description=("Get a store campaign page by name. Returns {} when it does not exist. Public endpoint, no authentication required."),
 )
+@safe_mcp_tool
 async def get_store_campaign_page(name: str) -> dict[str, Any]:
     try:
         return await service.get_store_campaign_page(name)
@@ -1762,6 +1930,7 @@ async def get_store_campaign_page(name: str) -> dict[str, Any]:
     name="search_products",
     description=("Search Coop products. store_id defaults to online store 253000 (upstream 404s without a store); physical-store ledgers return 0 hits. Public endpoint."),
 )
+@safe_mcp_tool
 async def search_products(query: str, store_id: str | int | None = "253000", page: int = 0, take: int = 20, quick_search: bool = False) -> dict[str, Any]:
     try:
         return await service.search_products(query, store_id=store_id, page=page, take=take, quick_search=quick_search)
@@ -1777,6 +1946,7 @@ async def search_products(query: str, store_id: str | int | None = "253000", pag
     name="search_stores_query",
     description=("Search stores by free-text query. Public endpoint, no authentication required."),
 )
+@safe_mcp_tool
 async def search_stores_query(query: str, take: int = 4) -> dict[str, Any]:
     try:
         return await service.search_stores_query(query, take=take)
@@ -1794,6 +1964,7 @@ async def search_stores_query(query: str, take: int = 4) -> dict[str, Any]:
         "Search Coop entities by query. KNOWN UPSTREAM BUG (verified live 2026-12-14): query is ignored and unfiltered Tabasco results return for every query. store_id defaults to online store 253000. Public endpoint."
     ),
 )
+@safe_mcp_tool
 async def search_entities(query: str, store_id: str | int | None = "253000", take: int = 20, page: int = 0) -> dict[str, Any]:
     try:
         return await service.search_entities(query, store_id=store_id, take=take, page=page)
@@ -1816,6 +1987,7 @@ async def search_entities(query: str, store_id: str | int | None = "253000", tak
         "upstream. Public endpoint, no authentication required."
     ),
 )
+@safe_mcp_tool
 async def search_entities_by_attribute(body: dict[str, Any], store_id: str | int | None = None) -> dict[str, Any]:
     try:
         return await service.search_entities_by_attribute(body, store_id=store_id)
@@ -1831,6 +2003,7 @@ async def search_entities_by_attribute(body: dict[str, Any], store_id: str | int
     name="search_entities_by_id",
     description=("Look up entities by a list of ids. Optional store_id scopes it. Public endpoint, no authentication required."),
 )
+@safe_mcp_tool
 async def search_entities_by_id(ids: list[str | int], store_id: str | int | None = None) -> dict[str, Any]:
     try:
         return await service.search_entities_by_id(ids, store_id=store_id)
@@ -1846,6 +2019,7 @@ async def search_entities_by_id(ids: list[str | int], store_id: str | int | None
     name="search_pointshop_by_id",
     description=("Look up pointshop entities by a list of ids. Public endpoint, no authentication required. store_id defaults to online store 253000 (upstream 404s without api-version/store params)."),
 )
+@safe_mcp_tool
 async def search_pointshop_by_id(ids: list[str | int], store_id: str | int | None = None) -> dict[str, Any]:
     try:
         return await service.search_pointshop_by_id(ids, store_id=store_id)
@@ -1861,6 +2035,7 @@ async def search_pointshop_by_id(ids: list[str | int], store_id: str | int | Non
     name="search_pointshop",
     description=("Search the Coop pointshop (spend-points products). Public endpoint, no authentication required."),
 )
+@safe_mcp_tool
 async def search_pointshop(query: str = "", take: int = 20, page: int = 0) -> dict[str, Any]:
     try:
         return await service.search_pointshop(query, take=take, page=page)
@@ -1876,6 +2051,7 @@ async def search_pointshop(query: str = "", take: int = 20, page: int = 0) -> di
     name="autocomplete",
     description=("Get search autocomplete suggestions for a query. Public endpoint, no authentication required."),
 )
+@safe_mcp_tool
 async def autocomplete(query: str, take: int = 5) -> dict[str, Any]:
     try:
         return await service.autocomplete(query, take=take)
@@ -1891,6 +2067,7 @@ async def autocomplete(query: str, take: int = 5) -> dict[str, Any]:
     name="get_related_products",
     description=("Get products related to one product id. Defaults to online store 253000 (upstream 404s without store). Public endpoint."),
 )
+@safe_mcp_tool
 async def get_related_products(product_id: str | int, take: int = 10, store_id: str | int | None = None) -> dict[str, Any]:
     try:
         return await service.get_related_products(product_id, take=take, store_id=store_id)
@@ -1906,6 +2083,7 @@ async def get_related_products(product_id: str | int, take: int = 10, store_id: 
     name="get_related_products_multiple",
     description=("Get products related to multiple product ids. Public endpoint, no authentication required."),
 )
+@safe_mcp_tool
 async def get_related_products_multiple(product_ids: list[str | int], take: int = 10, store_id: str | int | None = None) -> dict[str, Any]:
     try:
         return await service.get_related_products_multiple(product_ids, take=take, store_id=store_id)
@@ -1928,6 +2106,7 @@ async def get_related_products_multiple(product_ids: list[str | int], take: int 
         "endpoint, no authentication required."
     ),
 )
+@safe_mcp_tool
 async def get_product_promotions(body: dict[str, Any], store_id: str | int | None = None) -> dict[str, Any]:
     try:
         return await service.get_product_promotions(body, store_id=store_id)
@@ -1943,6 +2122,7 @@ async def get_product_promotions(body: dict[str, Any], store_id: str | int | Non
     name="get_popular_recommendations",
     description=("Get popular product recommendations. Defaults to online store 253000 (upstream 400s without store); physical-store ledgers return empty. Public endpoint."),
 )
+@safe_mcp_tool
 async def get_popular_recommendations(store_id: str | int | None = "253000", take: int = 20) -> dict[str, Any]:
     try:
         return await service.get_popular_recommendations(store_id=store_id, take=take)
@@ -1960,6 +2140,7 @@ async def get_popular_recommendations(store_id: str | int | None = "253000", tak
         'Get \'completes your basket\' recommendations. Body shape (verified live): {"basket": [{"type": "Product", "id": "<product id>"}], "resultsOptions": {"skip": 0, "take": 5}}. store_id should be an online store (default via service callers / 253000). Public endpoint.'
     ),
 )
+@safe_mcp_tool
 async def get_basket_recommendations(body: dict[str, Any], store_id: str | int | None = "253000") -> dict[str, Any]:
     try:
         return await service.get_basket_recommendations(body, store_id=store_id)
@@ -1977,6 +2158,7 @@ async def get_basket_recommendations(body: dict[str, Any], store_id: str | int |
         'Get complementary-product recommendations. Body shape (verified live): {"entity": {"type": "Product", "id": "<product id>"}, "resultsOptions": {"skip": 0, "take": 5}}. store_id should be an online store. Public endpoint.'
     ),
 )
+@safe_mcp_tool
 async def get_complementary_recommendations(body: dict[str, Any], store_id: str | int | None = "253000") -> dict[str, Any]:
     try:
         return await service.get_complementary_recommendations(body, store_id=store_id)
@@ -1992,6 +2174,7 @@ async def get_complementary_recommendations(body: dict[str, Any], store_id: str 
     name="get_recent_recommendations",
     description=("Get recently viewed/bought product recommendations. Public (no cookie); defaults to online store 253000 (upstream 400s without store) and legitimately returns empty without a Loop54 session."),
 )
+@safe_mcp_tool
 async def get_recent_recommendations(behavior_type: str | None = None, page: int = 0, take: int = 20, store_id: str | int | None = None) -> dict[str, Any]:
     try:
         return await service.get_recent_recommendations(behavior_type=behavior_type, page=page, take=take, store_id=store_id)
@@ -2007,6 +2190,7 @@ async def get_recent_recommendations(behavior_type: str | None = None, page: int
     name="get_recent_recipe_recommendations",
     description=("Get recently viewed recipe recommendations. Public endpoint (no cookie); sends api-version upstream (required, else 404). Legitimately returns empty without a Loop54 session."),
 )
+@safe_mcp_tool
 async def get_recent_recipe_recommendations(take: int = 20, page: int = 0, behavior_type: str | None = None) -> dict[str, Any]:
     try:
         return await service.get_recent_recipe_recommendations(take=take, page=page, behavior_type=behavior_type)
@@ -2022,6 +2206,7 @@ async def get_recent_recipe_recommendations(take: int = 20, page: int = 0, behav
     name="get_article_sustainability",
     description=("Get sustainability data for an article/product id. Public endpoint, no authentication required."),
 )
+@safe_mcp_tool
 async def get_article_sustainability(article_id: str | int) -> dict[str, Any]:
     try:
         return await service.get_article_sustainability(article_id)
@@ -2046,6 +2231,7 @@ async def get_article_sustainability(article_id: str | int) -> dict[str, Any]:
         "endpoint, no authentication required."
     ),
 )
+@safe_mcp_tool
 async def get_recipe_rating(recipe_id: str | int) -> dict[str, Any]:
     try:
         return await service.get_recipe_rating(recipe_id)
@@ -2065,6 +2251,7 @@ async def get_recipe_rating(recipe_id: str | int) -> dict[str, Any]:
         "answer, not an error). Requires session cookie authentication."
     ),
 )
+@safe_mcp_tool
 async def get_my_recipe_rating(recipe_id: str | int) -> dict[str, Any]:
     try:
         return await service.get_my_recipe_rating(recipe_id)
@@ -2080,6 +2267,7 @@ async def get_my_recipe_rating(recipe_id: str | int) -> dict[str, Any]:
     name="rate_recipe",
     description=("Rate a recipe (1-5). Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def rate_recipe(recipe_id: str | int, rating: int) -> dict[str, Any]:
     try:
         return await service.rate_recipe(recipe_id, rating)
@@ -2095,6 +2283,7 @@ async def rate_recipe(recipe_id: str | int, rating: int) -> dict[str, Any]:
     name="get_recipe_comments",
     description=("Get comments for a recipe. Public endpoint, no authentication required."),
 )
+@safe_mcp_tool
 async def get_recipe_comments(recipe_id: str | int) -> dict[str, Any]:
     try:
         return await service.get_recipe_comments(recipe_id)
@@ -2110,6 +2299,7 @@ async def get_recipe_comments(recipe_id: str | int) -> dict[str, Any]:
     name="save_recipe_comment",
     description=("Save a comment on a recipe under an author name. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def save_recipe_comment(recipe_id: str | int, author_name: str, comment: str) -> dict[str, Any]:
     try:
         return await service.save_recipe_comment(recipe_id, author_name, comment)
@@ -2125,6 +2315,7 @@ async def save_recipe_comment(recipe_id: str | int, author_name: str, comment: s
     name="get_favorite_recipes",
     description=("Get the authenticated user's favorite recipes. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def get_favorite_recipes() -> dict[str, Any]:
     try:
         return await service.get_favorite_recipes()
@@ -2140,6 +2331,7 @@ async def get_favorite_recipes() -> dict[str, Any]:
     name="save_favorite_recipe",
     description=("Favorite a recipe. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def save_favorite_recipe(recipe_id: str | int) -> dict[str, Any]:
     try:
         return await service.save_favorite_recipe(recipe_id)
@@ -2155,6 +2347,7 @@ async def save_favorite_recipe(recipe_id: str | int) -> dict[str, Any]:
     name="remove_favorite_recipe",
     description=("Remove a favorite recipe. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def remove_favorite_recipe(recipe_id: str | int) -> dict[str, Any]:
     try:
         return await service.remove_favorite_recipe(recipe_id)
@@ -2170,6 +2363,7 @@ async def remove_favorite_recipe(recipe_id: str | int) -> dict[str, Any]:
     name="get_recipe_category_list",
     description=("List recipe categories from the recipe-category endpoint (distinct from get_recipe_categories, which reads search facets). Public endpoint, no authentication required."),
 )
+@safe_mcp_tool
 async def get_recipe_category_list() -> dict[str, Any]:
     try:
         return await service.get_recipe_category_list()
@@ -2185,6 +2379,7 @@ async def get_recipe_category_list() -> dict[str, Any]:
     name="get_recipe_categories_by_id",
     description=("Get the categories of one recipe. Public endpoint, no authentication required."),
 )
+@safe_mcp_tool
 async def get_recipe_categories_by_id(recipe_id: str | int) -> dict[str, Any]:
     try:
         return await service.get_recipe_categories_by_id(recipe_id)
@@ -2200,6 +2395,7 @@ async def get_recipe_categories_by_id(recipe_id: str | int) -> dict[str, Any]:
     name="search_recipes_by_ean",
     description=("Search recipes by product EAN barcode(s). Request body is forwarded verbatim. Requires session cookie authentication."),
 )
+@safe_mcp_tool
 async def search_recipes_by_ean(eans: Any) -> dict[str, Any]:
     try:
         return await service.search_recipes_by_ean(eans)

@@ -51,6 +51,18 @@ def _log_safe(value: Any) -> str:
     return "".join(out)[:200]
 
 
+def _safe_error(exc: Exception) -> str:
+    """Return a client-safe error message that never leaks internals.
+
+    Used when surfacing errors to MCP clients: raw exception strings can
+    contain stack traces, file paths, SQL details, or upstream response
+    bodies that include cookies/tokens. We log the full exception
+    server-side and return a generic message to the client.
+    """
+    logger.exception("MCP tool error: %s", _log_safe(exc))
+    return "An internal error occurred while processing your request"
+
+
 def _validated_recipe_id(recipe_id: Any) -> int | str:
     """Reject ids that could break the upstream URL or need quoting (path traversal / CRLF / commas)."""
     text = str(recipe_id).strip()
@@ -104,13 +116,29 @@ def parse_servings(value: int | float | str | None) -> int:
 
 
 def get_client() -> "CoopAsyncClient":
-    """Get the Coop client from FastMCP server instance."""
+    """Get the Coop client for the *current authenticated user* (per-request isolation).
+
+    The client is bound to the current async context by the auth middleware
+    (security.py). Each user gets their own CoopAsyncClient with their own
+    decrypted session cookie — User A can never send User B's cookie to Coop.
+    """
+    from .auth import get_current_client
+
+    client = get_current_client()
+    if client is not None:
+        return client  # type: ignore[no-any-return]
+
+    # Fallback for tests / non-request contexts that inject a shared client.
     from .mcp_server import mcp
 
-    client = getattr(mcp, "coop_client", None)
-    if client is None:
-        raise RuntimeError("Coop API client not configured")
-    return client  # type: ignore[no-any-return]
+    fallback = getattr(mcp, "coop_client", None)
+    if fallback is not None:
+        return fallback  # type: ignore[no-any-return]
+
+    raise RuntimeError(
+        "No Coop client bound to current request — missing MCP-API-Key "
+        "authentication. Clients must send header MCP-API-Key: <user_key>."
+    )
 
 
 def _plain(obj: Any, *, keep_raw: bool = True) -> dict[str, Any]:

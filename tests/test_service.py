@@ -160,7 +160,7 @@ def test_search_recipes_no_client():
     """search_recipes should raise RuntimeError if no client set."""
     from coop_mcp.mcp_server import mcp
     mcp.coop_client = None
-    with pytest.raises(RuntimeError, match="Coop API client not configured"):
+    with pytest.raises(RuntimeError, match="No Coop client bound to current request"):
         asyncio.run(service.search_recipes(None, None, None))
 
 
@@ -168,7 +168,7 @@ def test_get_recipe_no_client():
     """get_recipe should raise RuntimeError if no client set."""
     from coop_mcp.mcp_server import mcp
     mcp.coop_client = None
-    with pytest.raises(RuntimeError, match="Coop API client not configured"):
+    with pytest.raises(RuntimeError, match="No Coop client bound to current request"):
         asyncio.run(service.get_recipe(recipe_id="1"))
 
 
