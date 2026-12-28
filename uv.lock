@@ -672,6 +672,7 @@ source = { editable = "." }
 dependencies = [
     { name = "beautifulsoup4" },
     { name = "coop-api" },
+    { name = "cryptography" },
     { name = "fastmcp", version = "4.1.8", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "fastmcp", version = "4.2.7", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "httpx" },
@@ -690,7 +691,8 @@ dev = [
 requires-dist = [
     { name = "beautifulsoup4", specifier = ">=4.12" },
     { name = "coop-api", git = "https://github.com/Esspel/coop-api?rev=29d4a2253a895ab55d04f25e9a1e16a616c32a4c" },
-    { name = "fastmcp", specifier = ">=4.0.0,<5" },
+    { name = "cryptography", specifier = ">=42.0" },
+    { name = "fastmcp", specifier = ">=4.1,<5" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.8" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
