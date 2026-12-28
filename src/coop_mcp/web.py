@@ -58,11 +58,17 @@ def _get_csrf_token(request: Request) -> str:
     return token
 
 
-def _set_csrf_cookie(response: Response, token: str) -> Response:
+def _set_csrf_cookie(request: Request, response: Response, token: str) -> Response:
+    # Secure flag on when the request arrived over HTTPS. Behind nginx/Cloudflare
+    # TLS termination, uvicorn must trust proxy headers (--proxy-headers) so the
+    # scheme is correctly reported as https; otherwise the cookie stays non-secure
+    # so local HTTP testing still works.
+    secure = request.url.scheme == "https"
     response.set_cookie(
         _CSRF_COOKIE,
         token,
         httponly=True,
+        secure=secure,
         samesite="strict",
         max_age=3600,
     )
@@ -274,7 +280,7 @@ async def register_page(request: Request) -> Response:
     """GET /register — show the registration form."""
     token = _get_csrf_token(request)
     resp = HTMLResponse(_render_register(token))
-    _set_csrf_cookie(resp, token)
+    _set_csrf_cookie(request, resp, token)
     return _secure_headers(resp)
 
 
@@ -314,7 +320,7 @@ async def update_cookie_page(request: Request) -> Response:
     """GET /update-cookie — show the cookie update form."""
     token = _get_csrf_token(request)
     resp = HTMLResponse(_render_update(token))
-    _set_csrf_cookie(resp, token)
+    _set_csrf_cookie(request, resp, token)
     return _secure_headers(resp)
 
 

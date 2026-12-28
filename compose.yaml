@@ -12,6 +12,10 @@ services:
       - COOP_USERS_DB=${COOP_USERS_DB:-/data/users.db}
       - MCP_HOST=0.0.0.0
       - MCP_PORT=8000
+    # NOTE: nginx/Cloudflare TLS terminates in front. For production, do NOT
+    # publish 8001 to the internet — let nginx proxy to this container over the
+    # docker network (e.g. "mcp-coop:8000") so the MCP server is never directly
+    # reachable in cleartext. The port mapping below is only for local/LAN testing.
     ports:
       - "8001:8000"
     networks:

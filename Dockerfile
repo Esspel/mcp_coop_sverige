@@ -49,4 +49,9 @@ USER appuser
 
 EXPOSE 8000
 
-CMD [".venv/bin/uvicorn", "coop_mcp.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# --proxy-headers + forwarded-allow-ips=* let uvicorn detect HTTPS when nginx/
+# Cloudflare terminates TLS and forwards X-Forwarded-Proto. Only safe when the
+# container is NOT directly reachable on a published port (see compose.yaml:
+# keep 8001 internal, or bind the MCP port to the docker network only).
+
+CMD [".venv/bin/uvicorn", "coop_mcp.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
