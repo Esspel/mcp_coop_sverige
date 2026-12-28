@@ -1,0 +1,22 @@
+import { chromium } from 'playwright-core';
+import fs from 'node:fs';
+const stub = fs.readFileSync(new URL('./host-stub.js', import.meta.url), 'utf8');
+const browser = await chromium.launch({ executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', args:['--no-sandbox']});
+const page = await browser.newPage({viewport:{width:1280,height:900}});
+page.on('pageerror', e=>console.log('[pageerror]', String(e).slice(0,200)));
+await page.addInitScript(stub);
+await page.goto('http://127.0.0.1:4173/?tool=search_recipes&theme=light',{waitUntil:'networkidle',timeout:30000}).catch(()=>{});
+await page.waitForTimeout(2000);
+await page.screenshot({path:'shot-tmp/font-coop.png'});
+const r = await page.evaluate(()=>{
+  const el=document.querySelector('.rv-brand-name');
+  const before=getComputedStyle(el).fontFamily;
+  el.style.fontFamily='__nonexistent__, sans-serif';
+  const after=getComputedStyle(el).fontFamily;
+  const a=el.getBoundingClientRect().width;
+  el.style.fontFamily='';
+  const b=el.getBoundingClientRect().width;
+  return {before, after, wFallback:Math.round(a), wCoop:Math.round(b)};
+});
+console.log('SWAPTEST:', JSON.stringify(r));
+await browser.close();

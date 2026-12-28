@@ -1,0 +1,21 @@
+import { chromium } from 'playwright-core';
+import fs from 'node:fs';
+const stub = fs.readFileSync(new URL('./host-stub.js', import.meta.url), 'utf8');
+const b = await chromium.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', args: ['--no-sandbox'] });
+const p = await b.newPage({ viewport: { width: 1280, height: 900 } });
+await p.addInitScript(stub);
+await p.goto('http://127.0.0.1:4173/?tool=search_recipes&theme=light', { waitUntil: 'networkidle' }).catch(()=>{});
+await p.waitForTimeout(2000);
+console.log(JSON.stringify(await p.evaluate(() => {
+  const card = document.querySelector('.recipe-viewer');
+  const form = document.querySelector('form');
+  const row = form?.firstElementChild;
+  const inner = row?.firstElementChild;
+  const input = document.querySelector('#rv-search');
+  const btns = [...(inner?.querySelectorAll('button')||[])].map(b=>({t:b.textContent,r:Math.round(b.getBoundingClientRect().right)}));
+  const r = e => e? {l:Math.round(e.getBoundingClientRect().left), r:Math.round(e.getBoundingClientRect().right), w:Math.round(e.getBoundingClientRect().width)} : null;
+  const cs = e => e? getComputedStyle(e).gap : null;
+  const cls = e => e? e.className : null;
+  return { form:r(form), row:r(row), rowGap:cs(row), inner:r(inner), innerGap:cs(inner), input:r(input), inputCls:cls(input?.parentElement), btns, bodyOverflow: document.documentElement.scrollWidth };
+}), null, 2));
+await b.close();

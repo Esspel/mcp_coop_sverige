@@ -1,0 +1,104 @@
+===HEAD===
+/* Coop Sverige theme extending @openai/apps-sdk-ui design system */
+
+/* Generate Tailwind utilities from THIS app's sources. The SDK stylesheet
+   alone does not scan src/, so classes like grid/text-blue-600/line-clamp
+   used here were silently missing from the single-file production build
+   (verified: 0 matches in dist). Import must precede other rules. */
+@import "tailwindcss";
+@source "./**/*.{ts,tsx}";
+
+
+===FF===
+/* Coop Sans Variable Font — ID26 face from @coop/cds-fonts
+   experimental/fonts.css entry (bundled locally, single-file build).
+   Registered under its official family name 'Coop Sans Variable'. */
+@font-face {
+  font-family: 'Coop Sans Variable';
+  src: url('../assets/CoopSansVariableVF.woff2') format('woff2-variations');
+  font-weight: 300 900;
+  font-stretch: 75% 125%;
+  font-display: swap;
+  font-style: normal;
+}
+===BASE===
+/* Base styles */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-normal);
+  color: var(--color-text-primary);
+  background-color: var(--color-bg-primary);
+  min-height: 100vh;
+}
+
+/* Coop Sans must reach every control explicitly — browser defaults and the
+   SDK's own resets do not inherit body font into buttons/inputs/selects. */
+button, input, select, textarea {
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+}
+
+/* Coop Sans Variable Font — ID26 face from @coop/cds-fonts
+   experimental/fonts.css entry (bundled locally, single-file build).
+   Registered under its official family name 'Coop Sans Variable'. */
+@font-face {
+  font-family: 'Coop Sans Variable';
+  src: url('../assets/CoopSansVariableVF.woff2') format('woff2-variations');
+  font-weight: 300 900;
+  font-stretch: 75% 125%;
+  font-display: swap;
+  font-style: normal;
+}
+
+/* Focus styles */
+:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+
+/* Selection */
+===SEL===
+/* Selection */
+::selection {
+  background-color: var(--color-accent);
+  color: var(--color-text-primary);
+}
+
+/* Scrollbar */
+===SCROLL===
+/* Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--color-bg-tertiary);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--color-border-medium);
+  border-radius: var(--radius-full);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-text-muted);
+}
+
+===TAIL-LEN===
+6262
