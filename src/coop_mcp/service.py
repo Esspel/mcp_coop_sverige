@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from typing import Any
@@ -1168,6 +1169,66 @@ async def add_recipe_to_smart_list(list_id: str | int, recipe_id: str | int, ing
         ingredients = []
     result = await get_client().add_recipe_to_smart_list(list_id, recipe_id, ingredients)
     return {"success": True, "result": _plain(result) if not isinstance(result, dict) else result}
+
+
+async def add_recipe_to_shopping_list(list_id: str | int, recipe_id: str | int, ingredients: Any = None) -> dict[str, Any]:
+    """Add a recipe to a regular shopping list and verify by read-back."""
+    if ingredients is not None:
+        if isinstance(ingredients, dict):
+            ingredients = [ingredients]
+        elif not isinstance(ingredients, list) or not ingredients:
+            raise CoopAPIError("ingredients must be a non-empty list or a single product row; omit ingredients to add the full recipe")
+
+    # Snapshot the list so a successful POST can be distinguished from a no-op.
+    try:
+        before = await get_client().get_shopping_lists()
+        before_count = None
+        for lst in before:
+            if str(lst.id) == str(list_id):
+                before_count = len(getattr(lst, "items", []) or [])
+                break
+    except Exception:  # noqa: BLE001 - snapshot is best-effort
+        before_count = None
+
+    result = await get_client().add_recipe_to_shopping_list(list_id, recipe_id, ingredients)
+    data = result if isinstance(result, dict) else {}
+    expected = {str(recipe_id)}
+    internal = data.get("internal_recipe_id")
+    if internal:
+        expected.add(str(internal))
+
+    last_error: Exception | None = None
+    for _ in range(3):
+        try:
+            lists = await get_client().get_shopping_lists()
+        except Exception as err:  # noqa: BLE001 - read-back is best-effort verification
+            last_error = err
+            await asyncio.sleep(0.5)
+            continue
+        target = next((lst for lst in lists if str(lst.id) == str(list_id)), None)
+        if target is None:
+            last_error = CoopAPIError(f"Shopping list {list_id} not found after add")
+            await asyncio.sleep(0.5)
+            continue
+        raw = getattr(target, "raw", None)
+        raw = raw if isinstance(raw, dict) else {}
+        list_recipe_ids = {str(x) for x in (raw.get("RecipeIds") or []) if x is not None}
+        product_recipe_ids = set()
+        for product in raw.get("Products") or []:
+            if not isinstance(product, dict):
+                continue
+            for key in ("recipeID", "recipeId", "recipe_id"):
+                if product.get(key) is not None:
+                    product_recipe_ids.add(str(product.get(key)))
+        if expected & (list_recipe_ids | product_recipe_ids):
+            return {"success": True, **data, "verified": True}
+        after_count = len(getattr(target, "items", []) or [])
+        if before_count is not None and after_count > before_count:
+            return {"success": True, **data, "verified": True}
+        last_error = CoopAPIError(f"Recipe {recipe_id} not found in list {list_id} after add")
+        await asyncio.sleep(0.5)
+
+    raise CoopAPIError(f"Recipe {recipe_id} was not verified in shopping list {list_id} after add: {last_error}")
 
 
 async def remove_recipe_from_smart_list(list_id: str | int, recipe_id: str | int) -> dict[str, Any]:

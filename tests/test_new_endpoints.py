@@ -53,6 +53,7 @@ NEW_TOOLS = [
     "rename_smart_shopping_list",
     "add_recipe_to_smart_list",
     "remove_recipe_from_smart_list",
+    "add_recipe_to_shopping_list",
     "search_products",
     "search_stores_query",
     "search_entities",
@@ -80,7 +81,6 @@ NEW_TOOLS = [
     "remove_favorite_recipe",
     "get_recipe_category_list",
     "get_recipe_categories_by_id",
-    "get_product_substitutes",
     "search_recipes_by_ean",
 ]
 
@@ -154,3 +154,68 @@ def test_service_extended_shapes():
     assert asyncio.run(service.get_expiring_points(2026)) == {"expiring_points": [{"amount": 10}, {"amount": 5}]}
     assert asyncio.run(service.get_eligible_for_points()) == {"eligible_for_points": True}
     assert asyncio.run(service.get_household()) == {"members": [{"name": "A"}]}
+
+
+class _RecipeSvcList:
+    def __init__(self, list_id, items, recipe_ids, products):
+        self.id = list_id
+        self.items = items
+        self.raw = {"RecipeIds": recipe_ids, "Products": products}
+
+
+class _RecipeSvcClient:
+    def __init__(self, *, apply=True):
+        self.added = None
+        self.lists = [_RecipeSvcList("3134989", [], [], [])]
+        self.apply = apply
+
+    async def get_shopping_lists(self):
+        return self.lists
+
+    async def add_recipe_to_shopping_list(self, list_id, recipe_id, ingredients=None):
+        self.added = (list_id, recipe_id, ingredients)
+        if self.apply:
+            lst = next(item for item in self.lists if str(item.id) == str(list_id))
+            lst.raw["RecipeIds"] = [str(recipe_id)]
+            lst.raw["Products"] = [{"recipeID": 12833, "name": "pasta"}]
+            lst.items = [{"id": "1", "name": "pasta"}]
+        return {
+            "result": {},
+            "recipe_id": str(recipe_id),
+            "internal_recipe_id": "12833",
+            "ingredient_count": 1,
+        }
+
+
+def test_service_add_recipe_to_shopping_list_verifies():
+    original = mcp.coop_client
+    client = _RecipeSvcClient()
+    mcp.coop_client = client
+    try:
+        result = asyncio.run(service.add_recipe_to_shopping_list("3134989", 4628368))
+    finally:
+        mcp.coop_client = original
+    assert result["success"] is True
+    assert result["verified"] is True
+    assert result["ingredient_count"] == 1
+    assert client.added == ("3134989", 4628368, None)
+
+
+def test_service_add_recipe_to_shopping_list_rejects_empty_rows():
+    original = mcp.coop_client
+    mcp.coop_client = _RecipeSvcClient()
+    try:
+        with pytest.raises(CoopAPIError, match="non-empty"):
+            asyncio.run(service.add_recipe_to_shopping_list("3134989", 4628368, []))
+    finally:
+        mcp.coop_client = original
+
+
+def test_service_add_recipe_to_shopping_list_raises_when_unverified():
+    original = mcp.coop_client
+    mcp.coop_client = _RecipeSvcClient(apply=False)
+    try:
+        with pytest.raises(CoopAPIError, match="not verified"):
+            asyncio.run(service.add_recipe_to_shopping_list("3134989", 4628368))
+    finally:
+        mcp.coop_client = original

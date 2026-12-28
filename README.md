@@ -140,6 +140,7 @@ Server runs on `0.0.0.0:8000` with MCP endpoint at `/mcp` (or `MCP_API_PATH`).
 | `toggle_shopping_list_item` | Markera/avmarkera artikel | Toggle item checked status |
 | `execute_shopping_list_actions` | Utför inköpslista-aktioner | Execute multiple actions at once |
 | `add_offer_to_shopping_list` | Lägg till erbjudande i lista | Add personal offer to shopping list |
+| `add_recipe_to_shopping_list` | Lägg recept i inköpslista | Add a recipe's ingredients to a regular list (omit `ingredients` for the full recipe; verifies by re-listing) |
 
 ### Personal Offers Tools (require `COOP_SESSION_COOKIE`)
 

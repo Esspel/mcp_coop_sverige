@@ -1632,6 +1632,33 @@ async def add_recipe_to_smart_list(list_id: str | int, recipe_id: str | int, ing
 
 
 @mcp.tool(
+    name="add_recipe_to_shopping_list",
+    description=(
+        "Add a recipe to a regular (non-smart) Coop shopping list via "
+        "POST /digital/shoppinglist/{list_id}/recipe/{recipe_id}. "
+        "Omit ingredients to add the full recipe (the public recipe detail is fetched and expanded into product rows). "
+        "Pass a non-empty list/dict of ProductRequest rows to add a subset or override values. "
+        "Verifies by re-reading the list before returning success. Requires session cookie authentication."
+    ),
+)
+async def add_recipe_to_shopping_list(
+    shopping_list_id: str | int,
+    recipe_id: str | int,
+    ingredients: Any = None,
+) -> dict[str, Any]:
+    try:
+        return await service.add_recipe_to_shopping_list(
+            shopping_list_id=shopping_list_id, recipe_id=recipe_id, ingredients=ingredients
+        )
+    except CoopAPIError as e:
+        logger.error("Coop API error in add_recipe_to_shopping_list: %s", e)
+        raise ToolError(str(e))
+    except Exception:
+        logger.exception("Unexpected error in add_recipe_to_shopping_list")
+        raise ToolError("An unexpected error occurred while adding the recipe to the shopping list")
+
+
+@mcp.tool(
     name="remove_recipe_from_smart_list",
     description=("Remove a recipe from a smart shopping list. Requires session cookie authentication."),
 )

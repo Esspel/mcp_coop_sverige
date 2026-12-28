@@ -7,11 +7,11 @@ description: Use when helping with Coop recipes, search, scaling, comparison, sh
 
 ## Overview
 
-This skill is the authoritative, continuously maintained guide for AI assistants using the Coop MCP server (`src/coop_mcp/mcp_server.py`). It covers 98 tools (29 core + 69 extended; see Extended endpoints below):
+This skill is the authoritative, continuously maintained guide for AI assistants using the Coop MCP server (`src/coop_mcp/mcp_server.py`). It covers 99 tools (29 core + 70 extended; see Extended endpoints below):
 
 - Recipes (public): `search_recipes`, `get_recipe`, `get_recipe_ingredients`, `scale_recipe`, `compare_recipes`, `get_recipe_categories`, `get_recipe_filters`
 - Loyalty (session cookie required): `get_loyalty_balance`, `get_loyalty_summary`, `get_loyalty_bonus_levels`
-- Shopping lists (cookie required; mutating): `get_shopping_lists`, `create_shopping_list`, `delete_shopping_list`, `add_shopping_list_item`, `update_shopping_list_item`, `delete_shopping_list_item`, `toggle_shopping_list_item`, `execute_shopping_list_actions`, `add_offer_to_shopping_list`
+- Shopping lists (cookie required; mutating): `get_shopping_lists`, `create_shopping_list`, `delete_shopping_list`, `add_shopping_list_item`, `update_shopping_list_item`, `delete_shopping_list_item`, `toggle_shopping_list_item`, `execute_shopping_list_actions`, `add_offer_to_shopping_list`, `add_recipe_to_shopping_list`
 - Offers: `get_store_offers` (NON-personal store campaigns; cookie in practice), `get_personal_offers` (member-targeted; cookie), `activate_offer` (cookie; activation mutates)
 - Search (public): `global_search` — products, stores, recipes, editorial, pointshop in one call
 - Stores: `get_favorite_stores` (cookie), `get_stores_by_coordinates` (public), `get_store_info` (public; accepts a store **name**), `get_sorting_groups` (cookie in practice; accepts a name)
@@ -250,6 +250,13 @@ Normalised list/item shape returned by read tools: list `{id, name, items, item_
 
 - Parameters: `shopping_list_id`, `offer` (any). Intended: add a personal offer’s product to a list.
 - Implementation note: the wrapper converts a dict offer to `PersonalOffer` (personal, type `ADOBE` keyed by the numeric offer id — the form the Coop app counts; hex-identifier/`GKE` rows display as 0 items) or `Deal` (store campaign, type `DKE` + `campaign_id`) before calling upstream, which only accepts the REST endpoint `POST /{listId}/offer/{offerType}:{offerId}` — never `activate_offer` for store offers (personal-only, 404s). Pass the dicts from `get_personal_offers`/`get_store_offers` as-is. If it still fails, say so, do not claim the offer was added, and offer to add the product by name via `add_shopping_list_item` instead (with user confirmation). Always verify by re-listing after apparent success. Output on success: `{success: true, result: <upstream raw>}`.
+
+#### `add_recipe_to_shopping_list` — MUTATING, cookie
+
+- Parameters: `shopping_list_id` (regular list id), `recipe_id` (external recipe id), `ingredients` (optional non-empty list/dict of ProductRequest rows: `{recipeId, externalIngredientID, id, name, quantity, unit, placement, pluralName, availableAsEcological, checked, ean}`).
+- Behavior: POST `/digital/shoppinglist/{shopping_list_id}/recipe/{recipe_id}?api-version=v2`. If `ingredients` is omitted, fetch the public recipe detail (`/external/recipe/recipes/{recipe_id}?api-version=v1`) and expand it: the body uses the **internal** recipe id (detail `id`, e.g. 12833) while the URL uses the **external** id (e.g. 4628368), `externalIngredientID` from `ingredient.externalId`, empty unit → `null`, `id: 0`, `checked: false`, `ean: null`. Pass rows explicitly to add a subset/override; do not use this tool for the smart-list v3 endpoint (`add_recipe_to_smart_list`).
+- After the POST it re-reads the list and verifies the recipe id (or internal id) is in `RecipeIds`/`recipeID` on a product, or that the item count increased; retries up to 3× with short delays. If still unverified it raises — report the error, don't claim success. Success output includes `{success: true, result, recipe_id, internal_recipe_id, ingredient_count, verified: true}`.
+- A browser capture of this flow may also show a separate `PUT /shoppinglist/{list}/products` with body `[]`; that is not part of the add and replaces the products array, so it must not be sent when adding a recipe.
 
 ### Personal offers (cookie-gated; activation mutates)
 
