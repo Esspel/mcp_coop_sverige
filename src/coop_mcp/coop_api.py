@@ -912,8 +912,12 @@ class CoopAsyncClient:
                 _walk(entry.get("categories") or [])
                 if label and values:
                     groups.setdefault(str(label), []).extend(values)
+            # Legacy {name, values:[...]} facets only. The real shape has
+            # {name: "categories", items: [...]} where top-level items are
+            # group LABELS ("Typ av rätt", ...) — walking those into a
+            # "categories" group leaked the labels into category lists.
             legacy_name = facet.get("name")
-            if legacy_name:
+            if legacy_name and facet.get("values") and not facet.get("items"):
                 legacy_values = CoopAsyncClient._facet_names(raw, (str(legacy_name),))
                 if legacy_values:
                     groups.setdefault(str(legacy_name), []).extend(legacy_values)
@@ -1393,9 +1397,12 @@ class CoopAsyncClient:
         result = await client.search_entities_by_id(ids, store_id=store_id)
         return [_to_dict_or(item) for item in result] if isinstance(result, list) else []
 
-    async def search_pointshop_by_id(self, ids: list[str | int]) -> list[dict[str, Any]]:
+    async def search_pointshop_by_id(self, ids: list[str | int], *, store_id: str | int | None = None) -> list[dict[str, Any]]:
         client = await self._ensure_client()
-        result = await client.search_pointshop_by_id(ids)
+        try:
+            result = await client.search_pointshop_by_id(ids, store_id=store_id)
+        except TypeError:
+            result = await client.search_pointshop_by_id(ids)
         return [_to_dict_or(item) for item in result] if isinstance(result, list) else []
 
     async def search_pointshop(self, query: str = "", *, take: int = 20, page: int = 0) -> dict[str, Any]:

@@ -21,7 +21,7 @@ Core principles:
 
 - Never invent requirements the user has not expressed. Interpreting an expressed preference is not inventing; adding an unexpressed restriction is.
 - Never invent recipe ids, URLs, ratings, quantities, servings, store numbers, offer identifiers, or list ids. Copy identifiers exactly from prior tool results in this conversation.
-- Always check for an `error` key in a tool result before interpreting it. Tools return `{"error": "..."}` as a normal result rather than raising; an error dict mistaken for data reads as “empty”.
+- Failures are raised as MCP tool errors (`isError=true`, message as text content) — check `isError` first; a failed call returns no data fields. Never interpret an errored call as “empty”.
 - Distinguish mandatory requirements, preferences, and exclusions, and keep them distinct across follow-ups (see Preservation).
 - Never claim a filter was enforced if the implementation does not enforce it (see Limitations).
 
@@ -29,7 +29,7 @@ This skill is also discoverable through the MCP Skills extension (SEP-2640 `skil
 
 ## Extended endpoints (coop-api HEAD 3046280)
 
-The server also exposes the full extended coop-api surface. All tools follow the conventions above (dict result, `{"error": ...}` on failure, cookie required unless noted public). Grouped tool names:
+The server also exposes the full extended coop-api surface. All tools follow the conventions above (dict result on success, tool error (`isError`) on failure, cookie required unless noted public). Grouped tool names:
 
 - Loyalty/account (cookie): `get_household`, `add_household_member` (MUTATING — takes a personnummer; only with explicit authorization), `get_associations`, `get_eligible_for_points`, `get_points_matrix`, `get_expiring_points`, `get_monthly_earnings`, `get_previous_summary`, `get_timeline_summary`, `get_consumption`, `get_consumption_peer`, `get_health_summary`, `get_voucher_details`, `purchase_offer` (MUTATING), `get_point_transactions`, `get_point_withdrawals`, `get_bonus_transactions`, `get_connected_cards`, `add_connected_card` (MUTATING), `delete_connected_card` (MUTATING)
 - Stores (public unless noted): `get_stores_by_ids`, `add_favorite_store` (MUTATING, cookie, 6-digit ledger validated server-side), `remove_favorite_store` (MUTATING, cookie), `get_store_sub_pages`, `get_store_campaign_page`
@@ -100,7 +100,7 @@ If requirements conflict (e.g. “vegetarian” and “with chicken” as mandat
 
 Conventions for all tools:
 
-- Every tool returns a dict. Errors are returned as `{"error": "<message>"}` with MCP success — check the `error` key first.
+- Every tool returns a dict on success. Failures are MCP tool errors (`isError=true`) carrying the message — check `isError` first.
 - Invalid-parameter `ValueError`s surface as specific error messages in the recipe, scale, compare, loyalty, and toggle tools. Treat a generic “An unexpected error occurred …” message as an unexpected failure, re-check identifiers once before retrying, then report it.
 - Correct a malformed parameter and retry at most once. If it still fails, explain the limitation and fall back to plain text/links. Do not invent missing data.
 - `recipe_id` format: digits only (string or int). It is the **external** id (e.g. the `id`/`recipe_id` returned by search), not any internal id. Commas, slashes, decimals, and negatives are rejected. When both `recipe_id` and `url` are accepted, `recipe_id` wins and `url` is ignored (the “exactly one” wording in descriptions is not enforced).
@@ -137,7 +137,7 @@ Conventions for all tools:
   - Legacy: `total` = `upstream_total`; `returned` = recipes in this response after filtering/limiting.
   - Unknown `sort_by`/`sort_direction` values are rejected with an error (valid sort_by: `rating`, `cooking_time`, `time`, `name`, `relevance`). must_not ingredient exclusions are reported in `exclusion_matches` (first 50: recipe_id, name, matched_terms, matched_ingredients), `excluded_count` (true total), `exclusion_truncated`, `excluded_terms_still_present` (always empty — excluded recipes are removed from results, unlike servers that leave them in), and `recipes_without_ingredient_data` (recipes with nothing to check — never proof of safety).
   - Each recipe: `id`, `recipe_id` (same value), `name`, `description`, `url`, `image_url`/`image`, `rating` (raw; `0` means unrated), `number_of_votes`, `cooking_time` (raw), `cooking_time_minutes` (int|null; null = unknown), `difficulty`, `servings`, `categories` (list[str]), `ingredients` (list of ingredient **names**).
-- Errors: upstream failures return `{"error": ...}`. An empty-but-successful result is explained under “Client-side filtering” above — read `filtered_count`/`count_is_partial` before concluding anything.
+- Errors: upstream failures are tool errors (`isError=true`). An empty-but-successful result is explained under “Client-side filtering” above — read `filtered_count`/`count_is_partial` before concluding anything.
 
 #### `get_recipe` — read-only, public
 
@@ -249,7 +249,7 @@ Normalised list/item shape returned by read tools: list `{id, name, items, item_
 #### `add_offer_to_shopping_list` — MUTATING, cookie
 
 - Parameters: `shopping_list_id`, `offer` (any). Intended: add a personal offer’s product to a list.
-- Implementation note: the wrapper converts a dict offer to `PersonalOffer` (personal, type `GKE`) or `Deal` (store campaign, type `DKE` + `campaign_id`) before calling upstream, which only accepts the REST endpoint `POST /{listId}/offer/{offerType}:{offerId}` — never `activate_offer` for store offers (personal-only, 404s). Pass the dicts from `get_personal_offers`/`get_store_offers` as-is. If it still fails, say so, do not claim the offer was added, and offer to add the product by name via `add_shopping_list_item` instead (with user confirmation). Always verify by re-listing after apparent success. Output on success: `{success: true, result: <upstream raw>}`.
+- Implementation note: the wrapper converts a dict offer to `PersonalOffer` (personal, type `ADOBE` keyed by the numeric offer id — the form the Coop app counts; hex-identifier/`GKE` rows display as 0 items) or `Deal` (store campaign, type `DKE` + `campaign_id`) before calling upstream, which only accepts the REST endpoint `POST /{listId}/offer/{offerType}:{offerId}` — never `activate_offer` for store offers (personal-only, 404s). Pass the dicts from `get_personal_offers`/`get_store_offers` as-is. If it still fails, say so, do not claim the offer was added, and offer to add the product by name via `add_shopping_list_item` instead (with user confirmation). Always verify by re-listing after apparent success. Output on success: `{success: true, result: <upstream raw>}`.
 
 ### Personal offers (cookie-gated; activation mutates)
 
@@ -415,7 +415,7 @@ Actual behaviour (verified):
 - Comparison view: overview cards plus a table (servings, total time, prep/cook time when present, difficulty, rating when any recipe is rated, categories, protein/carbs/fat, ingredient count, energy) and the server’s raw `common`/`differences`. Per-recipe `nutrition`/`categories`/`url`/`total_time` are now emitted by `compare_recipes`, so those rows render when present; the raw `differences` section may duplicate table rows (keyed by recipe_id). Difficulty is never derived from time.
 - Scaling: `scale_recipe` returns both flat `scaled_ingredients` (numeric `quantity_min`/`quantity_max`, no `scaled_quantity_text`) and `scaled_ingredient_groups` (recipe parts preserved). The detail view merges the scale result into the loaded recipe and passes the external `recipe_id`, so description/times/instructions survive scaling. **The tool result text remains authoritative**: if the app view ever looks empty after scaling, present the scaled quantities from the `scale_recipe` result (numeric fields, not `original_text`) in text.
 - Recipe detail shows the rating badge when `rating > 0` (unrated = 0/null renders no badge, never a zero-star claim); the nutrition card renders only when at least one nutrient is present (backend `{}` = not provided).
-- URL-error behaviour: tools have no formal output schema; an `{"error": ...}` result can be delivered to the app as “successful” structured content and rendered as a silent empty list. Always rely on the textual `error` key check (see Overview) before concluding a result is empty.
+- URL-error behaviour: failures are tool errors (`isError=true`), which apps must render as errors — never as a silent empty list. Always check `isError` (see Overview) before concluding a result is empty.
 - Assistant duties regardless of app rendering:
   - Call the data tool(s) first; let the host render the app from the tool result. Do not build custom cards/images or re-search for display purposes.
   - In text, link every mentioned recipe by exact returned URL with the recipe name as link text, and state ratings/times/servings from tool fields (unrated/unknown as such). Never say “the recipes above”.
@@ -423,7 +423,7 @@ Actual behaviour (verified):
 
 ## Error handling and reliability
 
-- Universal shape: results are dicts; failures are `{"error": "<message>"}`. Check `error` before reading any data field. Generic messages (“An unexpected error occurred …”) hide the cause (often an invalid id/parameter `ValueError` in tools that don’t catch it) — re-check ids/parameters once before retrying, then explain the failure to the user.
+- Universal shape: results are dicts; failures are tool errors (`isError=true`) with the message as text. Check `isError` before reading any data field. Generic messages (“An unexpected error occurred …”) hide the cause (often an invalid id/parameter `ValueError` in tools that don’t catch it) — re-check ids/parameters once before retrying, then explain the failure to the user.
 - Auth/session failures: cookie-gated tools fail when `COOP_SESSION_COOKIE` is not configured/valid — typical messages mention missing session cookie / no loyalty data. Upstream, a 401 triggers one token-refresh retry internally; beyond that, do not loop retries. Explain that the Coop session cookie must be configured on the server (ask the user/operator to fix configuration) instead of retrying or concluding the user has no data.
 - MCP endpoint key (`MCP_API_KEY`): when set (non-empty) on the server, requests to the MCP path (`MCP_API_PATH`, default `/mcp`) must carry header `MCP-API-Key: <key>`; missing/wrong → `401 {"error":"Unauthorized"}` before any tool runs. `/healthz` and `/ui`/`/assets` static paths are exempt (UI HTML itself is served as MCP resources over the protected transport). When unset/empty, the endpoint is open (LAN behaviour preserved). Clients must be configured with the same custom `MCP_API_PATH` if one is used. Never echo the key in messages.
 - Invalid parameters: `limit` outside 1–50, `servings` ≤ 0 in scale, empty names, both `recipe_id` and `url` given, mixed `recipe_ids`+`urls` or <2/>5 compare entries, unknown `sort_by`, non-6-digit ledger numbers return specific errors. Correct once to schema and retry at most once; otherwise report the limitation.

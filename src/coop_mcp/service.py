@@ -801,10 +801,25 @@ async def add_offer_to_shopping_list(
 
 
 async def get_favorite_stores() -> dict[str, Any]:
-    """Get favorite stores."""
+    """Get favorite stores. The favorite-stores payload carries no
+    address/coordinates, so enrich each store from get_store_info
+    (best-effort per store; failures keep the favorite payload)."""
     client = get_client()
     stores = await client.get_favorite_stores()
-    return {"stores": [_normalize_store(s) for s in stores]}
+    out: list[dict[str, Any]] = []
+    for s in stores:
+        normalized = _normalize_store(s)
+        ledger = normalized.get("ledger_account_number")
+        if ledger and (not normalized.get("address") and not normalized.get("latitude")):
+            try:
+                info = _normalize_store_info(await client.get_store_info(ledger_account_number=ledger))
+                for key, value in info.items():
+                    if value not in (None, "", 0, 0.0) and normalized.get(key) in (None, "", 0, 0.0):
+                        normalized[key] = value
+            except Exception:  # noqa: BLE001 - enrichment is best-effort
+                pass
+        out.append(normalized)
+    return {"stores": out}
 
 
 async def get_stores_by_coordinates(
@@ -846,7 +861,7 @@ async def get_sorting_groups(
     ledger = await resolve_store_ledger(store_name=store_name, store_ledger_account_number=store_ledger_account_number)
     client = get_client()
     groups = await client.get_sorting_groups(store_ledger_account_number=ledger)
-    return {"store_ledger_account_number": ledger, "sorting_groups": [_normalize_sorting_group(g) for g in groups]}
+    return {"store_ledger_account_number": ledger, "sorting_groups": [_normalize_sorting_group(g, with_deals=True) for g in groups]}
 
 
 async def get_store_offers(
@@ -878,11 +893,19 @@ async def get_store_offers(
     else:
         groups = await client.get_sorting_groups(store_ledger_account_number=ledger)
     normalized = [_normalize_sorting_group(g, with_deals=True) for g in groups]
+    # The "Alla" group duplicates every campaign from the category
+    # groups; offers_count counts each campaign once.
+    unique_deals: set[str] = set()
+    for g in normalized:
+        for deal in g.get("deals") or []:
+            key = str(deal.get("campaign_id") or deal.get("id") or deal.get("name") or "")
+            if key:
+                unique_deals.add(key)
     return {
         "store_ledger_account_number": ledger,
         "store_name": resolved_name,
         "sorting_groups": normalized,
-        "offers_count": sum(len(g.get("deals") or []) for g in normalized),
+        "offers_count": len(unique_deals),
     }
 
 
@@ -895,10 +918,26 @@ async def get_purchase_history(
     year: int,
     month: int,
 ) -> dict[str, Any]:
-    """Get purchase history."""
+    """Get purchase history (live shape: timestamp/description/monetaryValue
+    transactions; no per-purchase items or store ledger upstream — the
+    ledger is resolved from the store name when possible)."""
     client = get_client()
     history = await client.get_purchase_history(year=year, month=month)
-    return _normalize_purchase_history(history)
+    normalized = _normalize_purchase_history(history)
+    # Enrich store_ledger from distinct store names (best-effort; the
+    # purchasehistory payload itself carries only the store name).
+    ledgers: dict[str, str | None] = {}
+    for p in normalized.get("purchases", []):
+        name = p.get("store_name")
+        if name and not p.get("store_ledger"):
+            if name not in ledgers:
+                try:
+                    ledgers[name] = await resolve_store_ledger(store_name=name)
+                except Exception:  # noqa: BLE001 - enrichment is best-effort
+                    ledgers[name] = None
+            if ledgers[name]:
+                p["store_ledger"] = ledgers[name]
+    return normalized
 
 
 # ============================================================
@@ -1076,7 +1115,14 @@ async def get_suggested_list() -> dict[str, Any]:
 
 async def save_suggested_list(name: str, products: list[dict[str, Any]]) -> dict[str, Any]:
     result = await get_client().save_suggested_list(name, products)
-    return {"success": True, "result": _plain(result) if not isinstance(result, dict) else result}
+    plain = _plain(result) if not isinstance(result, dict) else result
+    # Never report success for an empty list when products were sent:
+    # upstream silently drops unusable rows (e.g. id=null passthroughs).
+    sent = [p for p in products or [] if isinstance(p, dict) and p.get("name")]
+    saved_products = plain.get("products") if isinstance(plain, dict) else None
+    if sent and isinstance(saved_products, list) and not saved_products:
+        raise CoopAPIError("save_suggested_list: upstream saved an empty list (products were rejected/dropped)")
+    return {"success": True, "result": plain}
 
 
 async def search_ingredients(name: str) -> dict[str, Any]:
@@ -1093,16 +1139,29 @@ async def rename_smart_shopping_list(list_id: str | int, name: str) -> dict[str,
 
 
 async def add_recipe_to_smart_list(list_id: str | int, recipe_id: str | int, ingredients: Any = None) -> dict[str, Any]:
-    # Upstream rejects json=None with 415; send an empty dict body instead.
+    # Upstream expects ProductRequest[]: JSON null -> 415, {} -> 400
+    # ("could not be converted to ProductRequest[]"); [] works live.
     if ingredients is None:
-        ingredients = {}
+        ingredients = []
     result = await get_client().add_recipe_to_smart_list(list_id, recipe_id, ingredients)
     return {"success": True, "result": _plain(result) if not isinstance(result, dict) else result}
 
 
 async def remove_recipe_from_smart_list(list_id: str | int, recipe_id: str | int) -> dict[str, Any]:
     result = await get_client().remove_recipe_from_smart_list(list_id, recipe_id)
-    return {"success": True, "result": _plain(result) if not isinstance(result, dict) else result}
+    plain = _plain(result) if not isinstance(result, dict) else result
+    # Upstream answers success even when the recipe was never in the
+    # list; verify by read-back when possible instead of claiming a
+    # removal that did not happen.
+    try:
+        current = await get_smart_shopping_list(list_id)
+    except Exception:  # noqa: BLE001 - read-back is best-effort verification
+        current = {}
+    lst = current.get("shoppingList") if isinstance(current.get("shoppingList"), dict) else current
+    recipe_ids = [str(r) for r in (lst.get("recipeIds") or lst.get("recipe_ids") or []) if r is not None]
+    if recipe_ids and str(recipe_id) in recipe_ids:
+        raise CoopAPIError(f"Recipe {recipe_id} is still in smart list {list_id} after removal")
+    return {"success": True, "result": plain}
 
 
 # ============================================================
@@ -1130,8 +1189,12 @@ async def search_entities_by_id(ids: list[str | int], *, store_id: str | int | N
     return {"entities": [_plain(x, keep_raw=False) for x in await get_client().search_entities_by_id(ids, store_id=store_id)]}
 
 
-async def search_pointshop_by_id(ids: list[str | int]) -> dict[str, Any]:
-    return {"entities": [_plain(x, keep_raw=False) for x in await get_client().search_pointshop_by_id(ids)]}
+async def search_pointshop_by_id(ids: list[str | int], *, store_id: str | int | None = None) -> dict[str, Any]:
+    try:
+        rows = await get_client().search_pointshop_by_id(ids, store_id=store_id)
+    except TypeError:
+        rows = await get_client().search_pointshop_by_id(ids)
+    return {"entities": [_plain(x, keep_raw=False) for x in rows]}
 
 
 async def search_pointshop(query: str = "", *, take: int = 20, page: int = 0) -> dict[str, Any]:
@@ -1214,7 +1277,10 @@ async def save_favorite_recipe(recipe_id: str | int) -> dict[str, Any]:
 
 
 async def remove_favorite_recipe(recipe_id: str | int) -> dict[str, Any]:
-    return {"success": True, "favorite": bool(await get_client().remove_favorite_recipe(recipe_id))}
+    # Upstream's boolean is the operation result, not the new favorite
+    # state — after a successful removal the recipe is NOT a favorite.
+    await get_client().remove_favorite_recipe(recipe_id)
+    return {"success": True, "favorite": False}
 
 
 async def get_recipe_category_list() -> dict[str, Any]:
@@ -1604,6 +1670,23 @@ def _normalize_detail_response(detail: Any) -> dict[str, Any]:
     for consumed in ("cooking_instructions", "instructions"):
         merged.pop(consumed, None)  # raw/coerced forms; curated split steps own this
     merged.update(result)
+    # Passthrough duplicates must not contradict curated fields: live
+    # detail payloads carry numberOfServings=null with the real count in
+    # yieldValue, and difficulty only inside nested categories.
+    if merged.get("servings") is not None:
+        merged["number_of_servings"] = merged["servings"]
+    if not merged.get("difficulty"):
+        for entry in categories_raw if isinstance(categories_raw, list) else []:
+            if isinstance(entry, dict):
+                cats = entry.get("categories") or []
+                if len(cats) >= 2 and cats[0] == "Svårighetsgrad":
+                    merged["difficulty"] = cats[1]
+                    break
+    if merged.get("total_time") is None:
+        cook = merged.get("cooking_time_minutes")
+        prep = merged.get("prep_time_minutes")
+        if isinstance(cook, (int, float)) or isinstance(prep, (int, float)):
+            merged["total_time"] = int(cook or 0) + int(prep or 0)
     return merged
 
 
@@ -1627,7 +1710,8 @@ def _normalize_loyalty_balance(balance: Any) -> dict[str, Any]:
     return {
         "total_points": _get(d, "total_points", "totalPoints", "points"),
         "available_points": available,
-        "total_monetary": _get(d, "total_monetary", "totalMonetary", "monetaryEarnings", "monetary_earnings"),
+        # Live balance payload: {points, monetaryWorth} (kr value of points).
+        "total_monetary": _get(d, "total_monetary", "totalMonetary", "monetaryWorth", "monetary_worth", "monetaryEarnings", "monetary_earnings"),
         "monetary_earnings": _get(d, "monetaryEarnings", "monetary_earnings"),
         "expiring_points": _get(d, "expiring_points", "expiringPoints"),
         "expiry_date": _get(d, "expiry_date", "expiryDate"),
@@ -1662,13 +1746,23 @@ def _normalize_loyalty_timeline(timeline: Any) -> dict[str, Any]:
     levels = []
     for lvl in d.get("levels") or []:
         if isinstance(lvl, dict):
+            # Live shape: {fromAmount, toAmount, reward, current, completed,
+            # order, rewardLabel, amountCompleted, amountRemaining};
+            # coop-api BonusLevel maps these to snake_case already.
+            amount_to = lvl.get("amount_to", lvl.get("toAmount", 0.0))
+            reward = lvl.get("reward", 0.0)
             levels.append(
                 {
-                    "id": lvl.get("id"),
-                    "label": lvl.get("label") or "",
+                    "id": lvl.get("id") if lvl.get("id") is not None else lvl.get("order"),
+                    "label": lvl.get("label") or lvl.get("rewardLabel") or (str(int(reward)) if isinstance(reward, (int, float)) and reward else ""),
                     "current": lvl.get("current") if lvl.get("current") is not None else False,
-                    "amount_required": lvl.get("amount_required", lvl.get("amountRequired", 0.0)),
+                    "completed": lvl.get("completed", False),
+                    "order": lvl.get("order"),
+                    "amount_required": lvl.get("amount_required", lvl.get("amountRequired", lvl.get("fromAmount", 0.0))),
+                    "amount_to": amount_to,
+                    "amount_completed": lvl.get("amount_completed", lvl.get("amountCompleted", 0.0)),
                     "amount_remaining": lvl.get("amount_remaining", lvl.get("amountRemaining", 0.0)),
+                    "reward": reward,
                     "percentage": lvl.get("percentage", 0.0),
                     "monetary_earnings": lvl.get("monetary_earnings", lvl.get("monetaryEarnings", 0.0)),
                 }
@@ -1759,6 +1853,9 @@ def _normalize_store(store: Any) -> dict[str, Any]:
         "latitude": _get(merged, "latitude", "lat"),
         "longitude": _get(merged, "longitude", "lon"),
         "distance_km": _get(merged, "distance_km", "distanceKm"),
+        "concept_name": _get(merged, "concept_name", "conceptName"),
+        "url": _get(merged, "url"),
+        "is_main_favorite_store": _get(merged, "is_main_favorite_store", "isMainFavoriteStore"),
     }
 
 
@@ -1981,26 +2078,35 @@ def _normalize_global_search_response(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _normalize_purchase_history(history: Any) -> dict[str, Any]:
-    """Normalize purchase history. Wrapper returns ``list[entry.raw]``."""
+    """Normalize purchase history. Wrapper returns ``list[entry.raw]``.
+
+    Live shape per entry: {timestamp, description, descriptionDetails,
+    transactionType, transactionTypeId, monetaryValue, id, old}. Map
+    those; older guessed keys still accepted. Points/bonus/items are not
+    served per purchase upstream (null / [] honestly, not invented).
+    """
     if isinstance(history, list):
         purchases = history
     else:
-        purchases = getattr(history, "purchases", None) or (history.get("purchases", []) if isinstance(history, dict) else [])
+        purchases = getattr(history, "purchases", None) or getattr(history, "entries", None) or (history.get("purchases", []) if isinstance(history, dict) else [])
     out = []
     for p in purchases:
         d = _plain(p) if not isinstance(p, dict) else p
         raw_obj = d.get("raw")
         raw: dict[str, Any] = raw_obj if isinstance(raw_obj, dict) else d
         merged: dict[str, Any] = {**raw, **{k: v for k, v in d.items() if v is not None and v != "" and k != "raw"}}
-        date = merged.get("date") or merged.get("purchaseDate")
+        date = merged.get("timestamp") or merged.get("date") or merged.get("purchaseDate")
         out.append(
             {
                 "date": str(date) if date is not None else None,
                 "store_ledger": _get(merged, "store_ledger", "storeLedgerAccountNumber", "ledgerAccountNumber", "storeId", "store_id"),
-                "store_name": _get(merged, "store_name", "storeName", "store"),
-                "total_amount": _get(merged, "total_amount", "totalAmount", "amount"),
+                "store_name": _get(merged, "store_name", "storeName", "description", "store"),
+                "total_amount": _get(merged, "total_amount", "totalAmount", "monetaryValue", "amount"),
                 "points_earned": _get(merged, "points_earned", "pointsEarned"),
                 "bonus_earned": _get(merged, "bonus_earned", "bonusEarned"),
+                "transaction_type": _get(merged, "transaction_type", "transactionType"),
+                "description_details": _get(merged, "description_details", "descriptionDetails"),
+                "purchase_id": _get(merged, "purchase_id", "id"),
                 "items": merged.get("items") or merged.get("products") or [],
             }
         )
