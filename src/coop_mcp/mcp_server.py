@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -19,6 +19,7 @@ from fastmcp.skills.provider import SkillCatalogProvider
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
+from . import __version__ as _server_version
 from . import service
 from .auth import init_db, update_user_cookie
 from .config import MAX_LIMIT, MIN_LIMIT
@@ -50,7 +51,7 @@ RECIPE_VIEWER_UI_META = {
 logger = logging.getLogger("coop_mcp")
 
 
-def safe_mcp_tool(func):
+def safe_mcp_tool(func: Callable[..., Any]) -> Callable[..., Any]:
     """Decorator: wrap an MCP tool so errors never leak internals to clients
     and third-party data is sanitized before returning.
 
@@ -68,7 +69,7 @@ def safe_mcp_tool(func):
     from functools import wraps
 
     @wraps(func)
-    async def wrapper(*args, **kwargs):
+    async def wrapper(*args: Any, **kwargs: Any) -> Any:
         from .service import _safe_error
 
         try:
@@ -249,7 +250,6 @@ destructive list/offer changes."""
 
 # Create FastMCP server instance with FastMCPApp provider
 # version=: without it the handshake reports the fastmcp library version (4.2.7).
-from . import __version__ as _server_version
 
 mcp = FastMCP(
     name="Coop Recept",
@@ -1987,8 +1987,8 @@ async def search_entities(query: str, store_id: str | int | None = "253000", tak
     name="search_entities_by_attribute",
     description=(
         "Search entities by attribute. Body envelope upstream requires `attribute` AS AN OBJECT: "
-        "{\"attribute\": {\"attributeName\": \"brand\", \"values\": [\"Coop\"]}, \"resultsOptions\": "
-        "{\"skip\": 0, \"take\": 20}} (flat {attribute: \"brand\", values: [...]} is rejected 400). "
+        '{"attribute": {"attributeName": "brand", "values": ["Coop"]}, "resultsOptions": '
+        '{"skip": 0, "take": 20}} (flat {attribute: "brand", values: [...]} is rejected 400). '
         "Flat formats are normalized into the object envelope. NOTE: live-verified 2026-12-28 the "
         "endpoint answers 200 {} (empty) for every attribute/value tried — currently no hits "
         "upstream. Public endpoint, no authentication required."
@@ -2107,7 +2107,7 @@ async def get_related_products_multiple(product_ids: list[str | int], take: int 
     description=(
         "Get product promotions. Upstream IGNORES the request body (live-verified: every body "
         "returns the same unfiltered list), so to ask for specific products pass "
-        "{\"eans\": [\"7300156596833\"]} (or ids / entity.id) — results are then filtered "
+        '{"eans": ["7300156596833"]} (or ids / entity.id) — results are then filtered '
         "client-side to those EANs over a wider first page. Without EANs, returns the general "
         "promotion list (resultsOptions.take honoured). Optional store_id scopes it. Public "
         "endpoint, no authentication required."
@@ -2144,7 +2144,9 @@ async def get_popular_recommendations(store_id: str | int | None = "253000", tak
 @mcp.tool(
     name="get_basket_recommendations",
     description=(
-        'Get \'completes your basket\' recommendations. Body shape (verified live): {"basket": [{"type": "Product", "id": "<product id>"}], "resultsOptions": {"skip": 0, "take": 5}}. store_id should be an online store (default via service callers / 253000). Public endpoint.'
+        '"Get \'completes your basket\' recommendations. Body shape (verified live): '
+        '{"basket": [{"type": "Product", "id": "<product id>"}], "resultsOptions": {"skip": 0, "take": 5}}.'
+        ' store_id should be an online store (default via service callers / 253000). Public endpoint.'
     ),
 )
 @safe_mcp_tool
@@ -2162,7 +2164,9 @@ async def get_basket_recommendations(body: dict[str, Any], store_id: str | int |
 @mcp.tool(
     name="get_complementary_recommendations",
     description=(
-        'Get complementary-product recommendations. Body shape (verified live): {"entity": {"type": "Product", "id": "<product id>"}, "resultsOptions": {"skip": 0, "take": 5}}. store_id should be an online store. Public endpoint.'
+        '"Get complementary-product recommendations. Body shape (verified live): '
+        '{"entity": {"type": "Product", "id": "<product id>"}, "resultsOptions": {"skip": 0, "take": 5}}.'
+        ' store_id should be an online store. Public endpoint.'
     ),
 )
 @safe_mcp_tool
@@ -2233,9 +2237,7 @@ async def get_article_sustainability(article_id: str | int) -> dict[str, Any]:
 @mcp.tool(
     name="get_recipe_rating",
     description=(
-        "Get the public rating for a recipe (average rating + vote count). The dedicated rating "
-        "route 404s upstream, so the values are served from the recipe detail payload. Public "
-        "endpoint, no authentication required."
+        "Get the public rating for a recipe (average rating + vote count). The dedicated rating route 404s upstream, so the values are served from the recipe detail payload. Public endpoint, no authentication required."
     ),
 )
 @safe_mcp_tool
@@ -2253,8 +2255,8 @@ async def get_recipe_rating(recipe_id: str | int) -> dict[str, Any]:
 @mcp.tool(
     name="get_my_recipe_rating",
     description=(
-        "Get the authenticated user's own rating for a recipe. Returns {\"rating\": null, "
-        "\"exists\": false} when the user has not rated it (upstream 404 is a legitimate empty "
+        'Get the authenticated user\'s own rating for a recipe. Returns {"rating": null, '
+        '"exists": false} when the user has not rated it (upstream 404 is a legitimate empty '
         "answer, not an error). Requires session cookie authentication."
     ),
 )
