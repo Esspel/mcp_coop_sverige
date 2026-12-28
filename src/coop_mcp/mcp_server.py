@@ -1799,6 +1799,9 @@ async def add_recipe_to_smart_list(list_id: str | int, recipe_id: str | int, ing
         "POST /digital/shoppinglist/{list_id}/recipe/{recipe_id}. "
         "Omit ingredients to add the full recipe (the public recipe detail is fetched and expanded into product rows). "
         "Pass a non-empty list/dict of ProductRequest rows to add a subset or override values. "
+        "Pass `servings` (e.g. 3) to add the recipe scaled to that many servings instead of the "
+        "original portions — scalable ingredients are scaled, non-scalable staples (salt, oil, water, "
+        "pans) keep their original amounts; explicit `ingredients` takes precedence over `servings`. "
         "Verifies by re-reading the list before returning success. Requires session cookie authentication."
     ),
 )
@@ -1807,10 +1810,14 @@ async def add_recipe_to_shopping_list(
     shopping_list_id: str | int,
     recipe_id: str | int,
     ingredients: Any = None,
+    servings: int | None = None,
 ) -> dict[str, Any]:
     try:
         return await service.add_recipe_to_shopping_list(
-            shopping_list_id=shopping_list_id, recipe_id=recipe_id, ingredients=ingredients
+            shopping_list_id=shopping_list_id,
+            recipe_id=recipe_id,
+            ingredients=ingredients,
+            servings=servings,
         )
     except CoopAPIError as e:
         logger.error("Coop API error in add_recipe_to_shopping_list: %s", e)

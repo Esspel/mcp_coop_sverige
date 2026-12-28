@@ -11,6 +11,8 @@ from coop_api.exceptions import CoopAPIError
 
 from .coop_api import CoopAsyncClient
 from .ingredient_parser import (
+    ParsedIngredient,
+    format_quantity,
     ingredient_to_dict,
     parse_ingredients,
 )
@@ -1223,13 +1225,67 @@ def _recipe_ids_in_list(lst: Any) -> set[str]:
     return ids
 
 
-async def add_recipe_to_shopping_list(shopping_list_id: str | int, recipe_id: str | int, ingredients: Any = None) -> dict[str, Any]:
+def _scaled_product_rows(
+    ingredients: list[ParsedIngredient], original_servings: int, target_servings: int
+) -> list[dict[str, Any]]:
+    """Build Coop ProductRequest rows from ingredients scaled to target_servings.
+
+    Scalable items get their quantity multiplied; non-scalable items (salt,
+    pepper, oil, water, pans, etc.) keep their original quantities — correct
+    scaling semantics. Duplicates are NOT merged (each ingredient becomes its
+    own row, matching the API's behavior when given explicit rows).
+
+    Row shape: {"name": str, "quantity": str, "unit": str | omitted} — the
+    same ProductRequest schema the API accepts for an ingredients override.
+    Non-numeric/non-scalable items with no parsed quantity still get a name-only
+    row so they are not dropped.
+    """
+    scaled = scale_parsed_ingredients(ingredients, original_servings, target_servings)
+    rows: list[dict[str, Any]] = []
+    for ing in scaled:
+        row: dict[str, Any] = {"name": ing.name}
+        if ing.quantity_min is not None:
+            if ing.quantity_max is not None and ing.quantity_max != ing.quantity_min:
+                row["quantity"] = (
+                    f"{format_quantity(ing.quantity_min)}–{format_quantity(ing.quantity_max)}"
+                )
+            else:
+                row["quantity"] = format_quantity(ing.quantity_min)
+        if ing.unit:
+            row["unit"] = ing.unit
+        rows.append(row)
+    return rows
+
+
+async def add_recipe_to_shopping_list(
+    shopping_list_id: str | int,
+    recipe_id: str | int,
+    ingredients: Any = None,
+    servings: int | None = None,
+) -> dict[str, Any]:
     """Add a recipe to a regular shopping list and verify by read-back."""
     if ingredients is not None:
         if isinstance(ingredients, dict):
             ingredients = [ingredients]
         elif not isinstance(ingredients, list) or not ingredients:
             raise CoopAPIError("ingredients must be a non-empty list or a single product row; omit ingredients to add the full recipe")
+
+    # Optional scaling: when servings is given and no explicit ingredients are
+    # passed, fetch the recipe and scale its ingredients before adding, so the
+    # list receives scaled quantities instead of the API's original-portion
+    # expansion. Explicit `ingredients` takes precedence over `servings`.
+    scaled_applied = False
+    if servings is not None and ingredients is None:
+        if servings <= 0:
+            raise CoopAPIError("servings must be a positive integer")
+        detail_dict = await _fetch_detail(recipe_id)
+        try:
+            original_servings = _original_servings(detail_dict)
+        except ValueError as exc:
+            raise CoopAPIError(f"Cannot scale recipe {recipe_id} to {servings} servings: {_log_safe(exc)}") from exc
+        parsed = parse_ingredients(_detail_ingredients(detail_dict))
+        ingredients = _scaled_product_rows(parsed, original_servings, servings)
+        scaled_applied = True
 
     # Snapshot the list so a successful POST can be distinguished from a no-op.
     before_count: int | None = None
@@ -1263,13 +1319,13 @@ async def add_recipe_to_shopping_list(shopping_list_id: str | int, recipe_id: st
             await asyncio.sleep(0.5)
             continue
         if expected & _recipe_ids_in_list(target):
-            return {"success": True, **data, "verified": True}
+            return {"success": True, **data, "verified": True, "scaled": scaled_applied, "servings": servings}
         items = _get(target, "items")
         after_count = len(items) if isinstance(items, list) else None
         if before_count is not None and after_count is not None and after_count > before_count:
             # Items were added but the read-back hasn't attributed them to a
             # recipe id yet (eventual consistency / different linkage shape).
-            return {"success": True, **data, "verified": True}
+            return {"success": True, **data, "verified": True, "scaled": scaled_applied, "servings": servings}
         last_error = CoopAPIError(f"Recipe {recipe_id} not found in list {shopping_list_id} after add")
         await asyncio.sleep(0.5)
 

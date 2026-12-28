@@ -181,7 +181,7 @@ class _RecipeSvcClient:
 
 
 def test_service_add_recipe_to_shopping_list_verifies():
-    original = mcp.coop_client
+    original = getattr(mcp, "coop_client", None)
     client = _RecipeSvcClient()
     mcp.coop_client = client
     try:
@@ -197,7 +197,7 @@ def test_service_add_recipe_to_shopping_list_verifies():
 def test_service_add_recipe_to_shopping_list_accepts_keyword_list_id():
     """Regression: the MCP tool passes shopping_list_id= as a keyword; the service
     parameter must be named shopping_list_id (not list_id) or this raises TypeError."""
-    original = mcp.coop_client
+    original = getattr(mcp, "coop_client", None)
     mcp.coop_client = _RecipeSvcClient()
     try:
         result = asyncio.run(service.add_recipe_to_shopping_list(shopping_list_id="3134989", recipe_id=4628368))
@@ -229,7 +229,7 @@ def test_service_add_recipe_to_shopping_list_verifies_dict_shape_by_recipe_id():
             lst["items"] = [{"id": "1", "name": "formbröd", "recipe_id": str(recipe_id)}]
             return {"recipe_id": str(recipe_id), "internal_recipe_id": "999999"}
 
-    original = mcp.coop_client
+    original = getattr(mcp, "coop_client", None)
     mcp.coop_client = _DictClient()
     try:
         result = asyncio.run(service.add_recipe_to_shopping_list("999", 702264))
@@ -239,8 +239,91 @@ def test_service_add_recipe_to_shopping_list_verifies_dict_shape_by_recipe_id():
     assert result["verified"] is True
 
 
+class _ScalingClient:
+    """Fake client: returns a recipe detail and captures the ingredient rows
+    passed to add_recipe_to_shopping_list (dict-shaped shopping list, real API)."""
+
+    def __init__(self, detail):
+        self.detail = detail
+        self.added_ingredients = "UNCHANGED"
+        self.lists = [{"id": "999", "name": "Test", "items": []}]
+
+    async def get_recipe_by_id(self, recipe_id):
+        return self.detail
+
+    async def get_shopping_lists(self):
+        return self.lists
+
+    async def add_recipe_to_shopping_list(self, list_id, recipe_id, ingredients=None):
+        self.added_ingredients = ingredients
+        self.lists[0]["items"].append({"id": "1", "name": "x", "recipe_id": str(recipe_id)})
+        return {"recipe_id": str(recipe_id), "internal_recipe_id": "0"}
+
+
+_SCALE_DETAIL = {
+    "ingredients": ["160 g fish", "6 st bread", "salt", "4 st eggs"],
+    "numberOfServings": 4,
+}
+
+
+def test_add_recipe_to_shopping_list_scales_servings():
+    from coop_mcp.ingredient_parser import format_quantity
+
+    original = getattr(mcp, "coop_client", None)
+    fake = _ScalingClient(_SCALE_DETAIL)
+    mcp.coop_client = fake
+    try:
+        result = asyncio.run(service.add_recipe_to_shopping_list("999", 12345, servings=3))
+    finally:
+        mcp.coop_client = original
+
+    assert result["success"] is True
+    assert result["verified"] is True
+    assert result["scaled"] is True
+    assert result["servings"] == 3
+
+    rows = fake.added_ingredients
+    assert isinstance(rows, list) and len(rows) == 4
+    by_name = {r["name"]: r for r in rows}
+    # Scalable items scaled 4 -> 3 (factor 0.75)
+    assert by_name["fish"]["quantity"] == format_quantity(160 * 0.75)
+    assert by_name["fish"]["unit"] == "g"
+    assert by_name["bread"]["quantity"] == format_quantity(6 * 0.75)
+    assert by_name["eggs"]["quantity"] == format_quantity(4 * 0.75)
+    # Non-scalable staple (no numeric quantity) keeps a name-only row, not dropped
+    assert "quantity" not in by_name["salt"]
+
+
+def test_add_recipe_to_shopping_list_servings_none_uses_original_expansion():
+    original = getattr(mcp, "coop_client", None)
+    fake = _ScalingClient(_SCALE_DETAIL)
+    mcp.coop_client = fake
+    try:
+        result = asyncio.run(service.add_recipe_to_shopping_list("999", 12345))
+    finally:
+        mcp.coop_client = original
+    # No servings -> ingredients=None -> API expands original recipe (no scaling)
+    assert fake.added_ingredients is None
+    assert result["scaled"] is False
+    assert result["servings"] is None
+
+
+def test_add_recipe_to_shopping_list_explicit_ingredients_take_precedence():
+    original = getattr(mcp, "coop_client", None)
+    fake = _ScalingClient(_SCALE_DETAIL)
+    mcp.coop_client = fake
+    explicit = [{"name": "fish", "quantity": "50", "unit": "g"}]
+    try:
+        result = asyncio.run(service.add_recipe_to_shopping_list("999", 12345, ingredients=explicit, servings=3))
+    finally:
+        mcp.coop_client = original
+    # Explicit ingredients win over servings; no scaling applied
+    assert fake.added_ingredients == explicit
+    assert result["scaled"] is False
+
+
 def test_service_add_recipe_to_shopping_list_rejects_empty_rows():
-    original = mcp.coop_client
+    original = getattr(mcp, "coop_client", None)
     mcp.coop_client = _RecipeSvcClient()
     try:
         with pytest.raises(CoopAPIError, match="non-empty"):
@@ -250,7 +333,7 @@ def test_service_add_recipe_to_shopping_list_rejects_empty_rows():
 
 
 def test_service_add_recipe_to_shopping_list_raises_when_unverified():
-    original = mcp.coop_client
+    original = getattr(mcp, "coop_client", None)
     mcp.coop_client = _RecipeSvcClient(apply=False)
     try:
         with pytest.raises(CoopAPIError, match="not verified"):
