@@ -1199,6 +1199,30 @@ async def add_recipe_to_smart_list(list_id: str | int, recipe_id: str | int, ing
     return {"success": True, "result": _plain(result) if not isinstance(result, dict) else result}
 
 
+def _recipe_ids_in_list(lst: Any) -> set[str]:
+    """Collect recipe ids referenced by a shopping list (dict or object).
+
+    The real Coop API returns each shopping list as a plain dict with "id"/
+    "name"/"items", where items carry recipe_id/recipeId (or a top-level
+    RecipeIds/Products raw block). Older code read object attributes
+    (lst.id/.raw/.items) which worked only with object-like fakes and threw
+    generic AttributeError/TypeError on real dicts — masking a successful
+    add as a generic error. This helper handles both shapes via _get.
+    """
+    ids: set[str] = set()
+    for key in ("RecipeIds", "recipeIds", "recipe_ids"):
+        val = _get(lst, key)
+        if val:
+            ids.update(str(x) for x in val if x is not None)
+    items = _get(lst, "items")
+    if isinstance(items, list):
+        for item in items:
+            rid = _get(item, "recipe_id", "recipeId", "recipeID")
+            if rid is not None:
+                ids.add(str(rid))
+    return ids
+
+
 async def add_recipe_to_shopping_list(shopping_list_id: str | int, recipe_id: str | int, ingredients: Any = None) -> dict[str, Any]:
     """Add a recipe to a regular shopping list and verify by read-back."""
     if ingredients is not None:
@@ -1208,13 +1232,13 @@ async def add_recipe_to_shopping_list(shopping_list_id: str | int, recipe_id: st
             raise CoopAPIError("ingredients must be a non-empty list or a single product row; omit ingredients to add the full recipe")
 
     # Snapshot the list so a successful POST can be distinguished from a no-op.
+    before_count: int | None = None
     try:
-        before = await get_client().get_shopping_lists()
-        before_count = None
-        for lst in before:
-            if str(lst.id) == str(shopping_list_id):
-                before_count = len(getattr(lst, "items", []) or [])
-                break
+        lists = await get_client().get_shopping_lists()
+        target = next((lst for lst in lists if str(_get(lst, "id")) == str(shopping_list_id)), None)
+        if target is not None:
+            items = _get(target, "items")
+            before_count = len(items) if isinstance(items, list) else None
     except Exception:  # noqa: BLE001 - snapshot is best-effort
         before_count = None
 
@@ -1233,25 +1257,18 @@ async def add_recipe_to_shopping_list(shopping_list_id: str | int, recipe_id: st
             last_error = err
             await asyncio.sleep(0.5)
             continue
-        target = next((lst for lst in lists if str(lst.id) == str(shopping_list_id)), None)
+        target = next((lst for lst in lists if str(_get(lst, "id")) == str(shopping_list_id)), None)
         if target is None:
             last_error = CoopAPIError(f"Shopping list {shopping_list_id} not found after add")
             await asyncio.sleep(0.5)
             continue
-        raw = getattr(target, "raw", None)
-        raw = raw if isinstance(raw, dict) else {}
-        list_recipe_ids = {str(x) for x in (raw.get("RecipeIds") or []) if x is not None}
-        product_recipe_ids = set()
-        for product in raw.get("Products") or []:
-            if not isinstance(product, dict):
-                continue
-            for key in ("recipeID", "recipeId", "recipe_id"):
-                if product.get(key) is not None:
-                    product_recipe_ids.add(str(product.get(key)))
-        if expected & (list_recipe_ids | product_recipe_ids):
+        if expected & _recipe_ids_in_list(target):
             return {"success": True, **data, "verified": True}
-        after_count = len(getattr(target, "items", []) or [])
-        if before_count is not None and after_count > before_count:
+        items = _get(target, "items")
+        after_count = len(items) if isinstance(items, list) else None
+        if before_count is not None and after_count is not None and after_count > before_count:
+            # Items were added but the read-back hasn't attributed them to a
+            # recipe id yet (eventual consistency / different linkage shape).
             return {"success": True, **data, "verified": True}
         last_error = CoopAPIError(f"Recipe {recipe_id} not found in list {shopping_list_id} after add")
         await asyncio.sleep(0.5)

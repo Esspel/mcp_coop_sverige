@@ -156,17 +156,12 @@ def test_service_extended_shapes():
     assert asyncio.run(service.get_household()) == {"members": [{"name": "A"}]}
 
 
-class _RecipeSvcList:
-    def __init__(self, list_id, items, recipe_ids, products):
-        self.id = list_id
-        self.items = items
-        self.raw = {"RecipeIds": recipe_ids, "Products": products}
-
-
 class _RecipeSvcClient:
     def __init__(self, *, apply=True):
         self.added = None
-        self.lists = [_RecipeSvcList("3134989", [], [], [])]
+        # Real API returns list[dict] with "id"/"name"/"items"; items carry
+        # recipe_id/recipeId. (Object-attribute fakes masked the dict bug.)
+        self.lists = [{"id": "3134989", "name": "Test list", "items": []}]
         self.apply = apply
 
     async def get_shopping_lists(self):
@@ -175,10 +170,8 @@ class _RecipeSvcClient:
     async def add_recipe_to_shopping_list(self, list_id, recipe_id, ingredients=None):
         self.added = (list_id, recipe_id, ingredients)
         if self.apply:
-            lst = next(item for item in self.lists if str(item.id) == str(list_id))
-            lst.raw["RecipeIds"] = [str(recipe_id)]
-            lst.raw["Products"] = [{"recipeID": 12833, "name": "pasta"}]
-            lst.items = [{"id": "1", "name": "pasta"}]
+            lst = next(item for item in self.lists if str(item["id"]) == str(list_id))
+            lst["items"].append({"id": str(len(lst["items"]) + 1), "name": "pasta", "recipe_id": str(recipe_id)})
         return {
             "result": {},
             "recipe_id": str(recipe_id),
@@ -208,6 +201,38 @@ def test_service_add_recipe_to_shopping_list_accepts_keyword_list_id():
     mcp.coop_client = _RecipeSvcClient()
     try:
         result = asyncio.run(service.add_recipe_to_shopping_list(shopping_list_id="3134989", recipe_id=4628368))
+    finally:
+        mcp.coop_client = original
+    assert result["success"] is True
+    assert result["verified"] is True
+
+
+def test_service_add_recipe_to_shopping_list_verifies_dict_shape_by_recipe_id():
+    """Regression: real API returns list[dict] with recipe_id on items. The old
+    code read lst.id/.raw/.items object attrs and threw a generic AttributeError
+    after a successful add (surfacing as 'An unexpected error occurred...').
+    Here the item count is UNCHANGED, so only recipe_id detection can confirm."""
+
+    class _DictClient:
+        def __init__(self):
+            self.added = None
+            # 1 item with a DIFFERENT recipe id; count == 1 before and after.
+            self.lists = [{"id": "999", "name": "New Year", "items": [{"id": "1", "name": "old", "recipe_id": "0000001"}]}]
+
+        async def get_shopping_lists(self):
+            return self.lists
+
+        async def add_recipe_to_shopping_list(self, list_id, recipe_id, ingredients=None):
+            self.added = (list_id, recipe_id, ingredients)
+            lst = next(item for item in self.lists if str(item["id"]) == str(list_id))
+            # Replace the single item so count stays 1 but recipe_id becomes target.
+            lst["items"] = [{"id": "1", "name": "formbröd", "recipe_id": str(recipe_id)}]
+            return {"recipe_id": str(recipe_id), "internal_recipe_id": "999999"}
+
+    original = mcp.coop_client
+    mcp.coop_client = _DictClient()
+    try:
+        result = asyncio.run(service.add_recipe_to_shopping_list("999", 702264))
     finally:
         mcp.coop_client = original
     assert result["success"] is True
