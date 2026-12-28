@@ -5,19 +5,25 @@ services:
     container_name: mcp-coop
     restart: unless-stopped
     environment:
-      - COOP_SESSION_COOKIE=${COOP_SESSION_COOKIE}
-      - MCP_API_KEY=${MCP_API_KEY:-}
+      # Required: Fernet key that encrypts user Coop cookies at rest.
+      # Generate: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+      - COOP_ENCRYPTION_KEY=${COOP_ENCRYPTION_KEY:?set COOP_ENCRYPTION_KEY in .env}
+      # Optional: SQLite user database path (default /data/users.db in container)
+      - COOP_USERS_DB=${COOP_USERS_DB:-/data/users.db}
       - MCP_HOST=0.0.0.0
       - MCP_PORT=8000
     ports:
       - "8001:8000"
     networks:
       - default
+    # Persist the SQLite user DB so accounts/cookies survive container restarts.
+    volumes:
+      - coop-users-data:/data
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
       interval: 30s
       timeout: 5s
       retries: 3
 
-networks:
-  default:
+volumes:
+  coop-users-data:
