@@ -1461,6 +1461,27 @@ async def remove_favorite_product(product_id: str | int) -> dict[str, Any]:
 
 
 @mcp.tool(
+    name="get_customer_data",
+    description=(
+        "Get the authenticated customer's own record (digital/customers): addresses (email + "
+        "physical), engagements incl. MEMBERSHIP (consumer association name/code), HOUSEHOLD, "
+        "account status and created date. Adds a derived `membership` summary "
+        "{association_name, association_code, association_number, member_since (engagement "
+        "validFrom), status}. socialSecurityNumber is always redacted. Requires session cookie authentication."
+    ),
+)
+async def get_customer_data() -> dict[str, Any]:
+    try:
+        return await service.get_customer_data()
+    except CoopAPIError as e:
+        logger.error("Coop API error in get_customer_data: %s", e)
+        raise ToolError(str(e))
+    except Exception:
+        logger.exception("Unexpected error in get_customer_data")
+        raise ToolError("An unexpected error occurred in get_customer_data")
+
+
+@mcp.tool(
     name="get_current_user",
     description=("Get the current authenticated Coop user (www SPA profile endpoint; needs session cookie)."),
 )
@@ -2146,23 +2167,6 @@ async def get_recipe_categories_by_id(recipe_id: str | int) -> dict[str, Any]:
     except Exception:
         logger.exception("Unexpected error in get_recipe_categories_by_id")
         raise ToolError("An unexpected error occurred in get_recipe_categories_by_id")
-
-
-@mcp.tool(
-    name="get_product_substitutes",
-    description=(
-        "Get substitute products for a cart/recipe item via the www hybris route GET /api/hybris/carts/current/recipe/{product_substitute_id} (live-verified Dec 2026; replaces the old guessed proxy route that 404d everywhere). product_substitute_id is the cart item's substituteId/substituteIdentifier; store_id is accepted for compatibility but unused upstream. Requires session cookie authentication."
-    ),
-)
-async def get_product_substitutes(store_id: str | int, product_substitute_id: str | int) -> dict[str, Any]:
-    try:
-        return await service.get_product_substitutes(store_id, product_substitute_id)
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_product_substitutes: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_product_substitutes")
-        raise ToolError("An unexpected error occurred in get_product_substitutes")
 
 
 @mcp.tool(

@@ -1095,6 +1095,29 @@ async def get_current_user() -> dict[str, Any]:
     return _plain(await get_client().get_current_user())
 
 
+async def get_customer_data() -> dict[str, Any]:
+    """Own customer record with a derived membership summary (consumer
+    association + member-since from the MEMBERSHIP engagement).
+    socialSecurityNumber is redacted at the coop-api model level and
+    stripped again here so it can never reach tool results/logs."""
+    data = _plain(await get_client().get_customer_data())
+    info = data.get("information") if isinstance(data, dict) else None
+    if isinstance(info, dict):
+        info.pop("socialSecurityNumber", None)
+    engagements = data.get("engagements") if isinstance(data, dict) else None
+    for eng in engagements or []:
+        if isinstance(eng, dict) and eng.get("name") == "MEMBERSHIP":
+            data["membership"] = {
+                "association_name": eng.get("associationName"),
+                "association_code": eng.get("associationCode"),
+                "association_number": eng.get("associationNumberOm"),
+                "member_since": eng.get("validFrom"),
+                "status": eng.get("status"),
+            }
+            break
+    return data
+
+
 # ============================================================
 # SMART SHOPPING LIST SERVICES
 # ============================================================
@@ -1294,11 +1317,6 @@ async def get_recipe_categories_by_id(recipe_id: str | int) -> dict[str, Any]:
     result = await get_client().get_recipe_categories_by_id(recipe_id)
     if isinstance(result, list):
         return {"categories": result}
-    return _plain(result) if not isinstance(result, dict) else result
-
-
-async def get_product_substitutes(store_id: str | int, product_substitute_id: str | int) -> dict[str, Any]:
-    result = await get_client().get_product_substitutes(store_id, product_substitute_id)
     return _plain(result) if not isinstance(result, dict) else result
 
 

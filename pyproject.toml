@@ -11,11 +11,12 @@ dependencies = [
     # REST offer endpoint in 9e817b5, the endpoint fixes in de51672, the
     # live-verified route fixes in 44d7df5 (online-store default, related_multiple
     # list parse, stores ledger routing, currentUser + substitutes hybris routes)
-    # and the 2026-12-28 report fixes in 8f2b0db (purchase/timeline/balance
-    # parsers, ADOBE offer rows, cookie currentUser, rating fallback, filters).
+    # the 2026-12-28 report fixes in 8f2b0db (purchase/timeline/balance
+    # parsers, ADOBE offer rows, cookie currentUser, rating fallback, filters)
+    # and c61554f (customer data endpoint, associations string parse).
     # An unpinned git req + stale uv.lock installed an older coop-api whose
     # CoopAsyncClient lacked them (AttributeError at runtime). Bump together.
-    "coop-api @ git+https://github.com/Esspel/coop-api@8f2b0dbebe1665acf638993c3500652157be7bbd",
+    "coop-api @ git+https://github.com/Esspel/coop-api@c61554fcd4d932834b9cc0d5f0dbbd3bf3f42cd7",
 ]
 
 [project.optional-dependencies]

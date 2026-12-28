@@ -1334,6 +1334,10 @@ class CoopAsyncClient:
         client = await self._ensure_client()
         return _to_dict(await client.get_current_user())
 
+    async def get_customer_data(self) -> dict[str, Any]:
+        client = await self._ensure_client()
+        return _to_dict(await client.get_customer_data())
+
     # --- Smart shopping lists (requires session cookie) ---
 
     async def get_smart_shopping_lists(self) -> dict[str, Any]:
@@ -1492,10 +1496,6 @@ class CoopAsyncClient:
     async def get_recipe_categories_by_id(self, recipe_id: str | int) -> Any:
         client = await self._ensure_client()
         return await client.get_recipe_categories_by_id(recipe_id)
-
-    async def get_product_substitutes(self, store_id: str | int, product_substitute_id: str | int) -> Any:
-        client = await self._ensure_client()
-        return await client.get_product_substitutes(store_id, product_substitute_id)
 
     async def search_recipes_by_ean(self, eans: Any) -> Any:
         client = await self._ensure_client()
