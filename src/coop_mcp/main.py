@@ -7,6 +7,8 @@ import logging
 from pathlib import Path
 
 from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import FileResponse
 from starlette.routing import Route
 from starlette.staticfiles import StaticFiles
 
@@ -52,6 +54,24 @@ def build_app() -> Starlette:
         logger.info(f"Mounted UI static files from {ui_dist_dir}")
     else:
         logger.warning(f"UI dist directory not found at {ui_dist_dir}. Run 'npm run build' in src/coop_mcp/ui")
+
+    # Serve the CDS design tokens stylesheet (linked from the web onboarding
+    # templates) and the Coop Sans Variable font it references. The @font-face
+    # inside coop-theme.css uses url('../assets/...'), which resolves relative
+    # to /theme.css to /assets/CoopSansVariableVF.woff2.
+    theme_css_path = Path(__file__).parent / "ui" / "src" / "coop-theme.css"
+    font_path = Path(__file__).parent / "ui" / "assets" / "CoopSansVariableVF.woff2"
+
+    async def theme_css(request: Request) -> FileResponse:
+        return FileResponse(theme_css_path)
+
+    async def coop_font(request: Request) -> FileResponse:
+        return FileResponse(font_path)
+
+    if theme_css_path.exists():
+        app.routes.append(Route("/theme.css", theme_css, methods=["GET"]))
+    if font_path.exists():
+        app.routes.append(Route("/assets/CoopSansVariableVF.woff2", coop_font, methods=["GET"]))
 
     return app
 

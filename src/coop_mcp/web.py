@@ -91,10 +91,37 @@ def _secure_headers(response: Response) -> Response:
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'"
-    )
+    response.headers["Content-Security-Policy"] = "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'"
     return response
+
+
+# ---------------------------------------------------------------------------
+# CDS SVG icons (from @coop/cds-icons ID26 set)
+# ---------------------------------------------------------------------------
+
+_ICON_SVGS: dict[str, str] = {
+    "User": '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" class="WcbqgG_Icon WcbqgG_IconId26 WcbqgG_StrokeBased WcbqgG_SizeMedium"><path d="M17 13C19.21 13 21 14.79 21 17V21H3V17C3 14.79 4.79 13 7 13H17Z" stroke-miterlimit="10"></path><path d="M12 13C14.7614 13 17 10.7614 17 8C17 5.23858 14.7614 3 12 3C9.23858 3 7 5.23858 7 8C7 10.7614 9.23858 13 12 13Z" stroke-miterlimit="10"></path></svg>',  # noqa: E501
+    "Cookie": '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" class="WcbqgG_Icon WcbqgG_IconId26 WcbqgG_StrokeBased WcbqgG_SizeMedium"><path d="M8.5 8.5V8.51M16 15.5V15.51M12 12V12.01M11 17V17.01M7 14V14.01M12 2C10.0222 2 8.08879 2.58649 6.4443 3.6853C4.79981 4.78412 3.51809 6.3459 2.76121 8.17317C2.00433 10.0004 1.8063 12.0111 2.19215 13.9509C2.578 15.8907 3.53041 17.6725 4.92894 19.0711C6.32746 20.4696 8.10929 21.422 10.0491 21.8079C11.9889 22.1937 13.9996 21.9957 15.8268 21.2388C17.6541 20.4819 19.2159 19.2002 20.3147 17.5557C21.4135 15.9112 22 13.9778 22 12C21.305 12.214 20.5648 12.2345 19.8591 12.0593C19.1533 11.8841 18.5087 11.5198 17.9945 11.0056C17.4803 10.4913 17.116 9.8467 16.9407 9.14094C16.7655 8.43517 16.786 7.69499 17 7C16.305 7.214 15.5648 7.23449 14.8591 7.05927C14.1533 6.88405 13.5087 6.51975 12.9945 6.00555C12.4803 5.49135 12.116 4.8467 11.9407 4.14094C11.7655 3.43517 11.786 2.69499 12 2Z" stroke-linecap="square" stroke-linejoin="round"></path></svg>',  # noqa: E501
+    "Check": '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" class="WcbqgG_Icon WcbqgG_IconId26 WcbqgG_StrokeBased WcbqgG_SizeMedium"><path d="M20 6L9 17L4 12" stroke-linecap="square" stroke-linejoin="round"></path></svg>',  # noqa: E501
+    "ArrowLeft": '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" class="WcbqgG_Icon WcbqgG_IconId26 WcbqgG_StrokeBased WcbqgG_SizeMedium"><path d="M11.275 4L3.22498 12L11.275 20M3.77502 12H20.775"></path></svg>',  # noqa: E501
+    "Lock": '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" class="WcbqgG_Icon WcbqgG_IconId26 WcbqgG_StrokeBased WcbqgG_SizeMedium"><path d="M7 11V7C7 5.67392 7.52678 4.40215 8.46447 3.46447C9.40215 2.52678 10.6739 2 12 2C13.3261 2 14.5979 2.52678 15.5355 3.46447C16.4732 4.40215 17 5.67392 17 7V11M5 11H19C20.1046 11 21 11.8954 21 13V20C21 21.1046 20.1046 22 19 22H5C3.89543 22 3 21.1046 3 20V13C3 11.8954 3.89543 11 5 11Z" stroke-linecap="square" stroke-linejoin="round"></path></svg>',  # noqa: E501
+    "Key": '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" class="WcbqgG_Icon WcbqgG_IconId26 WcbqgG_StrokeBased WcbqgG_SizeMedium"><path d="M15.5 7.5L17.8 9.8C17.9869 9.98323 18.2382 10.0859 18.5 10.0859C18.7618 10.0859 19.0131 9.98323 19.2 9.8L21.3 7.7C21.4832 7.51307 21.5859 7.26175 21.5859 7C21.5859 6.73825 21.4832 6.48693 21.3 6.3L19 4M21 2L11.4 11.6M13 15.5C13 18.5376 10.5376 21 7.5 21C4.46243 21 2 18.5376 2 15.5C2 12.4624 4.46243 10 7.5 10C10.5376 10 13 12.4624 13 15.5Z" stroke-linecap="square" stroke-linejoin="round"></path></svg>',  # noqa: E501
+    "Shield": '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" class="WcbqgG_Icon WcbqgG_IconId26 WcbqgG_StrokeBased WcbqgG_SizeMedium"><path d="M20 13C20 18 16.5 20.5 12.34 21.95C12.1222 22.0238 11.8855 22.0202 11.67 21.94C7.5 20.5 4 18 4 13V5.99996C4 5.73474 4.10536 5.48039 4.29289 5.29285C4.48043 5.10532 4.73478 4.99996 5 4.99996C7 4.99996 9.5 3.79996 11.24 2.27996C11.4519 2.09896 11.7214 1.99951 12 1.99951C12.2786 1.99951 12.5481 2.09896 12.76 2.27996C14.51 3.80996 17 4.99996 19 4.99996C19.2652 4.99996 19.5196 5.10532 19.7071 5.29285C19.8946 5.48039 20 5.73474 20 5.99996V13Z" stroke-linecap="square" stroke-linejoin="round"></path></svg>',  # noqa: E501
+    "Sparkles": '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" class="WcbqgG_Icon WcbqgG_IconId26 WcbqgG_StrokeBased WcbqgG_SizeMedium"><g clip-path="url(#clip0_3764_1204)"><path d="M20 1.99995V5.99995M22 3.99995H18M11.017 2.81395C11.0598 2.58456 11.1815 2.37737 11.3611 2.22827C11.5406 2.07917 11.7666 1.99756 12 1.99756C12.2333 1.99756 12.4593 2.07917 12.6389 2.22827C12.8184 2.37737 12.9401 2.58456 12.983 2.81395L14.034 8.37195C14.1086 8.7671 14.3006 9.13057 14.585 9.41492C14.8693 9.69928 15.2328 9.89131 15.628 9.96595L21.186 11.017C21.4153 11.0598 21.6225 11.1815 21.7716 11.3611C21.9207 11.5406 22.0023 11.7666 22.0023 12C22.0023 12.2333 21.9207 12.4593 21.7716 12.6389C21.6225 12.8184 21.4153 12.9401 21.186 12.983L15.628 14.034C15.2328 14.1086 14.8693 14.3006 14.585 14.585C14.3006 14.8693 14.1086 15.2328 14.034 15.628L12.983 21.186C12.9401 21.4153 12.8184 21.6225 12.6389 21.7716C12.4593 21.9207 12.2333 22.0023 12 22.0023C11.7666 22.0023 11.5406 21.9207 11.3611 21.7716C11.1815 21.6225 11.0598 21.4153 11.017 21.186L9.96595 15.628C9.89131 15.2328 9.69928 14.8693 9.41492 14.585C9.13057 14.3006 8.7671 14.1086 8.37195 14.034L2.81395 12.983C2.58456 12.9401 2.37737 12.8184 2.22827 12.6389C2.07917 12.4593 1.99756 12.2333 1.99756 12C1.99756 11.7666 2.07917 11.5406 2.22827 11.3611C2.37737 11.1815 2.58456 11.0598 2.81395 11.017L8.37195 9.96595C8.7671 9.89131 9.13057 9.69928 9.41492 9.41492C9.69928 9.13057 9.89131 8.7671 9.96595 8.37195L11.017 2.81395ZM5.99995 20C5.99995 21.1045 5.10452 22 3.99995 22C2.89538 22 1.99995 21.1045 1.99995 20C1.99995 18.8954 2.89538 18 3.99995 18C5.10452 18 5.99995 18.8954 5.99995 20Z" stroke-linecap="square" stroke-linejoin="round"></path></g><defs><clipPath id="clip0_3764_1204"><rect width="24" height="24"></rect></clipPath></defs></svg>',  # noqa: E501
+    "UserPlus": '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" class="WcbqgG_Icon WcbqgG_IconId26 WcbqgG_StrokeBased WcbqgG_SizeMedium"><path d="M16 21V19C16 17.9391 15.5786 16.9217 14.8284 16.1716C14.0783 15.4214 13.0609 15 12 15H6C4.93913 15 3.92172 15.4214 3.17157 16.1716C2.42143 16.9217 2 17.9391 2 19V21M19 8V14M22 11H16M13 7C13 9.20914 11.2091 11 9 11C6.79086 11 5 9.20914 5 7C5 4.79086 6.79086 3 9 3C11.2091 3 13 4.79086 13 7Z" stroke-linecap="square" stroke-linejoin="round"></path></svg>',  # noqa: E501
+    "RefreshCw": '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" class="WcbqgG_Icon WcbqgG_IconId26 WcbqgG_StrokeBased WcbqgG_SizeMedium"><path d="M3 12C3 9.61305 3.94821 7.32387 5.63604 5.63604C7.32387 3.94821 9.61305 3 12 3C14.516 3.00947 16.931 3.99122 18.74 5.74L21 8M16 8H21V3M21 12C21 14.3869 20.0518 16.6761 18.364 18.364C16.6761 20.0518 14.3869 21 12 21C9.48395 20.9905 7.06897 20.0088 5.26 18.26L3 16M3 21V16H8" stroke-linecap="square" stroke-linejoin="round"></path></svg>',  # noqa: E501
+    "Copy": '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" class="WcbqgG_Icon WcbqgG_IconId26 WcbqgG_StrokeBased WcbqgG_SizeMedium"><path d="M4 16C2.9 16 2 15.1 2 14V4C2 2.9 2.9 2 4 2H14C15.1 2 16 2.9 16 4M10 8H20C21.1046 8 22 8.89543 22 10V20C22 21.1046 21.1046 22 20 22H10C8.89543 22 8 21.1046 8 20V10C8 8.89543 8.89543 8 10 8Z" stroke-linecap="square" stroke-linejoin="round"></path></svg>',  # noqa: E501
+    "ExternalLink": '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" class="WcbqgG_Icon WcbqgG_IconId26 WcbqgG_StrokeBased WcbqgG_SizeMedium"><path d="M19.215 15.115V19.115C19.215 20.215 18.315 21.115 17.215 21.115H5.21497C4.11497 21.115 3.21497 20.215 3.21497 19.115V9.11499C3.21497 8.01499 4.11497 7.11499 5.21497 7.11499H8.21497M20.715 7.11499H15.215C13.005 7.11499 11.215 8.90499 11.215 11.115V13.115M16.535 11.335L20.785 7.11501L16.535 2.88501"></path></svg>',  # noqa: E501
+    "CircleUser": '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" class="WcbqgG_Icon WcbqgG_IconId26 WcbqgG_StrokeBased WcbqgG_SizeMedium"><path d="M7 20.662V19C7 18.4696 7.21071 17.9609 7.58579 17.5858C7.96086 17.2107 8.46957 17 9 17H15C15.5304 17 16.0391 17.2107 16.4142 17.5858C16.7893 17.9609 17 18.4696 17 19V20.662M22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2C17.5228 2 22 6.47715 22 12ZM15 10C15 11.6569 13.6569 13 12 13C10.3431 13 9 11.6569 9 10C9 8.34315 10.3431 7 12 7C13.6569 7 15 8.34315 15 10Z" stroke-linecap="square" stroke-linejoin="round"></path></svg>',  # noqa: E501
+    "CircleCheck": '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" class="WcbqgG_Icon WcbqgG_IconId26 WcbqgG_StrokeBased WcbqgG_SizeMedium"><path d="M18 8L10 16L6 12M22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2C17.5228 2 22 6.47715 22 12Z"></path></svg>',  # noqa: E501
+    "TriangleAlert": '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" class="WcbqgG_Icon WcbqgG_IconId26 WcbqgG_StrokeBased WcbqgG_SizeMedium"><path d="M12 8.99998V13M12 17H12.01M21.73 18L13.73 3.99998C13.5556 3.69218 13.3026 3.43617 12.9969 3.25805C12.6912 3.07993 12.3438 2.98608 11.99 2.98608C11.6362 2.98608 11.2887 3.07993 10.9831 3.25805C10.6774 3.43617 10.4244 3.69218 10.25 3.99998L2.24999 18C2.07367 18.3053 1.98122 18.6519 1.982 19.0045C1.98278 19.3571 2.07677 19.7032 2.25444 20.0078C2.43211 20.3124 2.68714 20.5646 2.99369 20.7388C3.30023 20.9131 3.6474 21.0032 3.99999 21H20C20.3509 20.9996 20.6955 20.9069 20.9993 20.7313C21.303 20.5556 21.5552 20.3031 21.7305 19.9991C21.9058 19.6951 21.998 19.3504 21.9979 18.9995C21.9978 18.6486 21.9054 18.3039 21.73 18Z" stroke-linecap="square" stroke-linejoin="round"></path></svg>',  # noqa: E501
+    "CircleAlert": '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" class="WcbqgG_Icon WcbqgG_IconId26 WcbqgG_StrokeBased WcbqgG_SizeMedium"><path d="M12 8V12M12 16H12.01M22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2C17.5228 2 22 6.47715 22 12Z" stroke-linecap="square" stroke-linejoin="round"></path></svg>',  # noqa: E501
+}
+
+
+def _icon(name: str) -> str:
+    """Return inline SVG markup for a CDS icon by short name (e.g. 'Check')."""
+    return _ICON_SVGS.get(name, "")
 
 
 # ---------------------------------------------------------------------------
@@ -108,27 +135,28 @@ _REGISTER_HTML = """\
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Coop MCP – Skapa konto</title>
+<link rel="stylesheet" href="/theme.css">
 <style>
-  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  body { font-family: var(--font-family-base);
          max-width: 480px; margin: 48px auto; padding: 0 16px; line-height: 1.5; }
-  h1 { color: #008A14; margin-bottom: 8px; }
-  .lead { color: #4a4a4a; margin-bottom: 24px; }
+  h1 { color: var(--cds-semantic-color-background-brand-primary); margin-bottom: 8px; }
+  .lead { color: var(--cds-semantic-color-text-secondary); margin-bottom: 24px; }
   label { display: block; margin: 18px 0 6px; font-weight: 600; font-size: 14px; }
-  input[type="text"], textarea { width: 100%; padding: 10px 12px; border: 1px solid #c9c9c9;
-     border-radius: 8px; font-size: 14px; box-sizing: border-box; }
+  input[type="text"], textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--cds-semantic-color-interactive-control-stroke);
+     border-radius: var(--cds-border-radius-xsm); font-size: 14px; box-sizing: border-box; }
   textarea { height: 110px; font-family: ui-monospace, SFMono-Regular, monospace; }
-  button { margin-top: 26px; background: #008A14; color: #fff; border: none;
-     padding: 12px 24px; border-radius: 8px; font-size: 16px; font-weight: 600;
+  button { margin-top: 26px; background: var(--cds-semantic-color-interactive-primary-background); color: var(--cds-semantic-color-interactive-primary-text); border: none;
+     padding: 12px 24px; border-radius: var(--cds-border-radius-xsm); font-size: 16px; font-weight: 600;
      cursor: pointer; width: 100%; }
-  button:hover { background: #006b0a; }
-  .key-box { background: #f3f4f6; border: 1px solid #d1d5db; padding: 16px;
-     border-radius: 8px; margin-top: 24px; word-break: break-all; }
+  button:hover { background: var(--cds-semantic-color-background-brand-secondary); }
+  .key-box { background: var(--cds-semantic-color-background-subtle); border: 1px solid var(--cds-semantic-color-stroke-divider); padding: 16px;
+     border-radius: var(--cds-border-radius-xsm); margin-top: 24px; word-break: break-all; }
   .key-box pre { margin: 8px 0 0; font-family: ui-monospace, SFMono-Regular, monospace;
-     font-size: 13px; background: #fff; padding: 10px; border-radius: 6px;
-     border: 1px dashed #9ca3af; overflow-wrap: break-word; }
-  .warning { color: #b3261e; font-size: 13px; margin-top: 8px; }
-  .hint { font-size: 13px; color: #666; margin-top: 4px; }
-  .back { display: inline-block; margin-top: 20px; color: #008A14; text-decoration: none; }
+     font-size: 13px; background: var(--cds-semantic-color-background-elevated); padding: 10px; border-radius: var(--cds-border-radius-xsm);
+     border: 1px dashed var(--cds-semantic-color-stroke-strong); overflow-wrap: break-word; }
+  .warning { color: var(--cds-semantic-color-text-feedback-error); font-size: 13px; margin-top: 8px; }
+  .hint { font-size: 13px; color: var(--cds-semantic-color-text-secondary); margin-top: 4px; }
+  .back { display: inline-block; margin-top: 20px; color: var(--cds-semantic-color-background-brand-primary); text-decoration: none; }
   .back:hover { text-decoration: underline; }
 </style>
 </head>
@@ -162,24 +190,25 @@ _UPDATE_HTML = """\
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Coop MCP – Uppdatera cookie</title>
+<link rel="stylesheet" href="/theme.css">
 <style>
-  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  body { font-family: var(--font-family-base);
          max-width: 480px; margin: 48px auto; padding: 0 16px; line-height: 1.5; }
-  h1 { color: #008A14; margin-bottom: 8px; }
-  .lead { color: #4a4a4a; margin-bottom: 24px; }
+  h1 { color: var(--cds-semantic-color-background-brand-primary); margin-bottom: 8px; }
+  .lead { color: var(--cds-semantic-color-text-secondary); margin-bottom: 24px; }
   label { display: block; margin: 18px 0 6px; font-weight: 600; font-size: 14px; }
-  input[type="text"], textarea { width: 100%; padding: 10px 12px; border: 1px solid #c9c9c9;
-     border-radius: 8px; font-size: 14px; box-sizing: border-box; }
+  input[type="text"], textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--cds-semantic-color-interactive-control-stroke);
+     border-radius: var(--cds-border-radius-xsm); font-size: 14px; box-sizing: border-box; }
   textarea { height: 110px; font-family: ui-monospace, SFMono-Regular, monospace; }
-  button { margin-top: 26px; background: #008A14; color: #fff; border: none;
-     padding: 12px 24px; border-radius: 8px; font-size: 16px; font-weight: 600;
+  button { margin-top: 26px; background: var(--cds-semantic-color-interactive-primary-background); color: var(--cds-semantic-color-interactive-primary-text); border: none;
+     padding: 12px 24px; border-radius: var(--cds-border-radius-xsm); font-size: 16px; font-weight: 600;
      cursor: pointer; width: 100%; }
-  button:hover { background: #006b0a; }
-  .warning { color: #b3261e; font-size: 13px; margin-top: 8px; }
-  .hint { font-size: 13px; color: #666; margin-top: 4px; }
-  .back { display: inline-block; margin-top: 20px; color: #008A14; text-decoration: none; }
+  button:hover { background: var(--cds-semantic-color-background-brand-secondary); }
+  .warning { color: var(--cds-semantic-color-text-feedback-error); font-size: 13px; margin-top: 8px; }
+  .hint { font-size: 13px; color: var(--cds-semantic-color-text-secondary); margin-top: 4px; }
+  .back { display: inline-block; margin-top: 20px; color: var(--cds-semantic-color-background-brand-primary); text-decoration: none; }
   .back:hover { text-decoration: underline; }
-  .success { color: #008A14; font-weight: 600; margin-top: 16px; }
+  .success { color: var(--cds-semantic-color-background-brand-primary); font-weight: 600; margin-top: 16px; }
 </style>
 </head>
 <body>
@@ -210,25 +239,26 @@ _SUCCESS_HTML = """\
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Konto skapat – Coop MCP</title>
+<link rel="stylesheet" href="/theme.css">
 <style>
-  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  body { font-family: var(--font-family-base);
          max-width: 480px; margin: 48px auto; padding: 0 16px; line-height: 1.5; }
-  h1 { color: #008A14; }
-  .key-box { background: #f3f4f6; border: 1px solid #d1d5db; padding: 16px;
-     border-radius: 8px; margin: 20px 0; word-break: break-all; }
+  h1 { color: var(--cds-semantic-color-background-brand-primary); }
+  .key-box { background: var(--cds-semantic-color-background-subtle); border: 1px solid var(--cds-semantic-color-stroke-divider); padding: 16px;
+     border-radius: var(--cds-border-radius-xsm); margin: 20px 0; word-break: break-all; }
   .key-box pre { margin: 8px 0 0; font-family: ui-monospace, SFMono-Regular, monospace;
-     font-size: 13px; background: #fff; padding: 10px; border-radius: 6px;
-     border: 1px dashed #9ca3af; overflow-wrap: break-word; }
-  .warning { color: #b3261e; font-size: 13px; margin-top: 10px; }
-  .hint { font-size: 13px; color: #666; margin-top: 6px; }
-  code { background: #f3f4f6; padding: 1px 4px; border-radius: 4px; }
+     font-size: 13px; background: var(--cds-semantic-color-background-elevated); padding: 10px; border-radius: var(--cds-border-radius-xsm);
+     border: 1px dashed var(--cds-semantic-color-stroke-strong); overflow-wrap: break-word; }
+  .warning { color: var(--cds-semantic-color-text-feedback-error); font-size: 13px; margin-top: 10px; }
+  .hint { font-size: 13px; color: var(--cds-semantic-color-text-secondary); margin-top: 6px; }
+  code { background: var(--cds-semantic-color-background-subtle); padding: 1px 4px; border-radius: var(--cds-border-radius-2xsm); }
 </style>
 </head>
 <body>
-<h1>Konto skapat ✅</h1>
+<h1>Konto skapat {check_icon}</h1>
 <p>Användarnamn: <strong>{username}</strong></p>
 <div class="key-box">
-  <p style="margin:0 0 8px;font-size:13px;color:#4b5563">Din personliga MCP-API-nyckel — spara den, den visas endast nu:</p>
+  <p style="margin:0 0 8px;font-size:13px;color:var(--cds-semantic-color-text-secondary)">Din personliga MCP-API-nyckel — spara den, den visas endast nu:</p>
   <pre>{api_key}</pre>
 </div>
 <p class="warning">Nyckeln visas endast ett gång. Förlorar du den måste du skapa ett nytt konto.</p>
@@ -245,15 +275,16 @@ _LANDING_HTML = """\
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Coop MCP</title>
+<link rel="stylesheet" href="/theme.css">
 <style>
-  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  body { font-family: var(--font-family-base);
          max-width: 640px; margin: 48px auto; padding: 0 16px; line-height: 1.6; }
-  h1 { color: #008A14; }
-  .btn { display: inline-block; margin-top: 24px; background: #008A14; color: #fff;
-     border: none; padding: 12px 24px; border-radius: 8px; font-size: 16px;
+  h1 { color: var(--cds-semantic-color-background-brand-primary); }
+  .btn { display: inline-block; margin-top: 24px; background: var(--cds-semantic-color-interactive-primary-background); color: var(--cds-semantic-color-interactive-primary-text);
+     border: none; padding: 12px 24px; border-radius: var(--cds-border-radius-xsm); font-size: 16px;
      font-weight: 600; text-decoration: none; margin-right: 12px; }
-  .btn:hover { background: #006b0a; }
-  .hint { font-size: 13px; color: #666; margin-top: 16px; }
+  .btn:hover { background: var(--cds-semantic-color-background-brand-secondary); }
+  .hint { font-size: 13px; color: var(--cds-semantic-color-text-secondary); margin-top: 16px; }
 </style>
 </head>
 <body>
@@ -261,7 +292,7 @@ _LANDING_HTML = """\
 <p>Välkommen. Skapa ett konto för att få din personliga MCP-API-nyckel, anslut sedan
 din AI-klient till <code>/mcp</code> med header <code>MCP-API-Key: &lt;din-nyckel&gt;</code>.</p>
 <a class="btn" href="/register">Skapa konto</a>
-<a class="btn" href="/update-cookie" style="background:#555">Uppdatera cookie</a>
+<a class="btn" href="/update-cookie" style="background:var(--cds-semantic-color-background-inverse)">Uppdatera cookie</a>
 <p class="hint">Alla MCP-anrop kräver giltig <code>MCP-API-Key</code>. Din Coop-cookie lagras krypterad och används endast för dina anrop.</p>
 </body>
 </html>
@@ -312,7 +343,7 @@ async def register_submit(request: Request) -> Response:
 
     safe_username = html.escape(username, quote=True)
     safe_api_key = html.escape(api_key, quote=True)
-    resp = HTMLResponse(_SUCCESS_HTML.replace("{username}", safe_username).replace("{api_key}", safe_api_key))
+    resp = HTMLResponse(_SUCCESS_HTML.replace("{username}", safe_username).replace("{api_key}", safe_api_key).replace("{check_icon}", _icon("Check")))
     return _secure_headers(resp)
 
 
@@ -359,9 +390,9 @@ async def update_cookie_submit(request: Request) -> Response:
         conn.close()
 
     resp = HTMLResponse(
-        "<!DOCTYPE html><html lang='sv'><head><meta charset='UTF-8'>"
-        "<title>Cookie uppdaterad</title></head><body style='font-family:system-ui,sans-serif;max-width:480px;margin:48px auto;padding:0 16px'>"
-        "<h1 style='color:#008A14'>Cookie uppdaterad ✅</h1>"
+        "<!DOCTYPE html><html lang='sv'><head><meta charset='UTF-8'><link rel='stylesheet' href='/theme.css'>"
+        "<title>Cookie uppdaterad</title></head><body style='font-family:var(--font-family-base);max-width:480px;margin:48px auto;padding:0 16px'>"
+        "<h1 style='color:var(--cds-semantic-color-background-brand-primary)'>Cookie uppdaterad " + _icon("Check") + "</h1>"
         "<p>Din Coop-session cookie har uppdaterats. Du kan nu använda din befintliga MCP-nyckel.</p>"
         "<p><a href='/'>Tillbaka</a></p></body></html>"
     )
