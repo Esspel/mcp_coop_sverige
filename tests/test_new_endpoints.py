@@ -201,6 +201,19 @@ def test_service_add_recipe_to_shopping_list_verifies():
     assert client.added == ("3134989", 4628368, None)
 
 
+def test_service_add_recipe_to_shopping_list_accepts_keyword_list_id():
+    """Regression: the MCP tool passes shopping_list_id= as a keyword; the service
+    parameter must be named shopping_list_id (not list_id) or this raises TypeError."""
+    original = mcp.coop_client
+    mcp.coop_client = _RecipeSvcClient()
+    try:
+        result = asyncio.run(service.add_recipe_to_shopping_list(shopping_list_id="3134989", recipe_id=4628368))
+    finally:
+        mcp.coop_client = original
+    assert result["success"] is True
+    assert result["verified"] is True
+
+
 def test_service_add_recipe_to_shopping_list_rejects_empty_rows():
     original = mcp.coop_client
     mcp.coop_client = _RecipeSvcClient()
