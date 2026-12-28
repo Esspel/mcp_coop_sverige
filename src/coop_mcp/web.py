@@ -158,12 +158,11 @@ _REGISTER_HTML = """\
   .hint { font-size: 13px; color: var(--cds-semantic-color-text-secondary); margin-top: 4px; }
   .back { display: inline-block; margin-top: 20px; color: var(--cds-semantic-color-background-brand-primary); text-decoration: none; }
   .back:hover { text-decoration: underline; }
-</style>
+
 </head>
 <body>
 <h1>Coop MCP – Skapa konto</h1>
-<p class="lead">Skapa ditt personliga konto för att ansluta din AI till Coop MCP-servern.
-Din Coop-session cookie krypteras och lagras endast för <em>ditt</em> konto.</p>
+<p class="lead">Skapa ditt personliga konto för att ansluta din AI till Coop MCP-servern.</p>
 <form method="post" id="regForm">
   <input type="hidden" name="csrf_token" value="{csrf_token}">
   <label for="username">Användarnamn</label>
@@ -175,7 +174,7 @@ Din Coop-session cookie krypteras och lagras endast för <em>ditt</em> konto.</p
       placeholder="Klistra in värdet av .AspNetCore.Cookies från coop.se"></textarea>
   <p class="hint">Så här hämtar du cookien: logga in på coop.se i webbläsaren → DevTools
      → Application → Cookies → https://www.coop.se → kopiera värdet på <code>.AspNetCore.Cookies</code>.</p>
-  <p class="warning">Cookien skickas över anslutningen — använd HTTPS i produktion (reverse proxy med TLS).</p>
+  </p>
 
   <button type="submit" id="submitBtn">Skapa konto & få MCP-nyckel</button>
 </form>
@@ -208,7 +207,7 @@ _UPDATE_HTML = """\
   .hint { font-size: 13px; color: var(--cds-semantic-color-text-secondary); margin-top: 4px; }
   .back { display: inline-block; margin-top: 20px; color: var(--cds-semantic-color-background-brand-primary); text-decoration: none; }
   .back:hover { text-decoration: underline; }
-  .success { color: var(--cds-semantic-color-background-brand-primary); font-weight: 600; margin-top: 16px; }
+
 </style>
 </head>
 <body>
@@ -227,7 +226,7 @@ _UPDATE_HTML = """\
 
   <button type="submit" id="submitBtn">Uppdatera cookie</button>
 </form>
-<p class="back"><a href="/">Tillbaka</a></p>
+<p class='back'><a href='/'>Tillbaka</a></p>
 </body>
 </html>
 """
@@ -263,7 +262,7 @@ _SUCCESS_HTML = """\
 </div>
 <p class="warning">Nyckeln visas endast ett gång. Förlorar du den måste du skapa ett nytt konto.</p>
 <p class="hint">Använd nyckeln i din MCP-klient som header: <code>MCP-API-Key: {api_key}</code></p>
-<p><a class="back" href="/">Tillbaka</a></p>
+<p><a href='/'>Tillbaka</a></p>
 </body>
 </html>
 """
@@ -293,6 +292,7 @@ _LANDING_HTML = """\
 din AI-klient till <code>/mcp</code> med header <code>MCP-API-Key: &lt;din-nyckel&gt;</code>.</p>
 <a class="btn" href="/register">Skapa konto</a>
 <a class="btn" href="/update-cookie" style="background:var(--cds-semantic-color-background-inverse)">Uppdatera cookie</a>
+<p><a href="/">Tillbaka</a></p>
 <p class="hint">Alla MCP-anrop kräver giltig <code>MCP-API-Key</code>. Din Coop-cookie lagras krypterad och används endast för dina anrop.</p>
 </body>
 </html>
