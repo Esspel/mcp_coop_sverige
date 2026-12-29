@@ -121,7 +121,13 @@ _ICON_SVGS: dict[str, str] = {
 
 def _icon(name: str) -> str:
     """Return inline SVG markup for a CDS icon by short name (e.g. 'Check')."""
-    return _ICON_SVGS.get(name, "")
+    svg = _ICON_SVGS.get(name, "")
+    if svg.startswith("<svg "):
+        # Inline SVGs without width/height collapse to 300x150 in browsers.
+        svg = svg.replace("<svg ", '<svg width="16" height="16" ', 1)
+        # Drop the CDS web-component classes; they have no styling here.
+        svg = svg.replace(' class="WcbqgG_Icon WcbqgG_IconId26 WcbqgG_StrokeBased WcbqgG_SizeMedium"', "")
+    return svg
 
 
 # ---------------------------------------------------------------------------
@@ -148,7 +154,7 @@ _REGISTER_HTML = """\
   button { margin-top: 26px; background: var(--cds-semantic-color-interactive-primary-background); color: var(--cds-semantic-color-interactive-primary-text); border: none;
      padding: 12px 24px; border-radius: var(--cds-border-radius-xsm); font-size: 16px; font-weight: 600;
      cursor: pointer; width: 100%; }
-  button:hover { background: var(--cds-semantic-color-background-brand-secondary); }
+  button:hover { background: var(--cds-semantic-color-interactive-primary-background-hover); }
   .key-box { background: var(--cds-semantic-color-background-subtle); border: 1px solid var(--cds-semantic-color-stroke-divider); padding: 16px;
      border-radius: var(--cds-border-radius-xsm); margin-top: 24px; word-break: break-all; }
   .key-box pre { margin: 8px 0 0; font-family: ui-monospace, SFMono-Regular, monospace;
@@ -156,9 +162,11 @@ _REGISTER_HTML = """\
      border: 1px dashed var(--cds-semantic-color-stroke-strong); overflow-wrap: break-word; }
   .warning { color: var(--cds-semantic-color-text-feedback-error); font-size: 13px; margin-top: 8px; }
   .hint { font-size: 13px; color: var(--cds-semantic-color-text-secondary); margin-top: 4px; }
-  .back { display: inline-block; margin-top: 20px; color: var(--cds-semantic-color-background-brand-primary); text-decoration: none; }
-  .back:hover { text-decoration: underline; }
-
+  .btn { display: inline-block; margin-top: 24px; background: var(--cds-semantic-color-interactive-primary-background); color: var(--cds-semantic-color-interactive-primary-text);
+     border: none; padding: 12px 24px; border-radius: var(--cds-border-radius-xsm); font-size: 16px;
+     font-weight: 600; text-decoration: none; margin-right: 12px; }
+  .btn:hover { background: var(--cds-semantic-color-interactive-primary-background-hover); }
+</style>
 </head>
 <body>
 <h1>Coop MCP – Skapa konto</h1>
@@ -174,10 +182,10 @@ _REGISTER_HTML = """\
       placeholder="Klistra in värdet av .AspNetCore.Cookies från coop.se"></textarea>
   <p class="hint">Så här hämtar du cookien: logga in på coop.se i webbläsaren → DevTools
      → Application → Cookies → https://www.coop.se → kopiera värdet på <code>.AspNetCore.Cookies</code>.</p>
-  </p>
 
   <button type="submit" id="submitBtn">Skapa konto & få MCP-nyckel</button>
 </form>
+<a class="btn" href="/">{arrow_left} Tillbaka</a>
 </body>
 </html>
 """
@@ -202,12 +210,13 @@ _UPDATE_HTML = """\
   button { margin-top: 26px; background: var(--cds-semantic-color-interactive-primary-background); color: var(--cds-semantic-color-interactive-primary-text); border: none;
      padding: 12px 24px; border-radius: var(--cds-border-radius-xsm); font-size: 16px; font-weight: 600;
      cursor: pointer; width: 100%; }
-  button:hover { background: var(--cds-semantic-color-background-brand-secondary); }
+  button:hover { background: var(--cds-semantic-color-interactive-primary-background-hover); }
   .warning { color: var(--cds-semantic-color-text-feedback-error); font-size: 13px; margin-top: 8px; }
   .hint { font-size: 13px; color: var(--cds-semantic-color-text-secondary); margin-top: 4px; }
-  .back { display: inline-block; margin-top: 20px; color: var(--cds-semantic-color-background-brand-primary); text-decoration: none; }
-  .back:hover { text-decoration: underline; }
-
+  .btn { display: inline-block; margin-top: 24px; background: var(--cds-semantic-color-interactive-primary-background); color: var(--cds-semantic-color-interactive-primary-text);
+     border: none; padding: 12px 24px; border-radius: var(--cds-border-radius-xsm); font-size: 16px;
+     font-weight: 600; text-decoration: none; margin-right: 12px; }
+  .btn:hover { background: var(--cds-semantic-color-interactive-primary-background-hover); }
 </style>
 </head>
 <body>
@@ -226,7 +235,7 @@ _UPDATE_HTML = """\
 
   <button type="submit" id="submitBtn">Uppdatera cookie</button>
 </form>
-<p class='back'><a href='/'>Tillbaka</a></p>
+<a class="btn" href="/">{arrow_left} Tillbaka</a>
 </body>
 </html>
 """
@@ -251,6 +260,10 @@ _SUCCESS_HTML = """\
   .warning { color: var(--cds-semantic-color-text-feedback-error); font-size: 13px; margin-top: 10px; }
   .hint { font-size: 13px; color: var(--cds-semantic-color-text-secondary); margin-top: 6px; }
   code { background: var(--cds-semantic-color-background-subtle); padding: 1px 4px; border-radius: var(--cds-border-radius-2xsm); }
+  .btn { display: inline-block; margin-top: 24px; background: var(--cds-semantic-color-interactive-primary-background); color: var(--cds-semantic-color-interactive-primary-text);
+     border: none; padding: 12px 24px; border-radius: var(--cds-border-radius-xsm); font-size: 16px;
+     font-weight: 600; text-decoration: none; margin-right: 12px; }
+  .btn:hover { background: var(--cds-semantic-color-interactive-primary-background-hover); }
 </style>
 </head>
 <body>
@@ -262,7 +275,33 @@ _SUCCESS_HTML = """\
 </div>
 <p class="warning">Nyckeln visas endast ett gång. Förlorar du den måste du skapa ett nytt konto.</p>
 <p class="hint">Använd nyckeln i din MCP-klient som header: <code>MCP-API-Key: {api_key}</code></p>
-<p><a href='/'>Tillbaka</a></p>
+<a class="btn" href="/">{arrow_left} Tillbaka</a>
+</body>
+</html>
+"""
+
+_COOKIE_UPDATE_SUCCESS_HTML = """\
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cookie uppdaterad – Coop MCP</title>
+<link rel="stylesheet" href="/theme.css">
+<style>
+  body { font-family: var(--font-family-base);
+         max-width: 480px; margin: 48px auto; padding: 0 16px; line-height: 1.5; }
+  h1 { color: var(--cds-semantic-color-background-brand-primary); }
+  .btn { display: inline-block; margin-top: 24px; background: var(--cds-semantic-color-interactive-primary-background); color: var(--cds-semantic-color-interactive-primary-text);
+     border: none; padding: 12px 24px; border-radius: var(--cds-border-radius-xsm); font-size: 16px;
+     font-weight: 600; text-decoration: none; margin-right: 12px; }
+  .btn:hover { background: var(--cds-semantic-color-interactive-primary-background-hover); }
+</style>
+</head>
+<body>
+<h1>Cookie uppdaterad {check_icon}</h1>
+<p>Din Coop-session cookie har uppdaterats. Du kan nu använda din befintliga MCP-nyckel.</p>
+<a class="btn" href="/">{arrow_left} Tillbaka</a>
 </body>
 </html>
 """
@@ -282,7 +321,7 @@ _LANDING_HTML = """\
   .btn { display: inline-block; margin-top: 24px; background: var(--cds-semantic-color-interactive-primary-background); color: var(--cds-semantic-color-interactive-primary-text);
      border: none; padding: 12px 24px; border-radius: var(--cds-border-radius-xsm); font-size: 16px;
      font-weight: 600; text-decoration: none; margin-right: 12px; }
-  .btn:hover { background: var(--cds-semantic-color-background-brand-secondary); }
+  .btn:hover { background: var(--cds-semantic-color-interactive-primary-background-hover); }
   .hint { font-size: 13px; color: var(--cds-semantic-color-text-secondary); margin-top: 16px; }
 </style>
 </head>
@@ -291,20 +330,25 @@ _LANDING_HTML = """\
 <p>Välkommen. Skapa ett konto för att få din personliga MCP-API-nyckel, anslut sedan
 din AI-klient till <code>/mcp</code> med header <code>MCP-API-Key: &lt;din-nyckel&gt;</code>.</p>
 <a class="btn" href="/register">Skapa konto</a>
-<a class="btn" href="/update-cookie" style="background:var(--cds-semantic-color-background-inverse)">Uppdatera cookie</a>
-<p><a href="/">Tillbaka</a></p>
+<a class="btn" href="/update-cookie">Uppdatera cookie</a>
+<a class="btn" href="/">{arrow_left} Tillbaka</a>
 <p class="hint">Alla MCP-anrop kräver giltig <code>MCP-API-Key</code>. Din Coop-cookie lagras krypterad och används endast för dina anrop.</p>
 </body>
 </html>
 """
 
 
+def _render_template(tpl: str) -> str:
+    """Substitute icon placeholders ({check_icon}, {arrow_left}) in an HTML template."""
+    return tpl.replace("{check_icon}", _icon("Check")).replace("{arrow_left}", _icon("ArrowLeft"))
+
+
 def _render_register(csrf_token: str) -> str:
-    return _REGISTER_HTML.replace("{csrf_token}", csrf_token)
+    return _render_template(_REGISTER_HTML).replace("{csrf_token}", csrf_token)
 
 
 def _render_update(csrf_token: str) -> str:
-    return _UPDATE_HTML.replace("{csrf_token}", csrf_token)
+    return _render_template(_UPDATE_HTML).replace("{csrf_token}", csrf_token)
 
 
 async def register_page(request: Request) -> Response:
@@ -343,7 +387,7 @@ async def register_submit(request: Request) -> Response:
 
     safe_username = html.escape(username, quote=True)
     safe_api_key = html.escape(api_key, quote=True)
-    resp = HTMLResponse(_SUCCESS_HTML.replace("{username}", safe_username).replace("{api_key}", safe_api_key).replace("{check_icon}", _icon("Check")))
+    resp = HTMLResponse(_render_template(_SUCCESS_HTML).replace("{username}", safe_username).replace("{api_key}", safe_api_key))
     return _secure_headers(resp)
 
 
@@ -389,17 +433,11 @@ async def update_cookie_submit(request: Request) -> Response:
     finally:
         conn.close()
 
-    resp = HTMLResponse(
-        "<!DOCTYPE html><html lang='sv'><head><meta charset='UTF-8'><link rel='stylesheet' href='/theme.css'>"
-        "<title>Cookie uppdaterad</title></head><body style='font-family:var(--font-family-base);max-width:480px;margin:48px auto;padding:0 16px'>"
-        "<h1 style='color:var(--cds-semantic-color-background-brand-primary)'>Cookie uppdaterad " + _icon("Check") + "</h1>"
-        "<p>Din Coop-session cookie har uppdaterats. Du kan nu använda din befintliga MCP-nyckel.</p>"
-        "<p><a href='/'>Tillbaka</a></p></body></html>"
-    )
+    resp = HTMLResponse(_render_template(_COOKIE_UPDATE_SUCCESS_HTML))
     return _secure_headers(resp)
 
 
 async def landing_page(request: Request) -> Response:
     """GET / — landing page."""
-    resp = HTMLResponse(_LANDING_HTML)
+    resp = HTMLResponse(_render_template(_LANDING_HTML))
     return _secure_headers(resp)
