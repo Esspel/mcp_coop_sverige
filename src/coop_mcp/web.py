@@ -154,7 +154,7 @@ _REGISTER_HTML = """\
   button { margin-top: 26px; background: var(--cds-semantic-color-interactive-primary-background); color: var(--cds-semantic-color-interactive-primary-text); border: none;
      padding: 12px 24px; border-radius: var(--cds-border-radius-xsm); font-size: 16px; font-weight: 600;
      cursor: pointer; width: 100%; }
-  button:hover { background: var(--cds-semantic-color-interactive-primary-background-hover); }
+  button:hover { background: var(--cds-semantic-color-background-brand-secondary); }
   .key-box { background: var(--cds-semantic-color-background-subtle); border: 1px solid var(--cds-semantic-color-stroke-divider); padding: 16px;
      border-radius: var(--cds-border-radius-xsm); margin-top: 24px; word-break: break-all; }
   .key-box pre { margin: 8px 0 0; font-family: ui-monospace, SFMono-Regular, monospace;
@@ -210,7 +210,7 @@ _UPDATE_HTML = """\
   button { margin-top: 26px; background: var(--cds-semantic-color-interactive-primary-background); color: var(--cds-semantic-color-interactive-primary-text); border: none;
      padding: 12px 24px; border-radius: var(--cds-border-radius-xsm); font-size: 16px; font-weight: 600;
      cursor: pointer; width: 100%; }
-  button:hover { background: var(--cds-semantic-color-interactive-primary-background-hover); }
+  button:hover { background: var(--cds-semantic-color-background-brand-secondary); }
   .warning { color: var(--cds-semantic-color-text-feedback-error); font-size: 13px; margin-top: 8px; }
   .hint { font-size: 13px; color: var(--cds-semantic-color-text-secondary); margin-top: 4px; }
   .btn { display: inline-block; margin-top: 24px; background: var(--cds-semantic-color-interactive-primary-background); color: var(--cds-semantic-color-interactive-primary-text);
@@ -331,7 +331,6 @@ _LANDING_HTML = """\
 din AI-klient till <code>/mcp</code> med header <code>MCP-API-Key: &lt;din-nyckel&gt;</code>.</p>
 <a class="btn" href="/register">Skapa konto</a>
 <a class="btn" href="/update-cookie">Uppdatera cookie</a>
-<a class="btn" href="/">{arrow_left} Tillbaka</a>
 <p class="hint">Alla MCP-anrop kräver giltig <code>MCP-API-Key</code>. Din Coop-cookie lagras krypterad och används endast för dina anrop.</p>
 </body>
 </html>
