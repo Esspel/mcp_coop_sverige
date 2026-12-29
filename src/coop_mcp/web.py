@@ -143,7 +143,7 @@ _REGISTER_HTML = """\
 <title>Coop MCP – Skapa konto</title>
 <link rel="stylesheet" href="/theme.css">
 <style>
-  body { font-family: var(--font-family-base);
+  body { font-family: var(--cds-semantic-typography-body-font-family);
          max-width: 480px; margin: 48px auto; padding: 0 16px; line-height: 1.5; }
   h1 { color: var(--cds-semantic-color-background-brand-primary); margin-bottom: 8px; }
   .lead { color: var(--cds-semantic-color-text-secondary); margin-bottom: 24px; }
@@ -199,7 +199,7 @@ _UPDATE_HTML = """\
 <title>Coop MCP – Uppdatera cookie</title>
 <link rel="stylesheet" href="/theme.css">
 <style>
-  body { font-family: var(--font-family-base);
+  body { font-family: var(--cds-semantic-typography-body-font-family);
          max-width: 480px; margin: 48px auto; padding: 0 16px; line-height: 1.5; }
   h1 { color: var(--cds-semantic-color-background-brand-primary); margin-bottom: 8px; }
   .lead { color: var(--cds-semantic-color-text-secondary); margin-bottom: 24px; }
@@ -249,7 +249,7 @@ _SUCCESS_HTML = """\
 <title>Konto skapat – Coop MCP</title>
 <link rel="stylesheet" href="/theme.css">
 <style>
-  body { font-family: var(--font-family-base);
+  body { font-family: var(--cds-semantic-typography-body-font-family);
          max-width: 480px; margin: 48px auto; padding: 0 16px; line-height: 1.5; }
   h1 { color: var(--cds-semantic-color-background-brand-primary); }
   .key-box { background: var(--cds-semantic-color-background-subtle); border: 1px solid var(--cds-semantic-color-stroke-divider); padding: 16px;
@@ -289,7 +289,7 @@ _COOKIE_UPDATE_SUCCESS_HTML = """\
 <title>Cookie uppdaterad – Coop MCP</title>
 <link rel="stylesheet" href="/theme.css">
 <style>
-  body { font-family: var(--font-family-base);
+  body { font-family: var(--cds-semantic-typography-body-font-family);
          max-width: 480px; margin: 48px auto; padding: 0 16px; line-height: 1.5; }
   h1 { color: var(--cds-semantic-color-background-brand-primary); }
   .btn { display: inline-block; margin-top: 24px; background: var(--cds-semantic-color-interactive-primary-background); color: var(--cds-semantic-color-interactive-primary-text);
@@ -315,7 +315,7 @@ _LANDING_HTML = """\
 <title>Coop MCP</title>
 <link rel="stylesheet" href="/theme.css">
 <style>
-  body { font-family: var(--font-family-base);
+  body { font-family: var(--cds-semantic-typography-body-font-family);
          max-width: 640px; margin: 48px auto; padding: 0 16px; line-height: 1.6; }
   h1 { color: var(--cds-semantic-color-background-brand-primary); }
   .btn { display: inline-block; margin-top: 24px; background: var(--cds-semantic-color-interactive-primary-background); color: var(--cds-semantic-color-interactive-primary-text);

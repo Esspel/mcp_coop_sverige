@@ -1,0 +1,795 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./cds-tokens.css";
+@source "../src";
+
+/* dark mode disabled - Coop colors fixed */
+
+/* ── TOUCH / MOBIL (per modern-web-guidance: touch targets, forms, a11y) ── */
+:root {
+  --touch-target-height: 44px;
+  --touch-target-width: 44px;
+  --touch-target-height-sm: 40px;
+}
+button,
+[role="button"],
+a {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+input,
+select,
+textarea {
+  font-size: 16px;
+  touch-action: manipulation;
+}
+[role="button"],
+.touch-target {
+  min-height: var(--touch-target-height);
+  min-width: var(--touch-target-width);
+}
+.touch-target-sm {
+  min-height: var(--touch-target-height-sm);
+  min-width: var(--touch-target-height-sm);
+}
+
+/* ── TAILWIND @utility för valfri användning i routes (ett ställe att ändra) ── */
+@utility touch-target {
+  min-height: var(--touch-target-height);
+  min-width: var(--touch-target-width);
+}
+@utility touch-target-sm {
+  min-height: var(--touch-target-height-sm);
+  min-width: var(--touch-target-height-sm);
+}
+
+/*
+ * ============================================
+ * COOP FÄRGKARTA — CSS CUSTOM PROPERTIES
+ * ============================================
+ *
+ * Baserat på Coop:s officiella färgkarta.
+ * Använd dessa variabler överallt i appen.
+ *
+ * Grundpalett
+ *   --coop-gron:      Coop Grön 600 — #008A14 (primär)
+ *   --coop-accent:    Coop Accent — #8EF54F
+ *   --coop-vit:       Vit — #FFFFFF
+ *   --coop-svart:     Svart (Grå 1000) — #38332E
+ *   --coop-morkgron:  Mörkgrön (Grön 1000) — #003D09
+ *
+ * Färgfamiljer (100=ljusast, 1200=mörkast)
+ *   Grön:  #CCE8D0 → #002906
+ *   Grå:   #FBF8F4 → #000000
+ *   Beige: #FAEDDC → #251709
+ *   Orange:#FFE9DB → #321300
+ *   Röd:   #FAE1E1 → #290000
+ *   Lila:  #FBE0F4 → #280B20
+ *   Blå:   #DDF0FD → #031B2B
+ *   Gul:   #FFFDDA → #332900
+ */
+
+/* ── GRUNDPALETT ─────────────────────────────── */
+:root {
+  /* Coop-färger (exakta namn) */
+  --coop-gron: #008a14;
+  --coop-accent: #8ef54f;
+  --coop-vit: #ffffff;
+  --coop-svart: #38332e;
+  --coop-morkgron: #003d09;
+
+  /* ── GRÖN ─────────────────────────────────── */
+  --coop-gron-100: #cce8d0;
+  --coop-gron-200: #a3d5ab;
+  --coop-gron-300: #7ac285;
+  --coop-gron-400: #52af60;
+  --coop-gron-500: #299d3a;
+  --coop-gron-600: #008a14; /* Coop Grön — primär */
+  --coop-gron-700: #007411;
+  --coop-gron-800: #005e0e;
+  --coop-gron-900: #004d0b;
+  --coop-gron-1000: #003d09;
+  --coop-gron-1100: #003307;
+  --coop-gron-1200: #002906;
+
+  /* ── GRÅ ──────────────────────────────────── */
+  --coop-gray-100: #fbf8f4;
+  --coop-gray-200: #efe9e1;
+  --coop-gray-300: #e2d8ca;
+  --coop-gray-400: #d7c9b8;
+  --coop-gray-500: #cebda7;
+  --coop-gray-600: #c4b097;
+  --coop-gray-700: #a5947f;
+  --coop-gray-800: #857867;
+  --coop-gray-900: #5c5347;
+  --coop-gray-1000: #38332e; /* Svart */
+  --coop-gray-1100: #26221d;
+  --coop-gray-1200: #000000;
+
+  /* ── BEIGE ────────────────────────────────── */
+  --coop-beige-100: #faeddc;
+  --coop-beige-200: #f1d5ad;
+  --coop-beige-300: #e9c28b;
+  --coop-beige-400: #e4ae65;
+  --coop-beige-500: #dd9c41;
+  --coop-beige-600: #cb8729;
+  --coop-beige-700: #ae711f;
+  --coop-beige-800: #8d5d19;
+  --coop-beige-900: #6c4613;
+  --coop-beige-1000: #49310f;
+  --coop-beige-1100: #37250b;
+  --coop-beige-1200: #251709;
+
+  /* ── ORANGE ───────────────────────────────── */
+  --coop-orange-100: #ffe9db;
+  --coop-orange-200: #ffd1b2;
+  --coop-orange-300: #ffbc90;
+  --coop-orange-400: #ffa76d;
+  --coop-orange-500: #ff934b;
+  --coop-orange-600: #ff7e29;
+  --coop-orange-700: #f46404;
+  --coop-orange-800: #c75102;
+  --coop-orange-900: #9a3e00;
+  --coop-orange-1000: #6b2b00;
+  --coop-orange-1100: #471c00;
+  --coop-orange-1200: #321300;
+
+  /* ── RÖD ─────────────────────────────────── */
+  --coop-red-100: #fae1e1;
+  --coop-red-200: #eeaaaa;
+  --coop-red-300: #eb8e8e;
+  --coop-red-400: #db5757;
+  --coop-red-500: #d33636;
+  --coop-red-600: #cc0000;
+  --coop-red-700: #ab0000;
+  --coop-red-800: #8b0000;
+  --coop-red-900: #6a0000;
+  --coop-red-1000: #490000;
+  --coop-red-1100: #3d0000;
+  --coop-red-1200: #290000;
+
+  /* ── LILA ─────────────────────────────────── */
+  --coop-purple-100: #fbe0f4;
+  --coop-purple-200: #f4c0e7;
+  --coop-purple-300: #eba8d9;
+  --coop-purple-400: #e58ece;
+  --coop-purple-500: #e270c4;
+  --coop-purple-600: #d859b6;
+  --coop-purple-700: #ca36a3;
+  --coop-purple-800: #9e3181;
+  --coop-purple-900: #762962;
+  --coop-purple-1000: #531b44;
+  --coop-purple-1100: #3f1234;
+  --coop-purple-1200: #280b20;
+
+  /* ── INDIGO ──────────────────────────────── */
+  --coop-indigo-100: #eef2ff;
+  --coop-indigo-200: #e0e7ff;
+  --coop-indigo-300: #c7d2fe;
+  --coop-indigo-400: #a5b4fc;
+  --coop-indigo-500: #818cf8;
+  --coop-indigo-600: #6366f1;
+  --coop-indigo-700: #4f46e5;
+  --coop-indigo-800: #4338ca;
+  --coop-indigo-900: #3730a3;
+  --coop-indigo-1000: #312e81;
+  --coop-indigo-1100: #2d2a6b;
+  --coop-indigo-1200: #1e1b4b;
+
+  /* ── BLÅ ─────────────────────────────────── */
+  --coop-blue-100: #ddf0fd;
+  --coop-blue-200: #bae1fb;
+  --coop-blue-300: #9ad4fa;
+  --coop-blue-400: #7bc6f8;
+  --coop-blue-500: #5cb8f6;
+  --coop-blue-600: #3eabf3;
+  --coop-blue-700: #2792d9;
+  --coop-blue-800: #1f76b0;
+  --coop-blue-900: #0c5c92;
+  --coop-blue-1000: #00416b;
+  --coop-blue-1100: #002a47;
+  --coop-blue-1200: #031b2b;
+
+  /* ── GUL ──────────────────────────────────── */
+  --coop-yellow-100: #fffdda;
+  --coop-yellow-200: #fffcc8;
+  --coop-yellow-300: #fff9a4;
+  --coop-yellow-400: #fff67f;
+  --coop-yellow-500: #fff349;
+  --coop-yellow-600: #fff000;
+  --coop-yellow-700: #fbe204;
+  --coop-yellow-800: #d5b800;
+  --coop-yellow-900: #ba9b00;
+  --coop-yellow-1000: #8e7601;
+  --coop-yellow-1100: #504000;
+  --coop-yellow-1200: #332900;
+
+  /* ── TAILWIND MAPPNING (CDS ID26) ───────────── */
+  --primary: var(--cds-semantic-color-interactive-primary-background);
+  --primary-foreground: var(--cds-semantic-color-interactive-primary-text);
+
+  /* soft-variant för bakgrunder */
+  --primary-soft: var(--cds-semantic-color-background-brand-tertiary);
+
+  --secondary: var(--cds-semantic-color-interactive-secondary-background);
+  --secondary-foreground: var(--cds-semantic-color-interactive-secondary-text);
+
+  --muted: var(--cds-semantic-color-background-subtle);
+  --muted-foreground: var(--cds-semantic-color-text-secondary);
+
+  --accent: var(--cds-semantic-color-background-subtle);
+  --accent-foreground: var(--cds-semantic-color-text-primary);
+  --accent-strong: var(--cds-semantic-color-background-brand-accent);
+
+  --destructive: var(--cds-semantic-color-interactive-destructive-background);
+  --destructive-foreground: var(--cds-semantic-color-interactive-destructive-text);
+
+  /* --success/info/warning pekar på strong-text (läsbar som text); ljusa feedback-bakgrunder ligger i --success-soft/--warning-soft/--info-soft */
+  --success: var(--cds-semantic-color-text-expressive-5-strong);
+  --success-foreground: var(--cds-semantic-color-text-feedback-on-success);
+  --success-soft: var(--cds-semantic-color-background-feedback-success);
+
+  --warning: var(--cds-semantic-color-text-expressive-2-strong);
+  --warning-foreground: var(--cds-semantic-color-text-feedback-on-warning);
+  --warning-soft: var(--cds-semantic-color-background-feedback-warning);
+
+  --info: var(--cds-semantic-color-text-expressive-4-strong);
+  --info-foreground: var(--cds-semantic-color-text-expressive-4-on-subtle);
+  --info-soft: var(--cds-semantic-color-background-expressive-4-subtle);
+
+  /* border & ring */
+  --border: var(--cds-semantic-color-stroke-subtle);
+  --input: var(--cds-semantic-color-interactive-control-stroke);
+  --ring: var(--cds-semantic-color-stroke-highlight);
+
+  /* card */
+  --card: var(--cds-semantic-color-background-elevated);
+  --card-foreground: var(--cds-semantic-color-text-primary);
+  --popover: var(--cds-semantic-color-background-sheet);
+  --popover-foreground: var(--cds-semantic-color-text-primary);
+
+  /* background */
+  --background: var(--cds-semantic-color-background-canvas);
+  --foreground: var(--cds-semantic-color-text-primary);
+
+  /* shadow (Coop använder inga svarta shadows, utan Grå 900) */
+  --shadow-sm: 0 1px 2px 0 rgb(56 51 46 / 0.05);
+  --shadow-md: 0 4px 6px -1px rgb(56 51 46 / 0.08), 0 2px 4px -2px rgb(56 51 46 / 0.05);
+  --shadow-lg: 0 10px 15px -3px rgb(56 51 46 / 0.08), 0 4px 6px -4px rgb(56 51 46 / 0.05);
+
+  /* radius */
+  --radius: 0.5rem;
+}
+
+@theme {
+  --color-primary: var(--cds-semantic-color-interactive-primary-background);
+  --color-primary-foreground: var(--cds-semantic-color-interactive-primary-text);
+  --color-secondary: var(--cds-semantic-color-interactive-secondary-background);
+  --color-secondary-foreground: var(--cds-semantic-color-interactive-secondary-text);
+  --color-muted: var(--cds-semantic-color-background-subtle);
+  --color-muted-foreground: var(--cds-semantic-color-text-secondary);
+  --color-accent: var(--cds-semantic-color-background-subtle);
+  --color-accent-foreground: var(--cds-semantic-color-text-primary);
+  --color-destructive: var(--cds-semantic-color-interactive-destructive-background);
+  --color-destructive-foreground: var(--cds-semantic-color-interactive-destructive-text);
+  /* strong-text så text-success/warning är läsbar på ljus bakgrund */
+  --color-success: var(--cds-semantic-color-text-expressive-5-strong);
+  --color-success-foreground: var(--cds-semantic-color-text-feedback-on-success);
+  --color-warning: var(--cds-semantic-color-text-expressive-2-strong);
+  --color-warning-foreground: var(--cds-semantic-color-text-feedback-on-warning);
+  --color-info: var(--cds-semantic-color-text-expressive-4-strong);
+  --color-info-foreground: var(--cds-semantic-color-text-expressive-4-on-subtle);
+  --color-border: var(--cds-semantic-color-stroke-subtle);
+  --color-input: var(--cds-semantic-color-interactive-control-stroke);
+  --color-ring: var(--cds-semantic-color-stroke-highlight);
+  --color-card: var(--cds-semantic-color-background-elevated);
+  --color-card-foreground: var(--cds-semantic-color-text-primary);
+  --color-popover: var(--cds-semantic-color-background-sheet);
+  --color-popover-foreground: var(--cds-semantic-color-text-primary);
+  --color-background: var(--cds-semantic-color-background-canvas);
+  --color-foreground: var(--cds-semantic-color-text-primary);
+  --radius-lg: var(--cds-border-radius-lg);
+  --radius-md: var(--cds-border-radius-md);
+  --radius-sm: var(--cds-border-radius-sm);
+}
+
+/* ── GLOBALT TYPSnitt — Coop Sans är ENDAST typsnitt ─── */
+html,
+body {
+  font-family:
+    var(--cds-semantic-typography-body-font-family), "Coop Sans Variable", "Coop Sans", system-ui,
+    sans-serif !important;
+  font-weight: 400; /* Regular */
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Överskriv Tailwinds font-sans, font-serif, font-mono till Coop */
+.font-sans,
+.font-serif,
+.font-mono,
+.font-mono * {
+  font-family:
+    var(--cds-semantic-typography-body-font-family), "Coop Sans Variable", "Coop Sans", system-ui,
+    sans-serif !important;
+  font-weight: 400;
+}
+
+/* Prissättning och marker behåller sina egna familjer när de explicit anges */
+.coop-font-price-num,
+.coop-font-price-num-sm,
+.coop-font-price-num-lg {
+  font-family:
+    var(--cds-semantic-typography-pricing-font-family), "Coop Sans Variable", "Coop Sans",
+    sans-serif !important;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+.coop-font-marker,
+.coop-font-marker-strong {
+  font-family:
+    var(--cds-semantic-typography-accent-font-family), "Coop Marker", "Coop Sans", cursive,
+    sans-serif !important;
+}
+
+/* Mono för kod/ID — använd Coop Sans Regular med tabular-nums istället */
+.font-mono,
+.font-mono span,
+.font-mono * {
+  font-family:
+    var(--cds-semantic-typography-body-font-family), "Coop Sans Variable", "Coop Sans", system-ui,
+    sans-serif !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+/* ── COOP TYPOGRAFISKA KLASSER ──────────────── */
+/*
+ * Regler enligt Coop:s manual:
+ * - Coop Sans Black (900): Stora rubriker
+ * - Coop Sans Bold (700): Mellanstora/små rubriker
+ * - Coop Sans Medium (500): Ingresser & betoning
+ * - Coop Sans Regular (400): Brödtext
+ * - Coop Sans Price Black (900): Prissättning
+ * - Coop Marker Regular (400): Handgjord känsla, komplement
+ * - Coop Marker Bold (700): Stark betoning i handgjord stil
+ *
+ * GLOBAL STANDARD: Coop Sans är ENDAST typsnittet i appen — överskrider Tailwind's font-sans, font-serif, font-mono
+ */
+
+/* Textjustering direkt i klasser (enligt manual) */
+.text-left {
+  text-align: left !important;
+}
+
+.text-center {
+  text-align: center !important;
+}
+
+.text-justify {
+  text-align: justify !important;
+}
+
+.coop-font-display {
+  font-family:
+    var(--cds-semantic-typography-display-font-family), "Coop Sans Variable", "Coop Sans",
+    sans-serif;
+  font-weight: var(--cds-semantic-typography-display-font-weight-bold);
+  font-size: var(--cds-semantic-typography-display-font-size-lg);
+  line-height: var(--cds-semantic-typography-display-line-height-lg);
+  letter-spacing: var(--cds-semantic-typography-display-letter-spacing);
+}
+
+.coop-font-heading {
+  font-family:
+    var(--cds-semantic-typography-header-font-family), "Coop Sans Variable", "Coop Sans", sans-serif;
+  font-weight: var(--cds-semantic-typography-header-font-weight-bold);
+  font-size: var(--cds-semantic-typography-header-font-size-md);
+  line-height: var(--cds-semantic-typography-header-line-height-md);
+  letter-spacing: var(--cds-semantic-typography-header-letter-spacing);
+}
+
+.coop-font-heading-sm {
+  font-family:
+    var(--cds-semantic-typography-header-font-family), "Coop Sans Variable", "Coop Sans", sans-serif;
+  font-weight: var(--cds-semantic-typography-header-font-weight-bold);
+  font-size: var(--cds-semantic-typography-header-font-size-sm);
+  line-height: var(--cds-semantic-typography-header-line-height-sm);
+  letter-spacing: var(--cds-semantic-typography-header-letter-spacing);
+}
+
+.coop-font-emphasis {
+  font-family:
+    var(--cds-semantic-typography-intro-font-family), "Coop Sans Variable", "Coop Sans", sans-serif;
+  font-weight: var(--cds-semantic-typography-intro-font-weight-regular);
+  font-size: var(--cds-semantic-typography-intro-font-size-md);
+  line-height: var(--cds-semantic-typography-intro-line-height-md);
+  letter-spacing: var(--cds-semantic-typography-intro-letter-spacing);
+}
+
+.coop-font-body {
+  font-family:
+    var(--cds-semantic-typography-body-font-family), "Coop Sans Variable", "Coop Sans", sans-serif;
+  font-weight: var(--cds-semantic-typography-body-font-weight-regular);
+  font-size: var(--cds-semantic-typography-body-font-size-md);
+  line-height: var(--cds-semantic-typography-body-line-height-md);
+  letter-spacing: var(--cds-semantic-typography-body-letter-spacing);
+}
+
+.coop-font-marker {
+  font-family:
+    var(--cds-semantic-typography-accent-font-family), "Coop Marker", "Coop Sans", cursive,
+    sans-serif;
+  font-weight: var(--cds-semantic-typography-accent-font-weight-regular);
+  font-size: var(--cds-semantic-typography-accent-font-size-md);
+  line-height: var(--cds-semantic-typography-accent-line-height-md);
+  letter-spacing: var(--cds-semantic-typography-accent-letter-spacing);
+}
+
+.coop-font-marker-strong {
+  font-family:
+    var(--cds-semantic-typography-accent-font-family), "Coop Marker", "Coop Sans", cursive,
+    sans-serif;
+  font-weight: var(--cds-semantic-typography-accent-font-weight-regular);
+  font-size: var(--cds-semantic-typography-accent-font-size-lg);
+  line-height: var(--cds-semantic-typography-accent-line-height-lg);
+  letter-spacing: var(--cds-semantic-typography-accent-letter-spacing);
+}
+
+.coop-font-price-num {
+  font-size: var(--cds-semantic-typography-pricing-font-size-md);
+  line-height: var(--cds-semantic-typography-pricing-line-height-md);
+  font-weight: var(--cds-semantic-typography-pricing-font-weight-bold);
+  letter-spacing: var(--cds-semantic-typography-pricing-letter-spacing);
+}
+
+.coop-font-price-num-sm {
+  font-size: var(--cds-semantic-typography-pricing-font-size-sm);
+  line-height: var(--cds-semantic-typography-pricing-line-height-sm);
+  font-weight: var(--cds-semantic-typography-pricing-font-weight-bold);
+  letter-spacing: var(--cds-semantic-typography-pricing-letter-spacing);
+}
+
+.coop-font-price-num-lg {
+  font-size: var(--cds-semantic-typography-pricing-font-size-lg);
+  line-height: var(--cds-semantic-typography-pricing-line-height-lg);
+  font-weight: var(--cds-semantic-typography-pricing-font-weight-bold);
+  letter-spacing: var(--cds-semantic-typography-pricing-letter-spacing);
+}
+
+/* ── COOP-GRADIENT ───────────────────────────── */
+.bg-coop-gradient {
+  background: linear-gradient(135deg, var(--coop-gron-600) 0%, var(--coop-gron-700) 100%);
+}
+
+.bg-coop-gradient-accent {
+  background: linear-gradient(135deg, var(--coop-accent) 0%, var(--coop-gron-400) 100%);
+}
+
+/* ── COOP-FÄRGER SOM BAKGRUNDSKLASSER ──────── */
+/* Grön */
+.bg-coop-gron {
+  background-color: var(--coop-gron-600);
+}
+.bg-coop-gron-100 {
+  background-color: var(--coop-gron-100);
+}
+.bg-coop-gron-200 {
+  background-color: var(--coop-gron-200);
+}
+.bg-coop-gron-300 {
+  background-color: var(--coop-gron-300);
+}
+.bg-coop-gron-400 {
+  background-color: var(--coop-gron-400);
+}
+.bg-coop-gron-500 {
+  background-color: var(--coop-gron-500);
+}
+.bg-coop-gron-600 {
+  background-color: var(--coop-gron-600);
+}
+.bg-coop-gron-700 {
+  background-color: var(--coop-gron-700);
+}
+.bg-coop-gron-800 {
+  background-color: var(--coop-gron-800);
+}
+.bg-coop-gron-900 {
+  background-color: var(--coop-gron-900);
+}
+.bg-coop-gron-1000 {
+  background-color: var(--coop-gron-1000);
+}
+
+/* Grå */
+.bg-coop-gray {
+  background-color: var(--coop-gray-1000);
+}
+.bg-coop-gray-100 {
+  background-color: var(--coop-gray-100);
+}
+.bg-coop-gray-200 {
+  background-color: var(--coop-gray-200);
+}
+.bg-coop-gray-300 {
+  background-color: var(--coop-gray-300);
+}
+.bg-coop-gray-400 {
+  background-color: var(--coop-gray-400);
+}
+.bg-coop-gray-500 {
+  background-color: var(--coop-gray-500);
+}
+.bg-coop-gray-600 {
+  background-color: var(--coop-gray-600);
+}
+.bg-coop-gray-700 {
+  background-color: var(--coop-gray-700);
+}
+.bg-coop-gray-800 {
+  background-color: var(--coop-gray-800);
+}
+.bg-coop-gray-900 {
+  background-color: var(--coop-gray-900);
+}
+.bg-coop-gray-1000 {
+  background-color: var(--coop-gray-1000);
+}
+
+/* Beige */
+.bg-coop-beige-100 {
+  background-color: var(--coop-beige-100);
+}
+.bg-coop-beige-200 {
+  background-color: var(--coop-beige-200);
+}
+.bg-coop-beige-300 {
+  background-color: var(--coop-beige-300);
+}
+
+/* Orange */
+.bg-coop-orange-100 {
+  background-color: var(--coop-orange-100);
+}
+.bg-coop-orange-200 {
+  background-color: var(--coop-orange-200);
+}
+.bg-coop-orange-300 {
+  background-color: var(--coop-orange-300);
+}
+.bg-coop-orange-400 {
+  background-color: var(--coop-orange-400);
+}
+.bg-coop-orange-500 {
+  background-color: var(--coop-orange-500);
+}
+.bg-coop-orange-600 {
+  background-color: var(--coop-orange-600);
+}
+
+/* Röd */
+.bg-coop-red {
+  background-color: var(--coop-red-600);
+}
+.bg-coop-red-100 {
+  background-color: var(--coop-red-100);
+}
+.bg-coop-red-200 {
+  background-color: var(--coop-red-200);
+}
+.bg-coop-red-300 {
+  background-color: var(--coop-red-300);
+}
+.bg-coop-red-400 {
+  background-color: var(--coop-red-400);
+}
+.bg-coop-red-500 {
+  background-color: var(--coop-red-500);
+}
+.bg-coop-red-600 {
+  background-color: var(--coop-red-600);
+}
+
+/* Blå */
+.bg-coop-blue-100 {
+  background-color: var(--coop-blue-100);
+}
+.bg-coop-blue-200 {
+  background-color: var(--coop-blue-200);
+}
+.bg-coop-blue-300 {
+  background-color: var(--coop-blue-300);
+}
+.bg-coop-blue-400 {
+  background-color: var(--coop-blue-400);
+}
+.bg-coop-blue-500 {
+  background-color: var(--coop-blue-500);
+}
+.bg-coop-blue-600 {
+  background-color: var(--coop-blue-600);
+}
+
+/* Gul */
+.bg-coop-yellow-100 {
+  background-color: var(--coop-yellow-100);
+}
+.bg-coop-yellow-200 {
+  background-color: var(--coop-yellow-200);
+}
+.bg-coop-yellow-300 {
+  background-color: var(--coop-yellow-300);
+}
+.bg-coop-yellow-400 {
+  background-color: var(--coop-yellow-400);
+}
+.bg-coop-yellow-500 {
+  background-color: var(--coop-yellow-500);
+}
+
+/* Accent */
+.bg-coop-accent {
+  background-color: var(--coop-accent);
+}
+
+/* ── COOP-FÄRGER SOM TEXTKLASSER ───────────── */
+.text-coop-gron {
+  color: var(--coop-gron-600);
+}
+.text-coop-gray {
+  color: var(--coop-gray-1000);
+}
+.text-coop-gray-400 {
+  color: var(--coop-gray-400);
+}
+.text-coop-gray-500 {
+  color: var(--coop-gray-500);
+}
+.text-coop-gray-600 {
+  color: var(--coop-gray-600);
+}
+.text-coop-gray-700 {
+  color: var(--coop-gray-700);
+}
+.text-coop-gray-800 {
+  color: var(--coop-gray-800);
+}
+.text-coop-gray-900 {
+  color: var(--coop-gray-900);
+}
+.text-coop-accent {
+  color: var(--coop-accent);
+}
+.text-coop-red {
+  color: var(--coop-red-600);
+}
+.text-coop-orange {
+  color: var(--coop-orange-500);
+}
+
+/* ── COOP-FÄRGER SOM BORDERKLASSER ─────────── */
+.border-coop-gron {
+  border-color: var(--coop-gron-600);
+}
+.border-coop-gray {
+  border-color: var(--coop-gray-300);
+}
+.border-coop-gray-200 {
+  border-color: var(--coop-gray-200);
+}
+.border-coop-gray-300 {
+  border-color: var(--coop-gray-300);
+}
+.border-coop-gray-400 {
+  border-color: var(--coop-gray-400);
+}
+.border-coop-red {
+  border-color: var(--coop-red-600);
+}
+.border-coop-orange {
+  border-color: var(--coop-orange-500);
+}
+
+/* ── COOP-FÄRGER SOM TEXTKLASSER ───────────── */
+.text-coop-red-700 {
+  color: var(--coop-red-700);
+}
+.text-coop-orange-700 {
+  color: var(--coop-orange-700);
+}
+.text-coop-blue-700 {
+  color: var(--coop-blue-700);
+}
+.text-coop-blue-300 {
+  color: var(--coop-blue-300);
+}
+.text-coop-blue-400 {
+  color: var(--coop-blue-400);
+}
+.text-coop-indigo {
+  color: var(--coop-indigo-600);
+}
+.text-coop-indigo-500 {
+  color: var(--coop-indigo-500);
+}
+.text-coop-indigo-600 {
+  color: var(--coop-indigo-600);
+}
+.text-coop-purple-600 {
+  color: var(--coop-purple-600);
+}
+.text-coop-purple-300 {
+  color: var(--coop-purple-300);
+}
+.text-coop-yellow-700 {
+  color: var(--coop-yellow-700);
+}
+.text-coop-gron-700 {
+  color: var(--coop-gron-700);
+}
+.text-coop-gron-400 {
+  color: var(--coop-gron-400);
+}
+.text-coop-morkgron {
+  color: var(--coop-morkgron);
+}
+
+/* ── COOP-FÄRGER SOM BORDERKLASSER ─────────── */
+.border-coop-red {
+  border-color: var(--coop-red-600);
+}
+.border-coop-red-700 {
+  border-color: var(--coop-red-700);
+}
+.border-coop-orange {
+  border-color: var(--coop-orange-500);
+}
+.border-coop-orange-700 {
+  border-color: var(--coop-orange-700);
+}
+.border-coop-blue {
+  border-color: var(--coop-blue-600);
+}
+.border-coop-blue-700 {
+  border-color: var(--coop-blue-700);
+}
+.border-coop-blue-300 {
+  border-color: var(--coop-blue-300);
+}
+.border-coop-blue-400 {
+  border-color: var(--coop-blue-400);
+}
+.border-coop-indigo {
+  border-color: var(--coop-indigo-600);
+}
+.border-coop-indigo-500 {
+  border-color: var(--coop-indigo-500);
+}
+.border-coop-indigo-600 {
+  border-color: var(--coop-indigo-600);
+}
+.border-coop-purple {
+  border-color: var(--coop-purple-600);
+}
+.border-coop-purple-300 {
+  border-color: var(--coop-purple-300);
+}
+.border-coop-purple-600 {
+  border-color: var(--coop-purple-600);
+}
+.border-coop-yellow {
+  border-color: var(--coop-yellow-600);
+}
+.border-coop-yellow-700 {
+  border-color: var(--coop-yellow-700);
+}
+.border-coop-gron {
+  border-color: var(--coop-gron-600);
+}
+.border-coop-gron-700 {
+  border-color: var(--coop-gron-700);
+}
+.border-coop-morkgron {
+  border-color: var(--coop-morkgron);
+}

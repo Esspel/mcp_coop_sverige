@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { useApp } from '@modelcontextprotocol/ext-apps/react';
 import { RecipeViewer } from './widgets/RecipeViewer';
 import '@openai/apps-sdk-ui/css';
-import './coop-theme.css';
+import './styles.css';
 
 /**
  * MCP App entry point (ui://coop/recipe-viewer) using

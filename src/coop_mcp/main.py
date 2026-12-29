@@ -55,21 +55,26 @@ def build_app() -> Starlette:
     else:
         logger.warning(f"UI dist directory not found at {ui_dist_dir}. Run 'npm run build' in src/coop_mcp/ui")
 
-    # Serve the CDS design tokens stylesheet (linked from the web onboarding
-    # templates) and the Coop Sans Variable font it references. The @font-face
-    # inside coop-theme.css uses url('../assets/...'), which resolves relative
-    # to /theme.css to /assets/CoopSansVariableVF.woff2.
-    theme_css_path = Path(__file__).parent / "ui" / "src" / "coop-theme.css"
+    # Serve the storeflow CDS stylesheets (linked from the web onboarding
+    # templates). styles.css imports ./cds-tokens.css, which resolves to
+    # /cds-tokens.css when styles.css is served at /theme.css.
+    theme_css_path = Path(__file__).parent / "ui" / "src" / "styles.css"
+    tokens_css_path = Path(__file__).parent / "ui" / "src" / "cds-tokens.css"
     font_path = Path(__file__).parent / "ui" / "assets" / "CoopSansVariableVF.woff2"
 
     async def theme_css(request: Request) -> FileResponse:
         return FileResponse(theme_css_path)
+
+    async def tokens_css(request: Request) -> FileResponse:
+        return FileResponse(tokens_css_path)
 
     async def coop_font(request: Request) -> FileResponse:
         return FileResponse(font_path)
 
     if theme_css_path.exists():
         app.routes.append(Route("/theme.css", theme_css, methods=["GET"]))
+    if tokens_css_path.exists():
+        app.routes.append(Route("/cds-tokens.css", tokens_css, methods=["GET"]))
     if font_path.exists():
         app.routes.append(Route("/assets/CoopSansVariableVF.woff2", coop_font, methods=["GET"]))
 

@@ -9,7 +9,7 @@ from coop_mcp.ingredient_parser import parse_ingredients
 
 ROOT = Path(__file__).resolve().parents[1]
 VIEWER = ROOT / "src/coop_mcp/ui/src/widgets/RecipeViewer.tsx"
-THEME = ROOT / "src/coop_mcp/ui/src/coop-theme.css"
+THEME = ROOT / "src/coop_mcp/ui/src/styles.css"
 
 
 def _detail(instructions):
