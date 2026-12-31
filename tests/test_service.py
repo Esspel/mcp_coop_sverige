@@ -4,8 +4,6 @@ import asyncio
 
 import pytest
 
-from fastmcp import FastMCP
-
 from coop_mcp import service
 from coop_mcp.mcp_server import mcp
 

@@ -124,75 +124,110 @@ Server runs on `0.0.0.0:8000` with MCP endpoint at `/mcp`.
 
 ## MCP Tools
 
-### Recipe Tools
-
-| Tool | Swedish | Description |
-|------|---------|-------------|
-| `search_recipes` | Sök recept | Search recipes |
-| `get_recipe` | Hämta recept | Get full recipe details |
-| `get_recipe_ingredients` | Hämta receptingredienser | Get structured ingredients |
-| `scale_recipe` | Skalera recept | Scale ingredients to different servings |
-| `compare_recipes` | Jämför recept | Compare multiple recipes side by side |
-| `get_recipe_categories` | Hämta receptkategorier | Get available recipe categories |
-| `get_recipe_filters` | Hämta receptfilter | Get available filter values |
-
-### Auth / Session Tools
+All MCP tools exposed by the server:
 
 | Tool | Description |
 |------|-------------|
-| `update_coop_cookie` | Update your Coop session cookie (authenticated via MCP-API-Key) |
-
-### Loyalty Tools (require Coop cookie)
-
-| Tool | Swedish | Description |
-|------|---------|-------------|
-| `get_loyalty_balance` | Hämta lojalitetssaldo | Get current bonus balance |
-| `get_loyalty_summary` | Hämta lojalitetssammanfattning | Get loyalty summary with tier info |
-| `get_loyalty_bonus_levels` | Hämta bonusnivåer | Get bonus-progress levels |
-
-### Shopping List Tools (require Coop cookie)
-
-| Tool | Swedish | Description |
-|------|---------|-------------|
-| `get_shopping_lists` | Hämta inköpslistor | List all shopping lists |
-| `create_shopping_list` | Skapa inköpslista | Create a new shopping list |
-| `delete_shopping_list` | Ta bort inköpslista | Delete a shopping list |
-| `add_shopping_list_item` | Lägg till i inköpslista | Add item to shopping list |
-| `update_shopping_list_item` | Uppdatera inköpslista | Update item in shopping list |
-| `delete_shopping_list_item` | Ta bort från inköpslista | Delete item from shopping list |
-| `toggle_shopping_list_item` | Markera/avmarkera artikel | Toggle item checked status |
-| `execute_shopping_list_actions` | Utför inköpslista-aktioner | Execute multiple actions at once |
-| `add_offer_to_shopping_list` | Lägg till erbjudande i lista | Add personal offer to shopping list |
-| `add_recipe_to_shopping_list` | Lägg recept i inköpslista | Add a recipe's ingredients to a regular list |
-
-### Personal Offers Tools (require Coop cookie)
-
-| Tool | Swedish | Description |
-|------|---------|-------------|
-| `get_personal_offers` | Hämta personliga erbjudanden | Get personal (member-targeted) offers |
-| `activate_offer` | Aktivera erbjudande | Activate a personal offer |
-
-### Store Offers & Global Search Tools
-
-| Tool | Swedish | Description |
-|------|---------|-------------|
-| `get_store_offers` | Hämta butikserbjudanden | Get NON-personal store campaigns/deals |
-| `global_search` | Globalt sök | Search products, stores, recipes, articles, pointshop |
-
-### Store Tools
-
-| Tool | Swedish | Description |
-|------|---------|-------------|
-| `get_favorite_stores` | Hämta favoritbutiker | Get user's favorite stores |
-| `get_stores_by_coordinates` | Hitta butiker nära koordinater | Find stores near coordinates |
-| `get_store_info` | Hämta butiksinfo | Get detailed store information |
-| `get_sorting_groups` | Hämta sorteringsgrupper | Get store sorting groups (aisles) with deals |
-
-### Purchase History Tools (require Coop cookie)
-
-| Tool | Swedish | Description |
-|------|---------|-------------|
-| `get_purchase_history` | Hämta köphistorik | Get purchase history |
+| `update_coop_cookie` | Update the authenticated user session cookie |
+| `search_recipes` | Search Coop recipes with filters |
+| `get_recipe` | Get full recipe details |
+| `get_recipe_ingredients` | Get structured recipe ingredients |
+| `scale_recipe` | Scale recipe ingredients to different servings |
+| `compare_recipes` | Compare multiple recipes side by side |
+| `get_recipe_categories` | Get available recipe categories |
+| `get_recipe_filters` | Get available recipe filter values |
+| `get_loyalty_balance` | Get current bonus balance |
+| `get_loyalty_summary` | Get loyalty summary with tier info |
+| `get_loyalty_bonus_levels` | Get bonus-progress levels |
+| `get_shopping_lists` | List all shopping lists |
+| `create_shopping_list` | Create a new shopping list |
+| `delete_shopping_list` | Delete a shopping list |
+| `add_shopping_list_item` | Add item to shopping list |
+| `update_shopping_list_item` | Update item in shopping list |
+| `delete_shopping_list_item` | Delete item from shopping list |
+| `toggle_shopping_list_item` | Toggle item checked status |
+| `execute_shopping_list_actions` | Execute multiple shopping list actions at once |
+| `add_offer_to_shopping_list` | Add personal offer to shopping list |
+| `get_personal_offers` | Get personal (member-targeted) offers |
+| `activate_offer` | Activate a personal offer |
+| `get_favorite_stores` | Get user favorite stores |
+| `get_stores_by_coordinates` | Find stores near coordinates |
+| `get_store_info` | Get detailed store information |
+| `get_sorting_groups` | Get store sorting groups with deals |
+| `get_store_offers` | Get store campaigns and deals |
+| `global_search` | Search products, stores, recipes, articles, pointshop |
+| `get_purchase_history` | Get purchase history |
+| `get_household` | Get household data |
+| `get_associations` | Get associations |
+| `get_eligible_for_points` | Get eligible-for-points info |
+| `get_points_matrix` | Get points matrix |
+| `get_expiring_points` | Get expiring points |
+| `get_monthly_earnings` | Get monthly earnings |
+| `get_previous_summary` | Get previous summary |
+| `get_timeline_summary` | Get timeline summary |
+| `get_consumption` | Get consumption |
+| `get_consumption_peer` | Get consumption peer data |
+| `get_health_summary` | Get health summary |
+| `get_voucher_details` | Get voucher details |
+| `get_point_transactions` | Get point transactions |
+| `get_point_withdrawals` | Get point withdrawals |
+| `get_bonus_transactions` | Get bonus transactions |
+| `purchase_offer` | Purchase an offer |
+| `add_household_member` | Add household member |
+| `get_connected_cards` | Get connected cards |
+| `add_connected_card` | Add connected card |
+| `delete_connected_card` | Delete connected card |
+| `get_profile` | Get user profile |
+| `create_default_profile` | Create default profile |
+| `update_profile` | Update profile |
+| `get_favorite_products` | Get favorite products |
+| `add_favorite_product` | Add favorite product |
+| `remove_favorite_product` | Remove favorite product |
+| `get_customer_data` | Get customer data |
+| `get_current_user` | Get current user |
+| `get_smart_shopping_lists` | Get smart shopping lists |
+| `get_smart_shopping_list` | Get a smart shopping list |
+| `get_suggested_list` | Get suggested list |
+| `save_suggested_list` | Save suggested list |
+| `search_ingredients` | Search ingredients |
+| `get_grouped_recommendations` | Get grouped recommendations |
+| `rename_smart_shopping_list` | Rename smart shopping list |
+| `add_recipe_to_smart_list` | Add recipe to smart list |
+| `add_recipe_to_shopping_list` | Add recipe ingredients to a regular list |
+| `remove_recipe_from_smart_list` | Remove recipe from smart list |
+| `get_stores_by_ids` | Get stores by IDs |
+| `add_favorite_store` | Add favorite store |
+| `remove_favorite_store` | Remove favorite store |
+| `get_store_sub_pages` | Get store sub-pages |
+| `get_store_campaign_page` | Get store campaign page |
+| `search_products` | Search products |
+| `search_stores_query` | Search stores by query |
+| `search_entities` | Search entities |
+| `search_entities_by_attribute` | Search entities by attribute |
+| `search_entities_by_id` | Search entities by ID |
+| `search_pointshop_by_id` | Search pointshop by ID |
+| `search_pointshop` | Search pointshop |
+| `autocomplete` | Autocomplete entities |
+| `get_related_products` | Get related products |
+| `get_related_products_multiple` | Get multiple related products |
+| `get_product_promotions` | Get product promotions |
+| `get_popular_recommendations` | Get popular recommendations |
+| `get_basket_recommendations` | Get basket recommendations |
+| `get_complementary_recommendations` | Get complementary recommendations |
+| `get_recent_recommendations` | Get recent recommendations |
+| `get_recent_recipe_recommendations` | Get recent recipe recommendations |
+| `get_article_sustainability` | Get article sustainability info |
+| `get_recipe_rating` | Get recipe rating |
+| `get_my_recipe_rating` | Get my recipe rating |
+| `rate_recipe` | Rate a recipe |
+| `get_recipe_comments` | Get recipe comments |
+| `save_recipe_comment` | Save recipe comment |
+| `get_favorite_recipes` | Get favorite recipes |
+| `save_favorite_recipe` | Save favorite recipe |
+| `remove_favorite_recipe` | Remove favorite recipe |
+| `get_recipe_category_list` | Get recipe category list |
+| `get_recipe_categories_by_id` | Get recipe categories by ID |
+| `search_recipes_by_ean` | Search recipes by EAN |
 
 **Note:** Tools marked "require Coop cookie" need your Coop session cookie — set it at registration (`/register`) or update it (`/update-cookie` or `update_coop_cookie`). Public tools (recipes, stores, global search) work without a cookie.
 

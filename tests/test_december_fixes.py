@@ -12,8 +12,8 @@ def _use(client):
 
 # --- version: handshake must report server version, not fastmcp lib version ---
 def test_server_version_is_not_fastmcp_lib_version():
-    assert __version__ == "0.1.3"
-    assert getattr(mcp, "version", None) == "0.1.3"
+    assert __version__ == "0.1.4"
+    assert getattr(mcp, "version", None) == "0.1.4"
 
 
 # --- _plain keep_raw=False drops duplicated upstream payload ---

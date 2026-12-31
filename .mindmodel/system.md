@@ -2,7 +2,7 @@
 
 ## Overview
 
-`coop-mcp` is a Python package (`coop-mcp` v0.1.3) providing a Coop Recept MCP server. It exposes FastMCP tools (`search_recipes`, `get_recipe`, `scale_recipe`, `get_shopping_lists`, `get_personal_offers`, `get_stores_by_coordinates`, `get_store_info`, `get_store_offers`) over a Starlette app that also serves web onboarding routes (`/`, `/register`, `/update-cookie`) and static UI assets at `/ui`. Per-user authentication uses MCP-API-Key headers with PBKDF2-hashed keys; each user gets their own Coop client bound via contextvars.
+`coop-mcp` is a Python package (`coop-mcp` v0.1.4) providing a Coop Recept MCP server. It exposes FastMCP tools (`search_recipes`, `get_recipe`, `scale_recipe`, `get_shopping_lists`, `get_personal_offers`, `get_stores_by_coordinates`, `get_store_info`, `get_store_offers`) over a Starlette app that also serves web onboarding routes (`/`, `/register`, `/update-cookie`) and static UI assets at `/ui`. Per-user authentication uses MCP-API-Key headers with PBKDF2-hashed keys; each user gets their own Coop client bound via contextvars.
 
 ## Stack
 

@@ -6,3 +6,7 @@ Before UI or microcopy work, read `.ux-profile.md`, then the matching domain ski
 Before creating a new page, read `page-patterns` and name the pattern. Do not write page markup until the pattern is named.
 Layouts must pass `viewports` at 375px and 1280px.
 Before finishing UI, run `ux-audit`.
+
+## Git workflow
+- Before starting any work in this repository, run `git pull` (use `--ff-only` if needed) and inspect `git status`.
+- Do not overwrite uncommitted local changes; if the working tree is dirty, stop and report.
