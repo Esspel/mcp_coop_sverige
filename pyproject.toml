@@ -15,10 +15,10 @@ dependencies = [
     # the 2026-12-28 report fixes in 8f2b0db (purchase/timeline/balance
     # parsers, ADOBE offer rows, cookie currentUser, rating fallback, filters)
     # and c61554f (customer data endpoint, associations string parse).
-    # 29d4a2253a895ab55d04f25e9a1e16a616c32a4c (recipe-to-list rows/POST).
+    # 69091f29f5c471263d210c1a14a572b793379f45 (recipe-to-list rows/POST).
     # An unpinned git req + stale uv.lock installed an older coop-api whose
     # CoopAsyncClient lacked them (AttributeError at runtime). Bump together.
-    "coop-api @ git+https://github.com/Esspel/coop-api@29d4a2253a895ab55d04f25e9a1e16a616c32a4c",
+    "coop-api @ git+https://github.com/Esspel/coop-api@69091f29f5c471263d210c1a14a572b793379f45",
 ]
 
 [project.optional-dependencies]
