@@ -7,6 +7,8 @@ These tests were written before the fixes (red) and must stay green.
 
 from __future__ import annotations
 
+import secrets
+
 import pytest
 from coop_api.exceptions import CoopAPIError
 from coop_api.models.offers import PersonalOffer
@@ -344,6 +346,31 @@ def test_oauth_protected_resource_discovery(monkeypatch):
     data = r.json()
     assert data["authorization_servers"] == ["http://testserver"]
     assert data["resource"] == "http://testserver/mcp"
+
+
+def test_revoke_key_page_and_flow(monkeypatch):
+    """GET /revoke-key shows form; revoke_user_api_key invalidates the key."""
+    from coop_mcp.auth import create_user, find_user_by_api_key, revoke_user_api_key
+
+    c = _client_with_env(monkeypatch, MCP_API_PATH="/mcp")
+
+    # Create a user directly in the DB.
+    user_id, api_key = create_user(f"revoketest_{secrets.token_hex(4)}", "")
+
+    # GET the revocation form.
+    r = c.get("/revoke-key")
+    assert r.status_code == 200
+    assert "Återkalla MCP-API-nyckel" in r.text
+
+    # Key is valid before revocation.
+    assert find_user_by_api_key(api_key) is not None
+
+    # Revoke it.
+    assert revoke_user_api_key(user_id) is True
+    assert find_user_by_api_key(api_key) is None  # key no longer authenticates
+
+    # Revoking again returns False (already revoked).
+    assert revoke_user_api_key(user_id) is False
 
 
 async def test_no_deactivate_tool_and_loyalty_renamed():

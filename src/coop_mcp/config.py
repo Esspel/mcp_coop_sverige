@@ -90,6 +90,11 @@ OAUTH_INTROSPECTION_URL: str | None = os.environ.get("OAUTH_INTROSPECTION_URL") 
 OAUTH_CLIENT_ID: str | None = os.environ.get("OAUTH_CLIENT_ID") or None
 OAUTH_CLIENT_SECRET: str | None = os.environ.get("OAUTH_CLIENT_SECRET") or None
 
+# Hidden admin page code. If set, users who discover the admin easter egg
+# (click top-right corner 5 times) must enter this code to manage accounts.
+# Logged to stdout at startup so it can be retrieved from docker logs.
+ADMIN_CODE: str | None = os.environ.get("ADMIN_CODE") or None
+
 
 @dataclass(frozen=True)
 class Config:

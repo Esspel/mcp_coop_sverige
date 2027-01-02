@@ -4,6 +4,7 @@ per-user auth middleware, and registration web routes."""
 from __future__ import annotations
 
 import logging
+import secrets
 from pathlib import Path
 
 from starlette.applications import Starlette
@@ -12,12 +13,30 @@ from starlette.responses import FileResponse, JSONResponse
 from starlette.routing import Route
 from starlette.staticfiles import StaticFiles
 
-from .config import load_config
+from .auth import (
+    create_new_api_key,
+    list_users,
+    remove_user,
+    revoke_user_api_key,
+)
+from .config import ADMIN_CODE, load_config
 from .mcp_server import mcp
 from .oauth_server import oauth_routes
-from .web import landing_page, register_page, register_submit, update_cookie_page, update_cookie_submit
+from .web import (
+    admin_page,
+    landing_page,
+    register_page,
+    register_submit,
+    revoke_key_page,
+    revoke_key_submit,
+    update_cookie_page,
+    update_cookie_submit,
+)
 
 logger = logging.getLogger("coop_mcp")
+
+# Hidden admin code (set in build_app from ADMIN_CODE env or auto-generated).
+admin_code: str | None = None
 
 
 def build_app() -> Starlette:
@@ -34,6 +53,15 @@ def build_app() -> Starlette:
 
     cfg = load_config()
 
+    # Hidden admin code: use ADMIN_CODE env var, or generate a random one and
+    # log it so it can be retrieved from docker logs.
+    global admin_code
+    admin_code = ADMIN_CODE or secrets.token_urlsafe(16)
+    if not ADMIN_CODE:
+        logger.info(f"ADMIN_CODE not set — generated hidden admin code: {admin_code}")
+    else:
+        logger.info("ADMIN_CODE set from environment — hidden admin page enabled")
+
     # FastMCP's http_app creates a Starlette app with the MCP endpoint.
     # DNS rebinding protection disabled: LAN service reached through Docker
     # port mapping (host:8001 -> 0.0.0.0:8000), so Host header is the docker
@@ -47,6 +75,60 @@ def build_app() -> Starlette:
     app.routes.append(Route("/register", register_submit, methods=["POST"]))
     app.routes.append(Route("/update-cookie", update_cookie_page, methods=["GET"]))
     app.routes.append(Route("/update-cookie", update_cookie_submit, methods=["POST"]))
+
+    # API key revocation (GET form + POST action).
+    app.routes.append(Route("/revoke-key", revoke_key_page, methods=["GET"]))
+    app.routes.append(Route("/revoke-key", revoke_key_submit, methods=["POST"]))
+
+    # Hidden admin page (easter egg: click top-right corner 5 times, then enter
+    # the admin code from docker logs). Exempt from MCP auth middleware.
+    app.routes.append(Route("/admin", admin_page, methods=["GET"]))
+
+    async def admin_list_users(request: Request) -> JSONResponse:
+        if not _verify_admin_code(request):
+            return JSONResponse(status_code=401, content={"error": "Unauthorized"})
+        return JSONResponse(list_users())
+
+    async def admin_revoke_key(request: Request) -> JSONResponse:
+        if not _verify_admin_code(request):
+            return JSONResponse(status_code=401, content={"error": "Unauthorized"})
+        user_id = request.path_params["user_id"]
+        ok = revoke_user_api_key(user_id)
+        if not ok:
+            return JSONResponse(status_code=404, content={"error": "User not found"})
+        return JSONResponse({"ok": True})
+
+    async def admin_remove_user(request: Request) -> JSONResponse:
+        if not _verify_admin_code(request):
+            return JSONResponse(status_code=401, content={"error": "Unauthorized"})
+        user_id = request.path_params["user_id"]
+        ok = remove_user(user_id)
+        if not ok:
+            return JSONResponse(status_code=404, content={"error": "User not found"})
+        return JSONResponse({"ok": True})
+
+    async def admin_create_key(request: Request) -> JSONResponse:
+        if not _verify_admin_code(request):
+            return JSONResponse(status_code=401, content={"error": "Unauthorized"})
+        user_id = request.path_params["user_id"]
+        new_key = create_new_api_key(user_id)
+        if new_key is None:
+            return JSONResponse(status_code=404, content={"error": "User not found"})
+        return JSONResponse({"api_key": new_key})
+
+    app.routes.append(Route("/admin/api/users", admin_list_users, methods=["GET"]))
+    app.routes.append(Route("/admin/api/revoke-key/{user_id}", admin_revoke_key, methods=["POST"]))
+    app.routes.append(Route("/admin/api/remove-user/{user_id}", admin_remove_user, methods=["POST"]))
+    app.routes.append(Route("/admin/api/create-key/{user_id}", admin_create_key, methods=["POST"]))
+
+    async def admin_verify(request: Request) -> JSONResponse:
+        body = await request.json()
+        code = body.get("code", "")
+        if secrets.compare_digest(code, admin_code):
+            return JSONResponse({"ok": True})
+        return JSONResponse(status_code=401, content={"error": "Invalid code"})
+
+    app.routes.append(Route("/admin/verify", admin_verify, methods=["POST"]))
 
     # OAuth 2.0 Authorization Server routes (RFC 6749, RFC 7636, RFC 8414,
     # OpenID Connect Discovery). These are exempt from the auth middleware
@@ -117,6 +199,14 @@ async def oauth_protected_resource(request: Request) -> JSONResponse:
             "authorization_servers": [issuer],
         }
     )
+
+
+def _verify_admin_code(request: Request) -> bool:
+    """Verify the admin code from the X-Admin-Code header."""
+    given = request.headers.get("X-Admin-Code", "")
+    if admin_code is None:
+        return False
+    return secrets.compare_digest(given, admin_code)
 
 
 app = build_app()

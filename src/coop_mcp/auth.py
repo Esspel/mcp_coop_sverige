@@ -109,7 +109,8 @@ def init_db() -> None:
                 username TEXT UNIQUE NOT NULL,
                 api_key_hash TEXT NOT NULL,
                 coop_cookie_encrypted TEXT,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                revoked_at TEXT
             );
             CREATE TABLE IF NOT EXISTS audit_log (
                 id TEXT PRIMARY KEY,
@@ -120,6 +121,10 @@ def init_db() -> None:
             );
             """
         )
+        # Migration: add revoked_at column to existing databases that lack it.
+        cols = [row[1] for row in conn.execute("PRAGMA table_info(users)").fetchall()]
+        if "revoked_at" not in cols:
+            conn.execute("ALTER TABLE users ADD COLUMN revoked_at TEXT")
         conn.commit()
     finally:
         conn.close()
@@ -215,7 +220,7 @@ def find_user_by_oauth_sub(sub: str) -> dict | None:
     conn = _get_db()
     try:
         row = conn.execute(
-            "SELECT id, username, api_key_hash, coop_cookie_encrypted, created_at FROM users WHERE username = ?",
+            "SELECT id, username, api_key_hash, coop_cookie_encrypted, created_at, revoked_at FROM users WHERE username = ? AND revoked_at IS NULL",
             (sub,),
         ).fetchone()
         if not row:
@@ -236,7 +241,7 @@ def find_user_by_api_key(api_key: str) -> dict | None:
     init_db()
     conn = _get_db()
     try:
-        rows = conn.execute("SELECT id, username, api_key_hash, coop_cookie_encrypted, created_at FROM users").fetchall()
+        rows = conn.execute("SELECT id, username, api_key_hash, coop_cookie_encrypted, created_at, revoked_at FROM users WHERE revoked_at IS NULL").fetchall()
         for row in rows:
             if _verify_api_key(api_key, row["api_key_hash"]):
                 return {
@@ -284,6 +289,30 @@ def update_user_cookie(user_id: str, new_cookie: str) -> bool:
         conn.close()
 
 
+def revoke_user_api_key(user_id: str) -> bool:
+    """Revoke a user's API key.
+
+    Sets ``revoked_at`` on the user row so the key can no longer authenticate.
+    Returns True on success, False if the user does not exist or is already
+    revoked.
+    """
+    init_db()
+    conn = _get_db()
+    try:
+        cur = conn.execute(
+            "UPDATE users SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL",
+            (datetime.now(timezone.utc).isoformat(), user_id),
+        )
+        conn.commit()
+        if cur.rowcount == 0:
+            return False
+        _audit(conn, user_id, "api_key_revoked", {})
+        conn.commit()
+        return True
+    finally:
+        conn.close()
+
+
 def _audit(conn: sqlite3.Connection, user_id: str, action: str, details: dict[str, Any] | None = None) -> None:
     conn.execute(
         "INSERT INTO audit_log (id, user_id, action, timestamp, details) VALUES (?, ?, ?, ?, ?)",
@@ -295,3 +324,61 @@ def _audit(conn: sqlite3.Connection, user_id: str, action: str, details: dict[st
             json.dumps(details or {}),
         ),
     )
+
+
+# ---------------------------------------------------------------------------
+# Admin helpers (hidden admin page)
+# ---------------------------------------------------------------------------
+
+
+def list_users() -> list[dict[str, Any]]:
+    """Return all users without sensitive fields (api_key_hash, cookie)."""
+    init_db()
+    conn = _get_db()
+    try:
+        rows = conn.execute("SELECT id, username, created_at, revoked_at FROM users ORDER BY created_at").fetchall()
+        return [
+            {
+                "id": row["id"],
+                "username": row["username"],
+                "created_at": row["created_at"],
+                "revoked_at": row["revoked_at"],
+            }
+            for row in rows
+        ]
+    finally:
+        conn.close()
+
+
+def remove_user(user_id: str) -> bool:
+    """Remove a user and their audit log. Returns True if deleted."""
+    conn = _get_db()
+    try:
+        cur = conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        conn.commit()
+        return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
+def create_new_api_key(user_id: str) -> str | None:
+    """Generate a new API key for a user (revokes the old one).
+
+    Returns the plaintext key (shown once) or None if the user does not exist.
+    """
+    api_key = f"sk_coop_{secrets.token_urlsafe(32)}"
+    api_key_hash = _hash_api_key(api_key)
+    conn = _get_db()
+    try:
+        cur = conn.execute(
+            "UPDATE users SET api_key_hash = ?, revoked_at = NULL WHERE id = ?",
+            (api_key_hash, user_id),
+        )
+        conn.commit()
+        if cur.rowcount == 0:
+            return None
+        _audit(conn, user_id, "admin_key_reset", {})
+        conn.commit()
+        return api_key
+    finally:
+        conn.close()

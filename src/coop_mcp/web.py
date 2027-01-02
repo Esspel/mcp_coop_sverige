@@ -22,6 +22,7 @@ from .auth import (
     create_user,
     encrypt_cookie,
     find_user_by_api_key,
+    revoke_user_api_key,
 )
 
 # ---------------------------------------------------------------------------
@@ -306,6 +307,80 @@ _COOKIE_UPDATE_SUCCESS_HTML = """\
 </html>
 """
 
+_REVOKE_KEY_HTML = """\
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Återkalla API-nyckel – Coop MCP</title>
+<link rel="stylesheet" href="/theme.css">
+<style>
+  body { font-family: var(--cds-semantic-typography-body-font-family);
+         max-width: 480px; margin: 48px auto; padding: 0 16px; line-height: 1.5; }
+  h1 { color: var(--cds-semantic-color-background-brand-primary); margin-bottom: 8px; }
+  .lead { color: var(--cds-semantic-color-text-secondary); margin-bottom: 24px; }
+  label { display: block; margin: 18px 0 6px; font-weight: 600; font-size: 14px; }
+  input[type="text"] { width: 100%; padding: 10px 12px; border: 1px solid var(--cds-semantic-color-interactive-control-stroke);
+     border-radius: var(--cds-border-radius-xsm); font-size: 14px; box-sizing: border-box; }
+  button { margin-top: 26px; background: var(--cds-semantic-color-interactive-primary-background); color: var(--cds-semantic-color-interactive-primary-text); border: none;
+     padding: 12px 24px; border-radius: var(--cds-border-radius-xsm); font-size: 16px; font-weight: 600;
+     cursor: pointer; width: 100%; }
+  button:hover { background: var(--cds-semantic-color-background-brand-secondary); }
+  .warning { color: var(--cds-semantic-color-text-feedback-error); font-size: 13px; margin-top: 8px; }
+  .hint { font-size: 13px; color: var(--cds-semantic-color-text-secondary); margin-top: 4px; }
+  .btn { display: inline-block; margin-top: 24px; background: var(--cds-semantic-color-interactive-primary-background); color: var(--cds-semantic-color-interactive-primary-text);
+     border: none; padding: 12px 24px; border-radius: var(--cds-border-radius-xsm); font-size: 16px;
+     font-weight: 600; text-decoration: none; margin-right: 12px; }
+  .btn:hover { background: var(--cds-semantic-color-interactive-primary-background-hover); }
+  .btn-outline { background: transparent; color: var(--cds-semantic-color-text-feedback-error); border: 1px solid var(--cds-semantic-color-stroke-divider); }
+  .btn-outline:hover { background: var(--cds-semantic-color-background-subtle); }
+</style>
+</head>
+<body>
+<h1>Återkalla MCP-API-nyckel</h1>
+<p class="lead">Återkallar din personliga MCP-API-nyckel så den inte längre kan användas för autentisering.</p>
+<form method="post" id="revokeForm">
+  <input type="hidden" name="csrf_token" value="{csrf_token}">
+  <label for="api_key">Din MCP-API-nyckel</label>
+  <input type="text" id="api_key" name="api_key" required
+         placeholder="sk_coop_..." autocomplete="off">
+  <p class="warning">När nyckeln är återkallad kan den inte användas igen. Du måste skapa ett nytt konto för att få en ny nyckel.</p>
+  <button type="submit" id="submitBtn">Återkalla nyckel</button>
+</form>
+<a class="btn btn-outline" href="/">{arrow_left} Avbryt</a>
+</body>
+</html>
+"""
+
+_REVOKE_KEY_SUCCESS_HTML = """\
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nyckel återkallad – Coop MCP</title>
+<link rel="stylesheet" href="/theme.css">
+<style>
+  body { font-family: var(--cds-semantic-typography-body-font-family);
+         max-width: 480px; margin: 48px auto; padding: 0 16px; line-height: 1.5; }
+  h1 { color: var(--cds-semantic-color-background-brand-primary); }
+  .btn { display: inline-block; margin-top: 24px; background: var(--cds-semantic-color-interactive-primary-background); color: var(--cds-semantic-color-interactive-primary-text);
+     border: none; padding: 12px 24px; border-radius: var(--cds-border-radius-xsm); font-size: 16px;
+     font-weight: 600; text-decoration: none; margin-right: 12px; }
+  .btn:hover { background: var(--cds-semantic-color-interactive-primary-background-hover); }
+  .hint { font-size: 13px; color: var(--cds-semantic-color-text-secondary); margin-top: 16px; }
+</style>
+</head>
+<body>
+<h1>API-nyckel återkallad {check_icon}</h1>
+<p>Din MCP-API-nyckel har återkallats och kan inte längre användas för autentisering.</p>
+<p class="hint">Skapa ett nytt konto på <a href="/register">/register</a> om du behöver en ny nyckel.</p>
+<a class="btn" href="/">{arrow_left} Tillbaka</a>
+</body>
+</html>
+"""
+
 _LANDING_HTML = """\
 <!DOCTYPE html>
 <html lang="sv">
@@ -323,15 +398,29 @@ _LANDING_HTML = """\
      font-weight: 600; text-decoration: none; margin-right: 12px; }
   .btn:hover { background: var(--cds-semantic-color-interactive-primary-background-hover); }
   .hint { font-size: 13px; color: var(--cds-semantic-color-text-secondary); margin-top: 16px; }
+  .auth-box { background: var(--cds-semantic-color-background-subtle); border: 1px solid var(--cds-semantic-color-stroke-divider);
+     padding: 16px; border-radius: var(--cds-border-radius-xsm); margin-top: 24px; }
+  .auth-box h2 { margin-top: 0; font-size: 16px; color: var(--cds-semantic-color-text-primary); }
+  .auth-box ul { margin: 8px 0 0; padding-left: 20px; font-size: 13px; }
+  .auth-box li { margin-bottom: 6px; }
 </style>
 </head>
 <body>
 <h1>Coop MCP Server</h1>
 <p>Välkommen. Skapa ett konto för att få din personliga MCP-API-nyckel, anslut sedan
-din AI-klient till <code>/mcp</code> med header <code>MCP-API-Key: &lt;din-nyckel&gt;</code>.</p>
+din AI-klient till <code>/mcp</code>.</p>
 <a class="btn" href="/register">Skapa konto</a>
 <a class="btn" href="/update-cookie">Uppdatera cookie</a>
-<p class="hint">Alla MCP-anrop kräver giltig <code>MCP-API-Key</code>. Din Coop-cookie lagras krypterad och används endast för dina anrop.</p>
+<a class="btn" href="/revoke-key">Återkalla API-nyckel</a>
+<div class="auth-box">
+  <h2>Autentisering</h2>
+  <ul>
+    <li><strong>MCP-API-Key-header:</strong> Skicka <code>MCP-API-Key: sk_coop_...</code> som header på varje MCP-anrop.</li>
+    <li><strong>OAuth 2.0 Bearer:</strong> Använd <code>Authorization: Bearer sk_coop_...</code> — samma nyckel fungerar både som header och som Bearer-token.</li>
+    <li><strong>OAuth auktoriseringsserver:</strong> Registrera en klient på <code>/oauth/register</code> och kör auktoriseringskod-flödet på <code>/oauth/authorize</code>.</li>
+  </ul>
+  <p class="hint">Din Coop-cookie lagras krypterad och används endast för dina anrop. Alla MCP-anrop kräver giltig autentisering.</p>
+</div>
 </body>
 </html>
 """
@@ -348,6 +437,10 @@ def _render_register(csrf_token: str) -> str:
 
 def _render_update(csrf_token: str) -> str:
     return _render_template(_UPDATE_HTML).replace("{csrf_token}", csrf_token)
+
+
+def _render_revoke_key(csrf_token: str) -> str:
+    return _render_template(_REVOKE_KEY_HTML).replace("{csrf_token}", csrf_token)
 
 
 async def register_page(request: Request) -> Response:
@@ -436,7 +529,332 @@ async def update_cookie_submit(request: Request) -> Response:
     return _secure_headers(resp)
 
 
+async def revoke_key_page(request: Request) -> Response:
+    """GET /revoke-key — show the API key revocation form."""
+    token = _get_csrf_token(request)
+    resp = HTMLResponse(_render_revoke_key(token))
+    _set_csrf_cookie(request, resp, token)
+    return _secure_headers(resp)
+
+
+async def revoke_key_submit(request: Request) -> Response:
+    """POST /revoke-key — revoke the user's API key."""
+    client_ip = request.client.host if request.client else "unknown"
+    if not _check_rate_limit(client_ip):
+        return _secure_headers(JSONResponse(status_code=429, content={"error": "För många förfrågningar — försök igen senare"}))
+
+    form = await request.form()
+    csrf_form = str(form.get("csrf_token", ""))
+    if not _validate_csrf(request, csrf_form):
+        return _secure_headers(JSONResponse(status_code=403, content={"error": "Ogiltig CSRF-token"}))
+
+    api_key = str(form.get("api_key", "")).strip()
+    if not api_key:
+        return _secure_headers(JSONResponse(status_code=400, content={"error": "API-nyckel krävs"}))
+
+    user = find_user_by_api_key(api_key)
+    if user is None:
+        return _secure_headers(JSONResponse(status_code=401, content={"error": "Ogiltig API-nyckel"}))
+
+    if not revoke_user_api_key(user["id"]):
+        return _secure_headers(JSONResponse(status_code=400, content={"error": "Nyckeln är redan återkallad"}))
+
+    resp = HTMLResponse(_render_template(_REVOKE_KEY_SUCCESS_HTML))
+    return _secure_headers(resp)
+
+
 async def landing_page(request: Request) -> Response:
-    """GET / — landing page."""
     resp = HTMLResponse(_render_template(_LANDING_HTML))
+    return _secure_headers(resp)
+
+
+# ---------------------------------------------------------------------------
+# Hidden admin page (easter egg)
+# ---------------------------------------------------------------------------
+
+_ADMIN_HTML = """\
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Coop MCP – Admin</title>
+<link rel="stylesheet" href="/theme.css">
+<style>
+  body { font-family: var(--cds-semantic-typography-body-font-family);
+         max-width: 700px; margin: 48px auto; padding: 0 16px; line-height: 1.5; }
+  h1 { color: var(--cds-semantic-color-background-brand-primary); margin-bottom: 8px; }
+  .lead { color: var(--cds-semantic-color-text-secondary); margin-bottom: 24px; }
+  .hidden { display: none !important; }
+  .click-spot { position: fixed; top: 0; right: 0; width: 60px; height: 60px;
+                cursor: pointer; z-index: 9999; }
+  .click-spot:hover { outline: 2px solid var(--cds-semantic-color-interactive-primary-background); }
+  .click-count { position: fixed; top: 10px; right: 10px; font-size: 11px;
+                 color: var(--cds-semantic-color-text-secondary); z-index: 9998; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+           display: flex; align-items: center; justify-content: center;
+           z-index: 10000; }
+  .modal-content { background: var(--cds-semantic-color-background-elevated);
+                   padding: 32px; border-radius: var(--cds-border-radius-xsm);
+                   min-width: 320px; }
+  .modal-content h2 { margin-top: 0; }
+  .form-group { margin-bottom: 16px; }
+  label { display: block; margin-bottom: 6px; font-weight: 600; font-size: 14px; }
+  input[type="text"] { width: 100%; padding: 10px 12px; border: 1px solid var(--cds-semantic-color-interactive-control-stroke);
+     border-radius: var(--cds-border-radius-xsm); font-size: 14px; box-sizing: border-box; }
+  button { margin-top: 16px; background: var(--cds-semantic-color-interactive-primary-background);
+     color: var(--cds-semantic-color-interactive-primary-text); border: none;
+     padding: 10px 20px; border-radius: var(--cds-border-radius-xsm); font-size: 14px;
+     font-weight: 600; cursor: pointer; }
+  button:hover { background: var(--cds-semantic-color-background-brand-secondary); }
+  button.secondary { background: var(--cds-semantic-color-background-subtle);
+     color: var(--cds-semantic-color-text-primary); margin-left: 8px; }
+  button.secondary:hover { background: var(--cds-semantic-color-stroke-divider); }
+  button.danger { background: var(--cds-semantic-color-text-feedback-error); }
+  button.danger:hover { opacity: 0.9; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+  th, td { text-align: left; padding: 10px; border-bottom: 1px solid var(--cds-semantic-color-stroke-divider); }
+  th { font-size: 12px; text-transform: uppercase; color: var(--cds-semantic-color-text-secondary); }
+  tr:last-child td { border-bottom: none; }
+  .actions { display: flex; gap: 6px; }
+  .actions button { font-size: 12px; padding: 6px 12px; }
+  .key-box { background: var(--cds-semantic-color-background-subtle); border: 1px solid var(--cds-semantic-color-stroke-divider);
+     padding: 12px; border-radius: var(--cds-border-radius-xsm); margin-top: 8px; word-break: break-all; }
+  .key-box pre { margin: 4px 0 0; font-family: ui-monospace, SFMono-Regular, monospace;
+     font-size: 12px; background: var(--cds-semantic-color-background-elevated); padding: 8px;
+     border-radius: var(--cds-border-radius-xsm); border: 1px dashed var(--cds-semantic-color-stroke-strong);
+     overflow-wrap: break-word; }
+  .warning { color: var(--cds-semantic-color-text-feedback-error); font-size: 13px; margin-top: 8px; }
+  .success { color: var(--cds-semantic-color-text-feedback-success); font-size: 13px; margin-top: 8px; }
+  .empty { color: var(--cds-semantic-color-text-secondary); font-style: italic; }
+  .btn { display: inline-block; margin-top: 24px; background: var(--cds-semantic-color-interactive-primary-background);
+     color: var(--cds-semantic-color-interactive-primary-text); border: none;
+     padding: 12px 24px; border-radius: var(--cds-border-radius-xsm); font-size: 16px;
+     font-weight: 600; text-decoration: none; margin-right: 12px; }
+  .btn:hover { background: var(--cds-semantic-color-interactive-primary-background-hover); }
+</style>
+</head>
+<body>
+<h1>Coop MCP – Admin</h1>
+<p class="lead">Hantera användarkonton. Denna sida är dold tills koden från dockerloggen anges.</p>
+
+<div class="click-spot" id="clickSpot" title="Klicka 5 gånger för att låsa upp admin-läget"></div>
+<div class="click-count" id="clickCount">Klick: 0 / 5</div>
+
+<!-- Code entry modal -->
+<div class="modal hidden" id="codeModal">
+  <div class="modal-content">
+    <h2>Ange admin-kod</h2>
+    <p>Koden finns i dockerloggen (sök efter "generated hidden admin code").</p>
+    <div class="form-group">
+      <label for="adminCode">Admin-kod</label>
+      <input type="text" id="adminCode" placeholder="t.ex. abc123def456">
+    </div>
+    <div class="actions">
+      <button id="unlockBtn">Lås upp</button>
+      <button class="secondary" id="cancelBtn">Avbryt</button>
+    </div>
+    <div id="codeError" class="warning hidden">Felaktig kod, försök igen.</div>
+  </div>
+</div>
+
+<!-- Admin panel -->
+<div class="hidden" id="adminPanel">
+  <div class="actions" style="margin-bottom: 16px;">
+    <button class="secondary" id="refreshBtn">Uppdatera</button>
+    <a class="btn" href="/">Tillbaka till startsidan</a>
+  </div>
+  <table id="usersTable">
+    <thead>
+      <tr><th>Användarnamn</th><th>Skapad</th><th>Status</th><th>Åtgärder</th></tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+  <p id="noUsers" class="empty hidden">Inga användare hittades.</p>
+</div>
+
+<a class="btn" href="/">{arrow_left} Tillbaka</a>
+
+<script>
+(function() {
+  var clickCount = 0;
+  var clickSpot = document.getElementById('clickSpot');
+  var clickCountEl = document.getElementById('clickCount');
+  var codeModal = document.getElementById('codeModal');
+  var adminPanel = document.getElementById('adminPanel');
+  var adminCode = null;
+
+  clickSpot.addEventListener('click', function(e) {
+    e.preventDefault();
+    clickCount++;
+    clickCountEl.textContent = 'Klick: ' + clickCount + ' / 5';
+    if (clickCount >= 5) {
+      clickSpot.style.display = 'none';
+      clickCountEl.style.display = 'none';
+      codeModal.classList.remove('hidden');
+    }
+  });
+
+  document.getElementById('cancelBtn').addEventListener('click', function() {
+    codeModal.classList.add('hidden');
+    clickSpot.style.display = '';
+    clickCountEl.style.display = '';
+    clickCount = 0;
+    clickCountEl.textContent = 'Klick: 0 / 5';
+  });
+
+  document.getElementById('unlockBtn').addEventListener('click', async function() {
+    var code = document.getElementById('adminCode').value.trim();
+    if (!code) return;
+    var btn = document.getElementById('unlockBtn');
+    btn.disabled = true;
+    btn.textContent = 'Verifierar...';
+    try {
+      var resp = await fetch('/admin/verify', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({code: code})
+      });
+      if (resp.ok) {
+        adminCode = code;
+        codeModal.classList.add('hidden');
+        adminPanel.classList.remove('hidden');
+        loadUsers();
+      } else {
+        document.getElementById('codeError').classList.remove('hidden');
+      }
+    } catch (err) {
+      document.getElementById('codeError').classList.remove('hidden');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Lås upp';
+    }
+  });
+
+  document.getElementById('refreshBtn').addEventListener('click', loadUsers);
+
+  async function loadUsers() {
+    var tbody = document.querySelector('#usersTable tbody');
+    tbody.innerHTML = '';
+    document.getElementById('noUsers').classList.add('hidden');
+    try {
+      var resp = await fetch('/admin/api/users', {
+        headers: {'X-Admin-Code': adminCode}
+      });
+      if (!resp.ok) throw new Error('Kunde inte hämta användare');
+      var users = await resp.json();
+      if (!users || users.length === 0) {
+        document.getElementById('noUsers').classList.remove('hidden');
+        return;
+      }
+      users.forEach(function(user) {
+        var tr = document.createElement('tr');
+        var revoked = user.revoked_at ? 'Återkallad' : 'Aktiv';
+        var revokedClass = user.revoked_at ? ' style="color:var(--cds-semantic-color-text-feedback-error)"' : '';
+        tr.innerHTML =
+          '<td>' + escapeHtml(user.username) + '</td>' +
+          '<td>' + escapeHtml(user.created_at) + '</td>' +
+          '<td' + revokedClass + '>' + revoked + '</td>' +
+          '<td><div class="actions">' +
+          '<button class="danger" onclick="revokeKey(\'' + escapeHtml(user.id) + '\')">Återkalla nyckel</button> ' +
+          '<button onclick="createKey(\'' + escapeHtml(user.id) + '\')">Ny nyckel</button> ' +
+          '<button class="danger" onclick="removeUser(\'' + escapeHtml(user.id) + '\', \'' + escapeHtml(user.username) + '\')">Ta bort användare</button>' +
+          '</div></td>';
+        tbody.appendChild(tr);
+      });
+    } catch (err) {
+      tbody.innerHTML = '<tr><td colspan="4" class="warning">Fel: ' + escapeHtml(err.message) + '</td></tr>';
+    }
+  }
+
+  async function revokeKey(userId) {
+    if (!confirm('Återkalla API-nyckeln för denna användare?')) return;
+    try {
+      var resp = await fetch('/admin/api/revoke-key/' + encodeURIComponent(userId), {
+        method: 'POST',
+        headers: {'X-Admin-Code': adminCode}
+      });
+      if (resp.ok) {
+        showMessage('Nyckel återkallad.', 'success');
+        loadUsers();
+      } else {
+        showMessage('Kunde inte återkalla nyckeln.', 'warning');
+      }
+    } catch (err) {
+      showMessage('Fel: ' + escapeHtml(err.message), 'warning');
+    }
+  }
+
+  async function createKey(userId) {
+    if (!confirm('Skapa en ny API-nyckel för denna användare? Den gamla ogiltigförklaras.')) return;
+    try {
+      var resp = await fetch('/admin/api/create-key/' + encodeURIComponent(userId), {
+        method: 'POST',
+        headers: {'X-Admin-Code': adminCode}
+      });
+      if (resp.ok) {
+        var data = await resp.json();
+        showMessage('Ny nyckel skapad: ' + data.api_key, 'success');
+        loadUsers();
+      } else {
+        showMessage('Kunde inte skapa ny nyckel.', 'warning');
+      }
+    } catch (err) {
+      showMessage('Fel: ' + escapeHtml(err.message), 'warning');
+    }
+  }
+
+  async function removeUser(userId, userName) {
+    if (!confirm('Ta bort användare "' + userName + '" permanent? Detta kan inte ångras.')) return;
+    try {
+      var resp = await fetch('/admin/api/remove-user/' + encodeURIComponent(userId), {
+        method: 'POST',
+        headers: {'X-Admin-Code': adminCode}
+      });
+      if (resp.ok) {
+        showMessage('Användare borttagen.', 'success');
+        loadUsers();
+      } else {
+        showMessage('Kunde inte ta bort användare.', 'warning');
+      }
+    } catch (err) {
+      showMessage('Fel: ' + escapeHtml(err.message), 'warning');
+    }
+  }
+
+  function showMessage(msg, type) {
+    var existing = document.getElementById('adminMsg');
+    if (existing) existing.remove();
+    var div = document.createElement('div');
+    div.id = 'adminMsg';
+    div.className = type === 'success' ? 'success' : 'warning';
+    div.textContent = msg;
+    var panel = document.getElementById('adminPanel');
+    panel.insertBefore(div, panel.firstChild);
+    setTimeout(function() { div.remove(); }, 5000);
+  }
+
+  function escapeHtml(text) {
+    var div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+})();
+</script>
+</body>
+</html>
+"""
+
+
+async def admin_page(request: Request) -> Response:
+    """GET /admin — hidden admin page (easter egg).
+
+    The page is self-contained: click the top-right corner 5 times to reveal
+    a code entry modal. The admin code is logged to stdout at startup
+    (look for "generated hidden admin code" in docker logs). After entering
+    the correct code, the admin panel shows all users with options to revoke
+    keys, create new keys, or remove users.
+    """
+    resp = HTMLResponse(_render_template(_ADMIN_HTML).replace("{arrow_left}", _icon("ArrowLeft")))
     return _secure_headers(resp)
