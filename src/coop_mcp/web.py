@@ -404,8 +404,8 @@ _LANDING_HTML = """\
   .auth-box ul { margin: 8px 0 0; padding-left: 20px; font-size: 13px; }
   .auth-box li { margin-bottom: 6px; }
   /* Hidden admin easter-egg trigger: totally invisible, top-right corner.
-     Click 5 times to go to /admin. */
-  .click-spot { position: fixed; top: 0; right: 0; width: 1px; height: 1px;
+     Click 5 times to go to /admin. Bigger hit area so it's easy to click. */
+  .click-spot { position: fixed; top: 0; right: 0; width: 60px; height: 60px;
                 cursor: pointer; z-index: 9999; opacity: 0; }
 </style>
 </head>
