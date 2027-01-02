@@ -37,12 +37,8 @@ if TYPE_CHECKING:
 # ContextVars — per-request user/client isolation (async-safe, no cross-talk)
 # ---------------------------------------------------------------------------
 
-_current_user: contextvars.ContextVar[dict | None] = contextvars.ContextVar(
-    "current_user", default=None
-)
-_current_client: contextvars.ContextVar["CoopAsyncClient | None"] = (
-    contextvars.ContextVar("current_client", default=None)
-)
+_current_user: contextvars.ContextVar[dict | None] = contextvars.ContextVar("current_user", default=None)
+_current_client: contextvars.ContextVar["CoopAsyncClient | None"] = contextvars.ContextVar("current_client", default=None)
 
 
 def get_current_user() -> dict | None:
@@ -154,11 +150,7 @@ def _verify_api_key(key: str, expected_hash: str) -> bool:
 
 def _fernet() -> Fernet:
     if not ENCRYPTION_KEY:
-        raise RuntimeError(
-            "COOP_ENCRYPTION_KEY is not set — required for encrypted cookie storage. "
-            "Generate one: python -c \"from cryptography.fernet import Fernet; "
-            "print(Fernet.generate_key().decode())\""
-        )
+        raise RuntimeError('COOP_ENCRYPTION_KEY is not set — required for encrypted cookie storage. Generate one: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"')
     key = ENCRYPTION_KEY.encode("ascii") if isinstance(ENCRYPTION_KEY, str) else ENCRYPTION_KEY
     return Fernet(key)
 
@@ -201,8 +193,7 @@ def create_user(username: str, coop_cookie: str = "") -> tuple[str, str]:
     conn = _get_db()
     try:
         conn.execute(
-            "INSERT INTO users (id, username, api_key_hash, coop_cookie_encrypted, created_at) "
-            "VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO users (id, username, api_key_hash, coop_cookie_encrypted, created_at) VALUES (?, ?, ?, ?, ?)",
             (user_id, username, api_key_hash, cookie_enc, now),
         )
         conn.commit()
@@ -213,14 +204,39 @@ def create_user(username: str, coop_cookie: str = "") -> tuple[str, str]:
     return user_id, api_key
 
 
+def find_user_by_oauth_sub(sub: str) -> dict | None:
+    """Look up a user by OAuth subject identifier (matched against username).
+
+    Returns user dict or None. Used when authenticating via OAuth Bearer
+    token — the introspection response's username/sub must match a registered
+    user's username.
+    """
+    init_db()
+    conn = _get_db()
+    try:
+        row = conn.execute(
+            "SELECT id, username, api_key_hash, coop_cookie_encrypted, created_at FROM users WHERE username = ?",
+            (sub,),
+        ).fetchone()
+        if not row:
+            return None
+        return {
+            "id": row["id"],
+            "username": row["username"],
+            "api_key_hash": row["api_key_hash"],
+            "coop_cookie_encrypted": row["coop_cookie_encrypted"],
+            "created_at": row["created_at"],
+        }
+    finally:
+        conn.close()
+
+
 def find_user_by_api_key(api_key: str) -> dict | None:
     """Look up a user by API key. Returns user dict or None (Authentication)."""
     init_db()
     conn = _get_db()
     try:
-        rows = conn.execute(
-            "SELECT id, username, api_key_hash, coop_cookie_encrypted, created_at FROM users"
-        ).fetchall()
+        rows = conn.execute("SELECT id, username, api_key_hash, coop_cookie_encrypted, created_at FROM users").fetchall()
         for row in rows:
             if _verify_api_key(api_key, row["api_key_hash"]):
                 return {
@@ -239,9 +255,7 @@ def get_user_cookie(user_id: str) -> str:
     """Return the decrypted Coop cookie for a user (only within that user's request)."""
     conn = _get_db()
     try:
-        row = conn.execute(
-            "SELECT coop_cookie_encrypted FROM users WHERE id = ?", (user_id,)
-        ).fetchone()
+        row = conn.execute("SELECT coop_cookie_encrypted FROM users WHERE id = ?", (user_id,)).fetchone()
         if not row:
             return ""
         return decrypt_cookie(row["coop_cookie_encrypted"])
@@ -270,9 +284,7 @@ def update_user_cookie(user_id: str, new_cookie: str) -> bool:
         conn.close()
 
 
-def _audit(
-    conn: sqlite3.Connection, user_id: str, action: str, details: dict[str, Any] | None = None
-) -> None:
+def _audit(conn: sqlite3.Connection, user_id: str, action: str, details: dict[str, Any] | None = None) -> None:
     conn.execute(
         "INSERT INTO audit_log (id, user_id, action, timestamp, details) VALUES (?, ?, ?, ?, ?)",
         (

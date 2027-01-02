@@ -29,6 +29,7 @@ from starlette.responses import JSONResponse, Response
 
 from .auth import (
     find_user_by_api_key,
+    find_user_by_oauth_sub,
     get_user_cookie,
     reset_current_client,
     reset_current_user,
@@ -37,6 +38,7 @@ from .auth import (
 )
 from .config import ALLOWED_COOP_DOMAINS, HEALTH_PATH, MCP_API_KEY_HEADER
 from .coop_api import CoopAsyncClient
+from .oauth import introspect_token, oauth_user_claim
 
 API_KEY_HEADER = MCP_API_KEY_HEADER
 
@@ -84,9 +86,7 @@ def require_user_auth_for_path(protected_path: str) -> type[BaseHTTPMiddleware]:
     protected = _norm(protected_path)
 
     class _UserAuthMiddleware(BaseHTTPMiddleware):
-        async def dispatch(
-            self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
-        ) -> Response:
+        async def dispatch(self, request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
             path = _norm(request.url.path)
 
             # Exempt paths stay open (healthcheck, static UI assets).
@@ -100,10 +100,24 @@ def require_user_auth_for_path(protected_path: str) -> type[BaseHTTPMiddleware]:
                     return _rate_limited()
 
                 given = request.headers.get(API_KEY_HEADER, "")
-                if not given:
-                    return _unauthorized("MCP-API-Key header required")
-
-                user = find_user_by_api_key(given)
+                user = None
+                if given:
+                    user = find_user_by_api_key(given)
+                if user is None:
+                    # Fall back to OAuth 2.0 Bearer token (Authorization: Bearer <token>).
+                    # The same key value works either as MCP-API-Key or as a Bearer token.
+                    auth_header = request.headers.get("Authorization", "")
+                    if auth_header.startswith("Bearer "):
+                        token = auth_header[7:].strip()
+                        # Try OAuth introspection first (if configured).
+                        introspection = await introspect_token(token)
+                        if introspection is not None:
+                            sub = oauth_user_claim(introspection)
+                            if sub:
+                                user = find_user_by_oauth_sub(sub)
+                        # If OAuth didn't resolve it, treat the token itself as an API key.
+                        if user is None:
+                            user = find_user_by_api_key(token)
                 if user is None:
                     return _unauthorized()
 

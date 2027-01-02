@@ -21,7 +21,7 @@ Unlike the previous version, **there is no shared `COOP_SESSION_COOKIE` or singl
 
 Security model (Authentication • Authorization • Accounting; Confidentiality • Integrity • Availability):
 
-- **Authentication:** every MCP request must send header `MCP-API-Key: <your-key>` — wrong or missing key → `401`.
+- **Authentication:** every MCP request must send either header `MCP-API-Key: <your-key>` or `Authorization: Bearer <token>` — wrong or missing credentials → `401`. The same personal key works both ways (as `MCP-API-Key` or as a Bearer token). When `OAUTH_INTROSPECTION_URL` is set, Bearer tokens are additionally validated via OAuth introspection (RFC 7662) and the token's `username`/`sub` must match a registered user.
 - **Authorization:** your key is PBKDF2-hashed and looked up against your account; only your decrypted Coop cookie is used for Coop API calls. User A can never send User B's cookie to Coop.
 - **Confidentiality:** your Coop cookie is **Fernet-encrypted at rest** (`COOP_ENCRYPTION_KEY`) — plaintext exists only in memory during a single request, never in the database.
 - **Integrity:** all secret comparisons use `secrets.compare_digest` (constant-time).
@@ -47,6 +47,22 @@ Add to your MCP client config (e.g. Cursor, Claude Desktop via `mcp-remote`):
       "url": "http://localhost:8001/mcp",
       "headers": {
         "MCP-API-Key": "sk_coop_din_personliga_nyckel"
+      }
+    }
+  }
+}
+```
+
+Alternatively, authenticate with a Bearer token:
+
+```json
+{
+  "mcpServers": {
+    "coop-sverige": {
+      "type": "http",
+      "url": "http://localhost:8001/mcp",
+      "headers": {
+        "Authorization": "Bearer sk_coop_din_personliga_nyckel"
       }
     }
   }
@@ -126,6 +142,9 @@ Server runs on `0.0.0.0:8000` with MCP endpoint at `/mcp`. Use stdio when Glama'
 | `MCP_HOST` | Server host (default: `0.0.0.0`) | No |
 | `MCP_PORT` | Server port (default: `8000`) | No |
 | `MCP_API_PATH` | MCP endpoint path (default: `/mcp`) | No |
+| `OAUTH_INTROSPECTION_URL` | OAuth 2.0 introspection endpoint (RFC 7662) for Bearer token validation | No |
+| `OAUTH_CLIENT_ID` | OAuth client ID for introspection auth | No |
+| `OAUTH_CLIENT_SECRET` | OAuth client secret for introspection auth | No |
 
 **Note:** Coop subscription keys are handled internally by the `coop-api` library based on the API endpoint being called. No `COOP_SUBSCRIPTION_KEY` configuration is needed.
 

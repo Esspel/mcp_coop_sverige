@@ -79,6 +79,17 @@ USERS_DB_PATH = str(Path.home() / ".coop_mcp" / "users.db")
 #   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ENCRYPTION_KEY: str | None = os.environ.get("COOP_ENCRYPTION_KEY") or None
 
+# ---------------------------------------------------------------------------
+# OAuth 2.0 Bearer token authentication (alternative to MCP-API-Key).
+# When OAUTH_INTROSPECTION_URL is set, clients may authenticate with
+# ``Authorization: Bearer <token>`` instead of ``MCP-API-Key: <key>``.
+# Tokens are validated via OAuth introspection (RFC 7662). The introspection
+# response's ``username`` (or ``sub``) must match an existing registered user.
+# ---------------------------------------------------------------------------
+OAUTH_INTROSPECTION_URL: str | None = os.environ.get("OAUTH_INTROSPECTION_URL") or None
+OAUTH_CLIENT_ID: str | None = os.environ.get("OAUTH_CLIENT_ID") or None
+OAUTH_CLIENT_SECRET: str | None = os.environ.get("OAUTH_CLIENT_SECRET") or None
+
 
 @dataclass(frozen=True)
 class Config:
