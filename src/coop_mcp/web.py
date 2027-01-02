@@ -826,7 +826,14 @@ _ADMIN_HTML = """\
     div.className = type === 'success' ? 'success' : 'warning';
     div.textContent = msg;
     var panel = document.getElementById('adminPanel');
-    if (panel) panel.insertBefore(div, panel.firstChild);
+    if (panel) {
+      try {
+        panel.insertBefore(div, panel.firstChild);
+      } catch (e) {
+        // Fallback: append to panel if insertBefore fails
+        try { panel.appendChild(div); } catch (_) {}
+      }
+    }
     setTimeout(function() { div.remove(); }, 5000);
   }
 
