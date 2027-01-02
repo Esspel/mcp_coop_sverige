@@ -58,9 +58,9 @@ def build_app() -> Starlette:
     global admin_code
     admin_code = ADMIN_CODE or secrets.token_urlsafe(16)
     if not ADMIN_CODE:
-        logger.info(f"ADMIN_CODE not set — generated hidden admin code: {admin_code}")
+        print(f"ADMIN_CODE not set — generated hidden admin code: {admin_code}", flush=True)
     else:
-        logger.info("ADMIN_CODE set from environment — hidden admin page enabled")
+        print("ADMIN_CODE set from environment — hidden admin page enabled", flush=True)
 
     # FastMCP's http_app creates a Starlette app with the MCP endpoint.
     # DNS rebinding protection disabled: LAN service reached through Docker

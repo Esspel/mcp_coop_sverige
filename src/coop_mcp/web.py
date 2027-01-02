@@ -587,8 +587,11 @@ _ADMIN_HTML = """\
   .lead { color: var(--cds-semantic-color-text-secondary); margin-bottom: 24px; }
   .hidden { display: none !important; }
   .click-spot { position: fixed; top: 0; right: 0; width: 60px; height: 60px;
-                cursor: pointer; z-index: 9999; }
-  .click-spot:hover { outline: 2px solid var(--cds-semantic-color-interactive-primary-background); }
+                cursor: pointer; z-index: 9999;
+                background: var(--cds-semantic-color-interactive-primary-background);
+                border: 2px solid var(--cds-semantic-color-interactive-primary-text);
+                border-radius: 0 0 0 8px; }
+  .click-spot:hover { background: var(--cds-semantic-color-interactive-primary-background-hover); }
   .click-count { position: fixed; top: 10px; right: 10px; font-size: 11px;
                  color: var(--cds-semantic-color-text-secondary); z-index: 9998; }
   .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.5);
