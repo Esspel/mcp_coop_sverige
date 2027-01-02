@@ -692,6 +692,9 @@ _ADMIN_HTML = """\
   var adminPanel = document.getElementById('adminPanel');
   var adminCode = null;
 
+  // Show the code entry modal on page load so users can enter the admin code.
+  codeModal.classList.remove('hidden');
+
   document.getElementById('cancelBtn').addEventListener('click', function() {
     codeModal.classList.add('hidden');
   });
@@ -823,7 +826,7 @@ _ADMIN_HTML = """\
     div.className = type === 'success' ? 'success' : 'warning';
     div.textContent = msg;
     var panel = document.getElementById('adminPanel');
-    panel.insertBefore(div, panel.firstChild);
+    if (panel) panel.insertBefore(div, panel.firstChild);
     setTimeout(function() { div.remove(); }, 5000);
   }
 

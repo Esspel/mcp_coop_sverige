@@ -179,6 +179,20 @@ def build_app() -> Starlette:
     if font_path.exists():
         app.routes.append(Route("/assets/CoopSansVariableVF.woff2", coop_font, methods=["GET"]))
 
+    # Tailwind CSS entrypoints referenced by the built UI. Serve them with the
+    # correct stylesheet MIME type so browsers don't reject them as text/plain
+    # (404 fallback). Content is empty — the UI's own theme.css provides the
+    # actual styles — but the correct content type prevents the strict-MIME
+    # stylesheet rejection error.
+    async def tw_animate_css(request: Request) -> Response:
+        return Response(content="", media_type="text/css")
+
+    async def tailwind_css(request: Request) -> Response:
+        return Response(content="", media_type="text/css")
+
+    app.routes.append(Route("/tw-animate-css", tw_animate_css, methods=["GET"]))
+    app.routes.append(Route("/tailwindcss", tailwind_css, methods=["GET"]))
+
     # Favicon: browsers request /favicon.ico on every page load. Return 204
     # to silence 404 noise in logs and console.
     async def favicon(request: Request) -> Response:
