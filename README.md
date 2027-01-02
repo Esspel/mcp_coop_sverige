@@ -106,10 +106,16 @@ python -m mypy src/
 ### Run Server Locally
 
 ```bash
+# Existing HTTP (Streamable HTTP) deployment
 python -m coop_mcp
+
+# Glama stdio deployment (native stdio protocol)
+python -m coop_mcp.stdio
 ```
 
-Server runs on `0.0.0.0:8000` with MCP endpoint at `/mcp`.
+Server runs on `0.0.0.0:8000` with MCP endpoint at `/mcp`. Use stdio when Glama's Docker expects the native stdio transport.
+
+## Configuration
 
 ## Configuration
 
