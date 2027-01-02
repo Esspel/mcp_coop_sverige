@@ -586,16 +586,19 @@ _ADMIN_HTML = """\
   h1 { color: var(--cds-semantic-color-background-brand-primary); margin-bottom: 8px; }
   .lead { color: var(--cds-semantic-color-text-secondary); margin-bottom: 24px; }
   .hidden { display: none !important; }
-  .click-spot { position: fixed; top: 0; right: 0; width: 60px; height: 60px;
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(230,81,0,0.7); } 70% { box-shadow: 0 0 0 12px rgba(230,81,0,0); } 100% { box-shadow: 0 0 0 0 rgba(230,81,0,0); } }
+  .click-spot { position: fixed; top: 0; right: 0; width: 80px; height: 80px;
                 cursor: pointer; z-index: 9999;
                 background: #ff9800;
-                border: 3px solid #e65100;
-                border-radius: 0 0 0 8px;
-                opacity: 0.9; }
-  .click-spot:hover { background: #fb8c00; opacity: 1; }
-  .click-spot::after { content: "•"; position: absolute; top: 50%; left: 50%;
-                       transform: translate(-50%, -50%); font-size: 24px;
-                       color: #e65100; font-weight: bold; pointer-events: none; }
+                border: 4px solid #e65100;
+                border-radius: 0 0 0 10px;
+                opacity: 1;
+                animation: pulse 2s infinite;
+                box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
+  .click-spot:hover { background: #fb8c00; opacity: 1; animation-play-state: paused; }
+  .click-spot::after { content: "🔧"; position: absolute; top: 50%; left: 50%;
+                       transform: translate(-50%, -50%); font-size: 32px;
+                       pointer-events: none; }
   .click-count { position: fixed; top: 10px; right: 10px; font-size: 11px;
                  color: #e65100; z-index: 9998;
                  background: rgba(255,152,0,0.15); padding: 4px 8px;
