@@ -9,7 +9,7 @@ from pathlib import Path
 
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import FileResponse, JSONResponse
+from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 from starlette.staticfiles import StaticFiles
 
@@ -178,6 +178,13 @@ def build_app() -> Starlette:
         app.routes.append(Route("/cds-tokens.css", tokens_css, methods=["GET"]))
     if font_path.exists():
         app.routes.append(Route("/assets/CoopSansVariableVF.woff2", coop_font, methods=["GET"]))
+
+    # Favicon: browsers request /favicon.ico on every page load. Return 204
+    # to silence 404 noise in logs and console.
+    async def favicon(request: Request) -> Response:
+        return Response(status_code=204)
+
+    app.routes.append(Route("/favicon.ico", favicon, methods=["GET"]))
 
     return app
 

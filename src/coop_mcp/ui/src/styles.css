@@ -1,5 +1,7 @@
-@import "tailwindcss";
-@import "tw-animate-css";
+/* @import "tailwindcss" and @import "tw-animate-css" require PostCSS
+   processing (via @tailwindcss/postcss) and are resolved at build time.
+   Served raw here they would cause the browser to fetch /tailwindcss and
+   /tw-animate-css as URLs, resulting in 404/text-plain errors. */
 @import "./cds-tokens.css";
 @source "../src";
 
