@@ -144,71 +144,33 @@ All MCP tools exposed by the server:
 | `get_recipe_categories` | Retrieves recipe categories with optional scope (list/tree) and specific category ID |
 | `get_recipe_filters` | Get available recipe filter values |
 | `get_loyalty_summary` | Combined balance and tier info |
-| `get_loyalty_bonus_levels` | Get bonus-progress levels |
 | `get_shopping_lists` | Returns all shopping lists (regular + smart) |
-| `execute_shopping_list_actions` | Execute multiple shopping list actions at once |
 | `activate_offer` | Activates a personal or store offer |
-| `get_favorite_stores` | Get user favorite stores |
-| `get_stores_by_coordinates` | Find stores near coordinates |
-| `get_store_info` | Get detailed store information |
-| `get_sorting_groups` | Get store sorting groups with deals |
-| `global_search` | Search products, stores, recipes, articles, pointshop |
-| `get_purchase_history` | Get purchase history |
-| `get_household` | Get household data |
-| `get_associations` | Get associations |
-| `get_eligible_for_points` | Get eligible-for-points info |
-| `get_consumption` | Get consumption |
-| `get_voucher_details` | Get voucher details |
-| `get_point_withdrawals` | Get point withdrawals |
-| `add_household_member` | Add household member |
-| `get_favorite_products` | Get favorite products |
-| `add_favorite_product` | Add favorite product |
-| `remove_favorite_product` | Remove favorite product |
-| `get_customer_data` | Get customer data |
-| `get_smart_shopping_list` | Get a smart shopping list |
-| `get_suggested_list` | Get suggested list |
-| `save_suggested_list` | Save suggested list |
-| `search_ingredients` | Search ingredients |
-| `get_grouped_recommendations` | Get grouped recommendations |
-| `add_recipe_to_smart_list` | Add recipe to smart list |
-| `add_recipe_to_shopping_list` | Add recipe ingredients to a regular list |
-| `remove_recipe_from_smart_list` | Remove recipe from smart list |
-| `get_stores_by_ids` | Get stores by IDs |
-| `add_favorite_store` | Add favorite store |
-| `remove_favorite_store` | Remove favorite store |
-| `get_store_sub_pages` | Get store sub-pages |
-| `get_store_campaign_page` | Get store campaign page |
-| `search_products` | Search products |
-| `search_stores_query` | Search stores by query |
-| `search_entities` | Search entities |
-| `search_entities_by_id` | Search entities by ID |
-| `search_pointshop_by_id` | Search pointshop by ID |
-| `search_pointshop` | Search pointshop |
-| `autocomplete` | Autocomplete entities |
+| `get_associations` | Get user's Coop associations (memberships) |
+| `get_voucher_details` | Get voucher/offer details by voucher code |
+| `get_article_sustainability` | Get article sustainability info |
+| `get_product_promotions` | Get product promotions |
 | `get_related_products` | Get related products |
 | `get_related_products_multiple` | Get multiple related products |
-| `get_product_promotions` | Get product promotions |
-| `get_popular_recommendations` | Get popular recommendations |
-| `get_basket_recommendations` | Get basket recommendations |
-| `get_complementary_recommendations` | Get complementary recommendations |
-| `get_recent_recommendations` | Get recent recommendations |
-| `get_recent_recipe_recommendations` | Get recent recipe recommendations |
-| `get_article_sustainability` | Get article sustainability info |
-| `get_recipe_rating` | Get recipe rating |
-| `get_my_recipe_rating` | Get my recipe rating |
-| `rate_recipe` | Rate a recipe |
-| `get_recipe_comments` | Get recipe comments |
-| `save_recipe_comment` | Save recipe comment |
-| `update_recipe_comment` | Update an existing recipe comment |
-| `delete_recipe_comment` | Delete a recipe comment |
-| `get_favorite_recipes` | Get favorite recipes |
-| `add_favorite_recipe` | Save a recipe to favorites |
-| `remove_favorite_recipe` | Remove favorite recipe |
+| `get_store_campaign_page` | Get store campaign page |
+| `search_ingredients` | Search ingredients |
 | `search_recipes_by_ean` | Search recipes by EAN |
+| `autocomplete` | Autocomplete entities |
+| `manage_recipe_comment` | Manage recipe comments: get/save/update/delete |
+| `manage_favorite_recipe` | Manage favorite recipes: get/add/remove |
+| `manage_favorite_store` | Manage favorite stores: get/add/remove |
+| `manage_favorite_product` | Manage favorite products: get/add/remove |
+| `get_recommendations` | Get product recommendations (grouped/popular/basket/complementary/recent/recent_recipe) |
+| `manage_recipe_rating` | Manage recipe ratings: get/my/rate |
+| `manage_recipe_in_list` | Manage recipes in shopping lists: add_to_smart/add_to_regular/remove_from_smart |
+| `search` | Search Coop entities: products/stores/entities/entities_by_id/pointshop_by_id/pointshop |
+| `get_store` | Get store information: info/coordinates/sorting_groups/by_ids/sub_pages |
+| `manage_suggested_list` | Manage suggested shopping list: get/save |
+| `manage_household` | Manage household: get/add member |
 | `get_user_profile` | Retrieves current user's profile data |
 | `update_user_profile` | Modifies user profile |
 | `get_points_transactions` | Unified transaction history |
-| `get_loyalty_details` | Includes points matrix, expiring points, and monthly earnings |
+| `get_loyalty_details` | Includes points matrix, expiring points, monthly earnings, bonus levels, eligible-for-points, consumption |
 | `manage_shopping_list` | Unified CRUD for shopping lists (create/delete/rename) |
 | `manage_list_item` | Handles items across list types (add/update/delete/toggle) |
 | `get_offers` | Combined personal and store offers |
