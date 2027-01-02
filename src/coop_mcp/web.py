@@ -588,12 +588,18 @@ _ADMIN_HTML = """\
   .hidden { display: none !important; }
   .click-spot { position: fixed; top: 0; right: 0; width: 60px; height: 60px;
                 cursor: pointer; z-index: 9999;
-                background: var(--cds-semantic-color-interactive-primary-background);
-                border: 2px solid var(--cds-semantic-color-interactive-primary-text);
-                border-radius: 0 0 0 8px; }
-  .click-spot:hover { background: var(--cds-semantic-color-interactive-primary-background-hover); }
+                background: #ff9800;
+                border: 3px solid #e65100;
+                border-radius: 0 0 0 8px;
+                opacity: 0.9; }
+  .click-spot:hover { background: #fb8c00; opacity: 1; }
+  .click-spot::after { content: "•"; position: absolute; top: 50%; left: 50%;
+                       transform: translate(-50%, -50%); font-size: 24px;
+                       color: #e65100; font-weight: bold; pointer-events: none; }
   .click-count { position: fixed; top: 10px; right: 10px; font-size: 11px;
-                 color: var(--cds-semantic-color-text-secondary); z-index: 9998; }
+                 color: #e65100; z-index: 9998;
+                 background: rgba(255,152,0,0.15); padding: 4px 8px;
+                 border-radius: 4px; border: 1px solid #ff9800; }
   .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.5);
            display: flex; align-items: center; justify-content: center;
            z-index: 10000; }
