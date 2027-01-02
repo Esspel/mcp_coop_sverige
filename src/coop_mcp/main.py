@@ -8,12 +8,13 @@ from pathlib import Path
 
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import FileResponse
+from starlette.responses import FileResponse, JSONResponse
 from starlette.routing import Route
 from starlette.staticfiles import StaticFiles
 
 from .config import load_config
 from .mcp_server import mcp
+from .oauth_server import oauth_routes
 from .web import landing_page, register_page, register_submit, update_cookie_page, update_cookie_submit
 
 logger = logging.getLogger("coop_mcp")
@@ -47,6 +48,24 @@ def build_app() -> Starlette:
     app.routes.append(Route("/update-cookie", update_cookie_page, methods=["GET"]))
     app.routes.append(Route("/update-cookie", update_cookie_submit, methods=["POST"]))
 
+    # OAuth 2.0 Authorization Server routes (RFC 6749, RFC 7636, RFC 8414,
+    # OpenID Connect Discovery). These are exempt from the auth middleware
+    # which only protects the MCP path (cfg.api_path).
+    for route in oauth_routes:
+        app.routes.append(route)
+
+    # OAuth 2.0 Protected Resource Metadata discovery (RFC 9728).
+    # Points clients to the built-in OAuth authorization server so they can
+    # discover the authorization endpoints and authenticate via Bearer token
+    # (or fall back to the MCP-API-Key header).
+    app.routes.append(
+        Route(
+            "/.well-known/oauth-protected-resource",
+            oauth_protected_resource,
+            methods=["GET"],
+        )
+    )
+
     # Mount static files for assets (JS, CSS, images)
     ui_dist_dir = Path(__file__).parent / "ui" / "dist"
     if ui_dist_dir.exists():
@@ -79,6 +98,25 @@ def build_app() -> Starlette:
         app.routes.append(Route("/assets/CoopSansVariableVF.woff2", coop_font, methods=["GET"]))
 
     return app
+
+
+async def oauth_protected_resource(request: Request) -> JSONResponse:
+    """OAuth 2.0 Protected Resource Metadata (RFC 9728) discovery.
+
+    Returns metadata describing how to authenticate to this resource server.
+    The built-in OAuth authorization server is at the same origin, so
+    ``authorization_servers`` lists the issuer URL. Clients can authenticate
+    with the per-user MCP-API-Key header or with an OAuth Bearer token
+    issued by the authorization server (/oauth/token).
+    """
+    issuer = f"{request.url.scheme}://{request.url.netloc}"
+    cfg = load_config()
+    return JSONResponse(
+        {
+            "resource": f"{issuer}{cfg.api_path}",
+            "authorization_servers": [issuer],
+        }
+    )
 
 
 app = build_app()

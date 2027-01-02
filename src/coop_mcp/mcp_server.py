@@ -23,6 +23,7 @@ from . import __version__ as _server_version
 from . import service
 from .auth import init_db, update_user_cookie
 from .config import MAX_LIMIT, MIN_LIMIT
+from .oauth_server import init_oauth_db
 from .service import _log_safe
 
 # MCP Apps UI constants - using correct MIME type per MCP Apps spec
@@ -175,6 +176,7 @@ async def lifespan(server: FastMCP) -> AsyncIterator[None]:
     so each user's session cookie is isolated to their own requests.
     """
     init_db()  # Create users/audit_log tables if missing
+    init_oauth_db()  # Create OAuth tables if missing
     try:
         yield
     finally:

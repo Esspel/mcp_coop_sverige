@@ -39,6 +39,7 @@ from .auth import (
 from .config import ALLOWED_COOP_DOMAINS, HEALTH_PATH, MCP_API_KEY_HEADER
 from .coop_api import CoopAsyncClient
 from .oauth import introspect_token, oauth_user_claim
+from .oauth_server import find_user_by_oauth_token
 
 API_KEY_HEADER = MCP_API_KEY_HEADER
 
@@ -109,13 +110,16 @@ def require_user_auth_for_path(protected_path: str) -> type[BaseHTTPMiddleware]:
                     auth_header = request.headers.get("Authorization", "")
                     if auth_header.startswith("Bearer "):
                         token = auth_header[7:].strip()
-                        # Try OAuth introspection first (if configured).
-                        introspection = await introspect_token(token)
-                        if introspection is not None:
-                            sub = oauth_user_claim(introspection)
-                            if sub:
-                                user = find_user_by_oauth_sub(sub)
-                        # If OAuth didn't resolve it, treat the token itself as an API key.
+                        # 1. Try locally-issued OAuth token (from /oauth/token).
+                        user = find_user_by_oauth_token(token)
+                        # 2. Try OAuth introspection (if OAUTH_INTROSPECTION_URL configured).
+                        if user is None:
+                            introspection = await introspect_token(token)
+                            if introspection is not None:
+                                sub = oauth_user_claim(introspection)
+                                if sub:
+                                    user = find_user_by_oauth_sub(sub)
+                        # 3. If OAuth didn't resolve it, treat the token itself as an API key.
                         if user is None:
                             user = find_user_by_api_key(token)
                 if user is None:
@@ -127,8 +131,8 @@ def require_user_auth_for_path(protected_path: str) -> type[BaseHTTPMiddleware]:
 
                 token_user = set_current_user(user)
                 token_client = set_current_client(client)
-                request.state.user_id = user["id"]  # type: ignore[attr-defined]
-                request.state.username = user["username"]  # type: ignore[attr-defined]
+                request.state.user_id = user["id"]
+                request.state.username = user["username"]
 
                 try:
                     response = await call_next(request)

@@ -37,7 +37,9 @@ Open `http://<your-server>/register` in a browser:
 
 ### 2. Connect your MCP client
 
-Add to your MCP client config (e.g. Cursor, Claude Desktop via `mcp-remote`):
+You have two authentication options:
+
+**Option A — MCP-API-Key header (simplest):**
 
 ```json
 {
@@ -53,7 +55,9 @@ Add to your MCP client config (e.g. Cursor, Claude Desktop via `mcp-remote`):
 }
 ```
 
-Alternatively, authenticate with a Bearer token:
+**Option B — OAuth 2.0 Bearer token:**
+
+The server has a built-in OAuth 2.0 authorization server. Register an OAuth client, run the authorization code flow, and use the resulting access token:
 
 ```json
 {
@@ -62,12 +66,32 @@ Alternatively, authenticate with a Bearer token:
       "type": "http",
       "url": "http://localhost:8001/mcp",
       "headers": {
-        "Authorization": "Bearer sk_coop_din_personliga_nyckel"
+        "Authorization": "Bearer at_coop_..."
       }
     }
   }
 }
 ```
+
+The same `sk_coop_...` API key value works both as `MCP-API-Key` header and as `Authorization: Bearer` token — no separate credential migration is needed.
+
+#### OAuth discovery endpoints
+
+The server exposes standard OAuth/OIDC discovery metadata:
+
+- `GET /.well-known/oauth-authorization-server` — RFC 8414 authorization server metadata
+- `GET /.well-known/openid-configuration` — OpenID Connect discovery
+- `GET /.well-known/oauth-protected-resource` — RFC 9728 protected resource metadata (points to the built-in auth server)
+
+#### OAuth client registration and authorization code flow
+
+1. **Register a client** — `POST /oauth/register` with `{"client_name": "...", "redirect_uris": ["..."]}` → returns `client_id` and `client_secret`.
+2. **Authorize** — Send the user to `GET /oauth/authorize?client_id=...&response_type=code&redirect_uri=...&scope=mcp&state=...`. The user logs in with their username + MCP-API-Key (as password) and is redirected back with an authorization `code`.
+3. **Exchange for tokens** — `POST /oauth/token` with `grant_type=authorization_code`, the `code`, `client_id`, and `client_secret` → returns `access_token` (`at_coop_...`) and `refresh_token` (`rt_coop_...`).
+4. **Use the token** — Send `Authorization: Bearer <access_token>` on MCP requests.
+5. **Refresh** — `POST /oauth/token` with `grant_type=refresh_token` and the `refresh_token` to get a new access token.
+
+Access tokens expire after 1 hour; refresh tokens after 30 days.
 
 ### 3. Update your cookie (when it expires)
 
@@ -145,6 +169,8 @@ Server runs on `0.0.0.0:8000` with MCP endpoint at `/mcp`. Use stdio when Glama'
 | `OAUTH_INTROSPECTION_URL` | OAuth 2.0 introspection endpoint (RFC 7662) for Bearer token validation | No |
 | `OAUTH_CLIENT_ID` | OAuth client ID for introspection auth | No |
 | `OAUTH_CLIENT_SECRET` | OAuth client secret for introspection auth | No |
+
+**Built-in OAuth 2.0 Authorization Server.** The server always runs a built-in OAuth authorization server (no env vars required). Clients can register via `POST /oauth/register`, run the authorization code flow at `/oauth/authorize`, and exchange codes for tokens at `/oauth/token`. OAuth discovery is available at `/.well-known/oauth-authorization-server`, `/.well-known/openid-configuration`, and `/.well-known/oauth-protected-resource`. The same `sk_coop_...` API key works as both `MCP-API-Key` header and `Authorization: Bearer` token.
 
 **Note:** Coop subscription keys are handled internally by the `coop-api` library based on the API endpoint being called. No `COOP_SUBSCRIPTION_KEY` configuration is needed.
 
@@ -228,6 +254,7 @@ If you expose this server to external users:
 | Category | Item | Priority | Status |
 |----------|------|----------|--------|
 | Server Auth | Per-user API key auth (`MCP-API-Key`) | High | ✅ |
+| Server Auth | Built-in OAuth 2.0 authorization server (RFC 6749, RFC 7636, RFC 8414) | High | ✅ |
 | Server Auth | PBKDF2-hashed keys, never stored plaintext | High | ✅ |
 | Server Auth | Constant-time key comparison | High | ✅ |
 | Data Security | Coop cookies Fernet-encrypted at rest | High | ✅ |

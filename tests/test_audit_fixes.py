@@ -335,6 +335,17 @@ def test_auth_correct_key_passes_middleware(monkeypatch):
     r = c.post("/mcp", json={}, headers={"MCP-API-Key": "sekret", "Accept": "application/json, text/event-stream", "Content-Type": "application/json"})
     assert r.status_code == 401
 
+
+def test_oauth_protected_resource_discovery(monkeypatch):
+    """RFC 9728 protected-resource discovery advertises the built-in auth server."""
+    c = _client_with_env(monkeypatch, MCP_API_PATH="/mcp")
+    r = c.get("/.well-known/oauth-protected-resource")
+    assert r.status_code == 200
+    data = r.json()
+    assert data["authorization_servers"] == ["http://testserver"]
+    assert data["resource"] == "http://testserver/mcp"
+
+
 async def test_no_deactivate_tool_and_loyalty_renamed():
     from coop_mcp.mcp_server import mcp
 
