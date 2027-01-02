@@ -7,7 +7,7 @@ import re
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 from coop_api.exceptions import CoopAPIError
 from fastmcp import FastMCP
@@ -587,7 +587,11 @@ async def compare_recipes(
 
 @mcp.tool(
     name="get_recipe_categories",
-    description="Retrieves recipe categories with optional scope (list/tree) and specific category ID. Scope: 'list' (flat), 'tree' (hierarchical), 'by_id' (single category). Replaces get_recipe_category_list, get_recipe_categories, and get_recipe_categories_by_id.",
+    description=(
+        "Retrieves recipe categories with optional scope (list/tree) and specific category ID. "
+        "Scope: 'list' (flat), 'tree' (hierarchical), 'by_id' (single category). "
+        "Replaces get_recipe_category_list, get_recipe_categories, and get_recipe_categories_by_id."
+    ),
 )
 @safe_mcp_tool
 async def get_recipe_categories(scope: str = "list", category_id: Optional[str] = None) -> dict:
@@ -642,15 +646,6 @@ async def get_loyalty_summary() -> dict:
     except Exception as e:
         raise ToolError(f"Failed to get loyalty summary: {e}")
 
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_loyalty_bonus_levels: %s", e)
-        raise ToolError(str(e))
-    except ValueError as e:
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_loyalty_bonus_levels")
-        raise ToolError("An unexpected error occurred while fetching loyalty bonus levels")
-
 
 # ============================================================
 # SHOPPING LIST TOOLS
@@ -672,16 +667,6 @@ async def get_shopping_lists(include_smart: bool = True) -> dict:
     except Exception as e:
         raise ToolError(f"Failed to get shopping lists: {e}")
 
-    try:
-        result = await service.execute_shopping_list_actions(actions)
-        return result
-    except CoopAPIError as e:
-        logger.error("Coop API error in execute_shopping_list_actions: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in execute_shopping_list_actions")
-        raise ToolError("An unexpected error occurred while executing shopping list actions")
-
 
 @mcp.tool(name="activate_offer", description="Activates a personal or store offer. Replaces activate_offer and purchase_offer. Use offer_type='personal' or 'store'.")
 @safe_mcp_tool
@@ -696,88 +681,6 @@ async def activate_offer(offer_id: str, offer_type: str = "personal") -> dict:
         raise ToolError(str(e))
     except Exception as e:
         raise ToolError(f"Failed to activate offer: {e}")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_favorite_stores: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_favorite_stores")
-        raise ToolError("An unexpected error occurred while fetching favorite stores")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_stores_by_coordinates: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_stores_by_coordinates")
-        raise ToolError("An unexpected error occurred while fetching stores by coordinates")
-
-    try:
-        result = await service.get_store_info(ledger_account_number=ledger_account_number, store_name=store_name, include_flyers=include_flyers)
-        return result
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_store_info: %s", e)
-        raise ToolError(str(e))
-    except ValueError as e:
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_store_info")
-        raise ToolError("An unexpected error occurred while fetching store info")
-
-    try:
-        result = await service.get_sorting_groups(store_ledger_account_number=store_ledger_account_number, store_name=store_name)
-        return result
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_sorting_groups: %s", e)
-        raise ToolError(str(e))
-    except ValueError as e:
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_sorting_groups")
-        raise ToolError("An unexpected error occurred while fetching sorting groups")
-
-    try:
-        result = await service.global_search(
-            query=query,
-            store=store,
-            store_name=store_name,
-            results_take=results_take,
-            stores_take=stores_take,
-            recipes_take=recipes_take,
-            editorial_take=editorial_take,
-            pointshop_take=pointshop_take,
-            include_food_boxes=include_food_boxes,
-        )
-        return result
-    except CoopAPIError as e:
-        logger.error("Coop API error in global_search: %s", e)
-        raise ToolError(str(e))
-    except ValueError as e:
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in global_search")
-        raise ToolError("An unexpected error occurred while searching")
-
-    # ============================================================
-    # PURCHASE HISTORY TOOLS
-    # ============================================================
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_purchase_history: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_purchase_history")
-        raise ToolError("An unexpected error occurred while fetching purchase history")
-
-    # ============================================================
-    # LOYALTY / ACCOUNT
-    # ============================================================
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_household: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_household")
-        raise ToolError("An unexpected error occurred in get_household")
 
 
 @mcp.tool(
@@ -795,20 +698,6 @@ async def get_associations() -> dict[str, Any]:
         logger.exception("Unexpected error in get_associations")
         raise ToolError("An unexpected error occurred in get_associations")
 
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_eligible_for_points: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_eligible_for_points")
-        raise ToolError("An unexpected error occurred in get_eligible_for_points")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_consumption: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_consumption")
-        raise ToolError("An unexpected error occurred in get_consumption")
-
 
 @mcp.tool(
     name="get_voucher_details",
@@ -825,69 +714,6 @@ async def get_voucher_details(code: str) -> dict[str, Any]:
         logger.exception("Unexpected error in get_voucher_details")
         raise ToolError("An unexpected error occurred in get_voucher_details")
 
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_point_withdrawals: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_point_withdrawals")
-        raise ToolError("An unexpected error occurred in get_point_withdrawals")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in add_household_member: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in add_household_member")
-        raise ToolError("An unexpected error occurred in add_household_member")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_favorite_products: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_favorite_products")
-        raise ToolError("An unexpected error occurred in get_favorite_products")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in add_favorite_product: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in add_favorite_product")
-        raise ToolError("An unexpected error occurred in add_favorite_product")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in remove_favorite_product: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in remove_favorite_product")
-        raise ToolError("An unexpected error occurred in remove_favorite_product")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_customer_data: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_customer_data")
-        raise ToolError("An unexpected error occurred in get_customer_data")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_smart_shopping_list: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_smart_shopping_list")
-        raise ToolError("An unexpected error occurred in get_smart_shopping_list")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_suggested_list: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_suggested_list")
-        raise ToolError("An unexpected error occurred in get_suggested_list")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in save_suggested_list: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in save_suggested_list")
-        raise ToolError("An unexpected error occurred in save_suggested_list")
-
 
 @mcp.tool(
     name="search_ingredients",
@@ -903,66 +729,6 @@ async def search_ingredients(name: str) -> dict[str, Any]:
     except Exception:
         logger.exception("Unexpected error in search_ingredients")
         raise ToolError("An unexpected error occurred in search_ingredients")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_grouped_recommendations: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_grouped_recommendations")
-        raise ToolError("An unexpected error occurred in get_grouped_recommendations")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in add_recipe_to_smart_list: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in add_recipe_to_smart_list")
-        raise ToolError("An unexpected error occurred in add_recipe_to_smart_list")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in add_recipe_to_shopping_list: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in add_recipe_to_shopping_list")
-        raise ToolError("An unexpected error occurred while adding the recipe to the shopping list")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in remove_recipe_from_smart_list: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in remove_recipe_from_smart_list")
-        raise ToolError("An unexpected error occurred in remove_recipe_from_smart_list")
-
-    # ============================================================
-    # STORE TOOLS (EXTENDED)
-    # ============================================================
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_stores_by_ids: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_stores_by_ids")
-        raise ToolError("An unexpected error occurred in get_stores_by_ids")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in add_favorite_store: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in add_favorite_store")
-        raise ToolError("An unexpected error occurred in add_favorite_store")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in remove_favorite_store: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in remove_favorite_store")
-        raise ToolError("An unexpected error occurred in remove_favorite_store")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_store_sub_pages: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_store_sub_pages")
-        raise ToolError("An unexpected error occurred in get_store_sub_pages")
 
 
 @mcp.tool(
@@ -1097,41 +863,6 @@ async def get_product_promotions(body: dict[str, Any], store_id: str | int | Non
         logger.exception("Unexpected error in get_product_promotions")
         raise ToolError("An unexpected error occurred in get_product_promotions")
 
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_popular_recommendations: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_popular_recommendations")
-        raise ToolError("An unexpected error occurred in get_popular_recommendations")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_basket_recommendations: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_basket_recommendations")
-        raise ToolError("An unexpected error occurred in get_basket_recommendations")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_complementary_recommendations: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_complementary_recommendations")
-        raise ToolError("An unexpected error occurred in get_complementary_recommendations")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_recent_recommendations: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_recent_recommendations")
-        raise ToolError("An unexpected error occurred in get_recent_recommendations")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_recent_recipe_recommendations: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_recent_recipe_recommendations")
-        raise ToolError("An unexpected error occurred in get_recent_recipe_recommendations")
-
 
 @mcp.tool(
     name="get_article_sustainability",
@@ -1147,59 +878,6 @@ async def get_article_sustainability(article_id: str | int) -> dict[str, Any]:
     except Exception:
         logger.exception("Unexpected error in get_article_sustainability")
         raise ToolError("An unexpected error occurred in get_article_sustainability")
-
-    # ============================================================
-    # RECIPE EXTRAS
-    # ============================================================
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_recipe_rating: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_recipe_rating")
-        raise ToolError("An unexpected error occurred in get_recipe_rating")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_my_recipe_rating: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_my_recipe_rating")
-        raise ToolError("An unexpected error occurred in get_my_recipe_rating")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in rate_recipe: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in rate_recipe")
-        raise ToolError("An unexpected error occurred in rate_recipe")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_recipe_comments: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_recipe_comments")
-        raise ToolError("An unexpected error occurred in get_recipe_comments")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in save_recipe_comment: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in save_recipe_comment")
-        raise ToolError("An unexpected error occurred in save_recipe_comment")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_favorite_recipes: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_favorite_recipes")
-        raise ToolError("An unexpected error occurred in get_favorite_recipes")
-
-    except CoopAPIError as e:
-        logger.error("Coop API error in remove_favorite_recipe: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in remove_favorite_recipe")
-        raise ToolError("An unexpected error occurred in remove_favorite_recipe")
 
 
 @mcp.tool(
