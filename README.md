@@ -141,64 +141,35 @@ All MCP tools exposed by the server:
 | `get_recipe_ingredients` | Get structured recipe ingredients |
 | `scale_recipe` | Scale recipe ingredients to different servings |
 | `compare_recipes` | Compare multiple recipes side by side |
-| `get_recipe_categories` | Get available recipe categories |
+| `get_recipe_categories` | Retrieves recipe categories with optional scope (list/tree) and specific category ID |
 | `get_recipe_filters` | Get available recipe filter values |
-| `get_loyalty_balance` | Get current bonus balance |
-| `get_loyalty_summary` | Get loyalty summary with tier info |
+| `get_loyalty_summary` | Combined balance and tier info |
 | `get_loyalty_bonus_levels` | Get bonus-progress levels |
-| `get_shopping_lists` | List all shopping lists |
-| `create_shopping_list` | Create a new shopping list |
-| `delete_shopping_list` | Delete a shopping list |
-| `add_shopping_list_item` | Add item to shopping list |
-| `update_shopping_list_item` | Update item in shopping list |
-| `delete_shopping_list_item` | Delete item from shopping list |
-| `toggle_shopping_list_item` | Toggle item checked status |
+| `get_shopping_lists` | Returns all shopping lists (regular + smart) |
 | `execute_shopping_list_actions` | Execute multiple shopping list actions at once |
-| `add_offer_to_shopping_list` | Add personal offer to shopping list |
-| `get_personal_offers` | Get personal (member-targeted) offers |
-| `activate_offer` | Activate a personal offer |
+| `activate_offer` | Activates a personal or store offer |
 | `get_favorite_stores` | Get user favorite stores |
 | `get_stores_by_coordinates` | Find stores near coordinates |
 | `get_store_info` | Get detailed store information |
 | `get_sorting_groups` | Get store sorting groups with deals |
-| `get_store_offers` | Get store campaigns and deals |
 | `global_search` | Search products, stores, recipes, articles, pointshop |
 | `get_purchase_history` | Get purchase history |
 | `get_household` | Get household data |
 | `get_associations` | Get associations |
 | `get_eligible_for_points` | Get eligible-for-points info |
-| `get_points_matrix` | Get points matrix |
-| `get_expiring_points` | Get expiring points |
-| `get_monthly_earnings` | Get monthly earnings |
-| `get_previous_summary` | Get previous summary |
-| `get_timeline_summary` | Get timeline summary |
 | `get_consumption` | Get consumption |
-| `get_consumption_peer` | Get consumption peer data |
-| `get_health_summary` | Get health summary |
 | `get_voucher_details` | Get voucher details |
-| `get_point_transactions` | Get point transactions |
 | `get_point_withdrawals` | Get point withdrawals |
-| `get_bonus_transactions` | Get bonus transactions |
-| `purchase_offer` | Purchase an offer |
 | `add_household_member` | Add household member |
-| `get_connected_cards` | Get connected cards |
-| `add_connected_card` | Add connected card |
-| `delete_connected_card` | Delete connected card |
-| `get_profile` | Get user profile |
-| `create_default_profile` | Create default profile |
-| `update_profile` | Update profile |
 | `get_favorite_products` | Get favorite products |
 | `add_favorite_product` | Add favorite product |
 | `remove_favorite_product` | Remove favorite product |
 | `get_customer_data` | Get customer data |
-| `get_current_user` | Get current user |
-| `get_smart_shopping_lists` | Get smart shopping lists |
 | `get_smart_shopping_list` | Get a smart shopping list |
 | `get_suggested_list` | Get suggested list |
 | `save_suggested_list` | Save suggested list |
 | `search_ingredients` | Search ingredients |
 | `get_grouped_recommendations` | Get grouped recommendations |
-| `rename_smart_shopping_list` | Rename smart shopping list |
 | `add_recipe_to_smart_list` | Add recipe to smart list |
 | `add_recipe_to_shopping_list` | Add recipe ingredients to a regular list |
 | `remove_recipe_from_smart_list` | Remove recipe from smart list |
@@ -210,7 +181,6 @@ All MCP tools exposed by the server:
 | `search_products` | Search products |
 | `search_stores_query` | Search stores by query |
 | `search_entities` | Search entities |
-| `search_entities_by_attribute` | Search entities by attribute |
 | `search_entities_by_id` | Search entities by ID |
 | `search_pointshop_by_id` | Search pointshop by ID |
 | `search_pointshop` | Search pointshop |
@@ -229,12 +199,20 @@ All MCP tools exposed by the server:
 | `rate_recipe` | Rate a recipe |
 | `get_recipe_comments` | Get recipe comments |
 | `save_recipe_comment` | Save recipe comment |
+| `update_recipe_comment` | Update an existing recipe comment |
+| `delete_recipe_comment` | Delete a recipe comment |
 | `get_favorite_recipes` | Get favorite recipes |
-| `save_favorite_recipe` | Save favorite recipe |
+| `add_favorite_recipe` | Save a recipe to favorites |
 | `remove_favorite_recipe` | Remove favorite recipe |
-| `get_recipe_category_list` | Get recipe category list |
-| `get_recipe_categories_by_id` | Get recipe categories by ID |
 | `search_recipes_by_ean` | Search recipes by EAN |
+| `get_user_profile` | Retrieves current user's profile data |
+| `update_user_profile` | Modifies user profile |
+| `get_points_transactions` | Unified transaction history |
+| `get_loyalty_details` | Includes points matrix, expiring points, and monthly earnings |
+| `manage_shopping_list` | Unified CRUD for shopping lists (create/delete/rename) |
+| `manage_list_item` | Handles items across list types (add/update/delete/toggle) |
+| `get_offers` | Combined personal and store offers |
+| `add_offer_to_list` | Unified addition of an offer to any list type |
 
 **Note:** Tools marked "require Coop cookie" need your Coop session cookie — set it at registration (`/register`) or update it (`/update-cookie` or `update_coop_cookie`). Public tools (recipes, stores, global search) work without a cookie.
 

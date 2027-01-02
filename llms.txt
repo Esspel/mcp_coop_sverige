@@ -1,6 +1,6 @@
 # Coop Sverige MCP Server (Esspel/mcp_coop_sverige)
 
-> Unofficial Model Context Protocol (MCP) server for Coop Sverige (Coop Sweden). Provides 26+ tools for searching, scaling, and comparing Swedish recipes, managing Coop shopping lists, activating personal member offers, checking loyalty bonus balance, browsing store deals, and viewing purchase history.
+> Unofficial Model Context Protocol (MCP) server for Coop Sverige (Coop Sweden). Provides 78 tools for searching, scaling, and comparing Swedish recipes, managing Coop shopping lists, activating personal member offers, checking loyalty bonus balance, browsing store deals, and viewing purchase history.
 
 ## Key Facts
 - **Language / Framework:** Python, FastMCP, Streamable HTTP (`/mcp`)

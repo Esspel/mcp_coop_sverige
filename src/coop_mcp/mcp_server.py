@@ -585,21 +585,22 @@ async def compare_recipes(
         raise ToolError("An unexpected error occurred while comparing recipes")
 
 
-@mcp.tool(
-    name="get_recipe_categories",
-    description="List Coop recipe categories (from search facets). Call before using category= in search_recipes instead of guessing values.",
-)
+@mcp.tool(name="get_recipe_categories", description="Retrieves recipe categories with optional scope (list/tree) and specific category ID. Scope: 'list' (flat), 'tree' (hierarchical), 'by_id' (single category). Replaces get_recipe_category_list, get_recipe_categories, and get_recipe_categories_by_id.")
 @safe_mcp_tool
-async def get_recipe_categories() -> dict[str, Any]:
+async def get_recipe_categories(scope: str = "list", category_id: Optional[str] = None) -> dict:
     try:
-        result = await service.get_recipe_categories()
+        if scope == "by_id" and category_id:
+            result = await service.get_recipe_categories_by_id(recipe_id=category_id)
+        elif scope == "tree":
+            result = await service.get_recipe_categories()
+        else:
+            result = await service.get_recipe_category_list()
         return result
     except CoopAPIError as e:
-        logger.error("Coop API error in get_recipe_categories: %s", e)
         raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_recipe_categories")
-        raise ToolError("An unexpected error occurred while fetching categories")
+    except Exception as e:
+        raise ToolError(f"Failed to get recipe categories: {e}")
+
 
 
 @mcp.tool(
@@ -627,40 +628,18 @@ async def get_recipe_filters() -> dict[str, Any]:
 # ============================================================
 
 
-@mcp.tool(
-    name="get_loyalty_balance",
-    description=("Get Coop loyalty balance (MedMera points, cash balance, and membership tier info). Requires session cookie authentication."),
-)
+@mcp.tool(name="get_loyalty_summary", description="Combined balance and tier info. Replaces get_loyalty_balance and get_loyalty_summary.")
 @safe_mcp_tool
-async def get_loyalty_balance() -> dict[str, Any]:
+async def get_loyalty_summary() -> dict:
     try:
-        result = await service.get_loyalty_balance()
-        return result
+        balance = await service.get_loyalty_balance()
+        summary = await service.get_loyalty_summary()
+        return {"balance": balance, "summary": summary}
     except CoopAPIError as e:
-        logger.error("Coop API error in get_loyalty_balance: %s", e)
         raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_loyalty_balance")
-        raise ToolError("An unexpected error occurred while fetching loyalty balance")
+    except Exception as e:
+        raise ToolError(f"Failed to get loyalty summary: {e}")
 
-
-@mcp.tool(
-    name="get_loyalty_summary",
-    description=("Get yearly loyalty summary (current year from Coop; upstream has no year parameter). Requires session cookie authentication."),
-)
-@safe_mcp_tool
-async def get_loyalty_summary() -> dict[str, Any]:
-    try:
-        result = await service.get_loyalty_summary()
-        return result
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_loyalty_summary: %s", e)
-        raise ToolError(str(e))
-    except ValueError as e:
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_loyalty_summary")
-        raise ToolError("An unexpected error occurred while fetching loyalty summary")
 
 
 @mcp.tool(
@@ -687,174 +666,21 @@ async def get_loyalty_bonus_levels(limit: int = 50) -> dict[str, Any]:
 # ============================================================
 
 
-@mcp.tool(
-    name="get_shopping_lists",
-    description=("Get all shopping lists for the authenticated user. Requires session cookie authentication."),
-)
+@mcp.tool(name="get_shopping_lists", description="Returns all shopping lists (regular + smart). Use include_smart=true to include smart lists. Replaces get_shopping_lists and get_smart_shopping_lists.")
 @safe_mcp_tool
-async def get_shopping_lists() -> dict[str, Any]:
+async def get_shopping_lists(include_smart: bool = True) -> dict:
     try:
-        result = await service.get_shopping_lists()
+        lists = await service.get_shopping_lists()
+        result = {"lists": lists}
+        if include_smart:
+            smart = await service.get_smart_shopping_lists()
+            result["smart_lists"] = smart
         return result
     except CoopAPIError as e:
-        logger.error("Coop API error in get_shopping_lists: %s", e)
         raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_shopping_lists")
-        raise ToolError("An unexpected error occurred while fetching shopping lists")
+    except Exception as e:
+        raise ToolError(f"Failed to get shopping lists: {e}")
 
-
-@mcp.tool(
-    name="create_shopping_list",
-    description=("Create a new shopping list. Requires session cookie authentication."),
-)
-@safe_mcp_tool
-async def create_shopping_list(name: str) -> dict[str, Any]:
-    if not name or not name.strip():
-        raise ToolError("Shopping list name cannot be empty")
-
-    try:
-        result = await service.create_shopping_list(name=name.strip())
-        return result
-    except CoopAPIError as e:
-        logger.error("Coop API error in create_shopping_list: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in create_shopping_list")
-        raise ToolError("An unexpected error occurred while creating shopping list")
-
-
-@mcp.tool(
-    name="delete_shopping_list",
-    description=("Delete a shopping list by ID. Requires session cookie authentication."),
-)
-@safe_mcp_tool
-async def delete_shopping_list(shopping_list_id: str | int) -> dict[str, Any]:
-    try:
-        result = await service.delete_shopping_list(shopping_list_id=shopping_list_id)
-        return result
-    except CoopAPIError as e:
-        logger.error("Coop API error in delete_shopping_list: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in delete_shopping_list")
-        raise ToolError("An unexpected error occurred while deleting shopping list")
-
-
-@mcp.tool(
-    name="add_shopping_list_item",
-    description=("Add an item to a shopping list. Requires session cookie authentication."),
-)
-@safe_mcp_tool
-async def add_shopping_list_item(
-    shopping_list_id: str | int,
-    name: str,
-    quantity: float | None = None,
-    unit: str | None = None,
-    placement: str | None = None,
-) -> dict[str, Any]:
-    try:
-        result = await service.add_shopping_list_item(
-            shopping_list_id=shopping_list_id,
-            name=name,
-            quantity=quantity,
-            unit=unit,
-            placement=placement,
-        )
-        return result
-    except CoopAPIError as e:
-        logger.error("Coop API error in add_shopping_list_item: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in add_shopping_list_item")
-        raise ToolError("An unexpected error occurred while adding shopping list item")
-
-
-@mcp.tool(
-    name="update_shopping_list_item",
-    description=("Update an item in a shopping list. Requires session cookie authentication."),
-)
-@safe_mcp_tool
-async def update_shopping_list_item(
-    shopping_list_id: str | int,
-    product_id: str | int,
-    name: str | None = None,
-    quantity: float | None = None,
-    unit: str | None = None,
-    placement: str | None = None,
-    is_checked: bool | None = None,
-    external_ingredient_id: str | int | None = None,
-) -> dict[str, Any]:
-    try:
-        result = await service.update_shopping_list_item(
-            shopping_list_id=shopping_list_id,
-            product_id=product_id,
-            name=name,
-            quantity=quantity,
-            unit=unit,
-            placement=placement,
-            is_checked=is_checked,
-            external_ingredient_id=external_ingredient_id,
-        )
-        return result
-    except CoopAPIError as e:
-        logger.error("Coop API error in update_shopping_list_item: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in update_shopping_list_item")
-        raise ToolError("An unexpected error occurred while updating shopping list item")
-
-
-@mcp.tool(
-    name="delete_shopping_list_item",
-    description=("Delete an item from a shopping list. Requires session cookie authentication."),
-)
-@safe_mcp_tool
-async def delete_shopping_list_item(
-    shopping_list_id: str | int,
-    product_id: str | int | list[str | int],
-) -> dict[str, Any]:
-    try:
-        result = await service.delete_shopping_list_item(
-            shopping_list_id=shopping_list_id,
-            product_id=product_id,
-        )
-        return result
-    except CoopAPIError as e:
-        logger.error("Coop API error in delete_shopping_list_item: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in delete_shopping_list_item")
-        raise ToolError("An unexpected error occurred while deleting shopping list item")
-
-
-@mcp.tool(
-    name="toggle_shopping_list_item",
-    description=(
-        "Toggle checked state of a shopping list item. Omit is_checked to flip the current state "
-        "(fresh fetch, then invert — not atomic vs concurrent Coop-app edits; Coop has no atomic toggle). "
-        "Pass is_checked=true/false to set explicitly. Requires session cookie authentication."
-    ),
-)
-@safe_mcp_tool
-async def toggle_shopping_list_item(
-    shopping_list_id: str | int,
-    product_id: str | int,
-    is_checked: bool | None = None,
-) -> dict[str, Any]:
-    try:
-        result = await service.toggle_shopping_list_item(
-            shopping_list_id=shopping_list_id,
-            product_id=product_id,
-            is_checked=is_checked,
-        )
-        return result
-    except CoopAPIError as e:
-        logger.error("Coop API error in toggle_shopping_list_item: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in toggle_shopping_list_item")
-        raise ToolError("An unexpected error occurred while toggling shopping list item")
 
 
 @mcp.tool(
@@ -879,94 +705,20 @@ async def execute_shopping_list_actions(
         raise ToolError("An unexpected error occurred while executing shopping list actions")
 
 
-@mcp.tool(
-    name="add_offer_to_shopping_list",
-    description=(
-        "Add an offer to a shopping list via the offer endpoint. Pass a dict from "
-        "get_personal_offers (personal offers go as ADOBE:<numeric offer id> — the form the "
-        "Coop app counts; hex/GKE rows show as 0 items) or a store deal from get_store_offers "
-        "(DKE:<campaign id>); requires session cookie authentication. Store campaigns must NOT be activated first."
-    ),
-)
+@mcp.tool(name="activate_offer", description="Activates a personal or store offer. Replaces activate_offer and purchase_offer. Use offer_type='personal' or 'store'.")
 @safe_mcp_tool
-async def add_offer_to_shopping_list(
-    shopping_list_id: str | int,
-    offer: Any,
-) -> dict[str, Any]:
+async def activate_offer(offer_id: str, offer_type: str = "personal") -> dict:
     try:
-        result = await service.add_offer_to_shopping_list(
-            shopping_list_id=shopping_list_id,
-            offer=offer,
-        )
+        if offer_type == "store":
+            result = await service.purchase_offer(offer_id=offer_id)
+        else:
+            result = await service.activate_personal_offer(identifier=offer_id)
         return result
     except CoopAPIError as e:
-        logger.error("Coop API error in add_offer_to_shopping_list: %s", e)
         raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in add_offer_to_shopping_list")
-        raise ToolError("An unexpected error occurred while adding offer to shopping list")
+    except Exception as e:
+        raise ToolError(f"Failed to activate offer: {e}")
 
-
-# ============================================================
-# PERSONAL OFFERS TOOLS
-# ============================================================
-
-
-@mcp.tool(
-    name="get_personal_offers",
-    description=(
-        "Get personal (member-targeted) offers for the authenticated user — NOT the public store offers (see get_store_offers). "
-        "Optional store_ledger (6-digit) or store_name filters upstream by store; pass exactly one. Requires session cookie authentication."
-    ),
-)
-@safe_mcp_tool
-async def get_personal_offers(
-    store_ledger: str | None = None,
-    store_name: str | None = None,
-    limit: int = 50,
-) -> dict[str, Any]:
-    if store_ledger and store_name:
-        raise ToolError("Provide either store_ledger or store_name, not both")
-    try:
-        resolved = await service.resolve_store_ledger(store_name=store_name, store_ledger_account_number=store_ledger) if (store_name or store_ledger) else None
-        result = await service.get_personal_offers(
-            store_ledger=resolved,
-            limit=limit,
-        )
-        return result
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_personal_offers: %s", e)
-        raise ToolError(str(e))
-    except ValueError as e:
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_personal_offers")
-        raise ToolError("An unexpected error occurred while fetching personal offers")
-
-
-@mcp.tool(
-    name="activate_offer",
-    description=("Activate a personal offer by identifier. Requires session cookie authentication."),
-)
-@safe_mcp_tool
-async def activate_offer(identifier: str) -> dict[str, Any]:
-    if not identifier:
-        raise ToolError("Offer identifier cannot be empty")
-
-    try:
-        result = await service.activate_personal_offer(identifier=identifier)
-        return result
-    except CoopAPIError as e:
-        logger.error("Coop API error in activate_offer: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in activate_offer")
-        raise ToolError("An unexpected error occurred while activating offer")
-
-
-# ============================================================
-# STORE TOOLS
-# ============================================================
 
 
 @mcp.tool(
@@ -1068,36 +820,6 @@ async def get_sorting_groups(
     except Exception:
         logger.exception("Unexpected error in get_sorting_groups")
         raise ToolError("An unexpected error occurred while fetching sorting groups")
-
-
-@mcp.tool(
-    name="get_store_offers",
-    description=(
-        "Get NON-personal store offers/campaigns for one store (public in-store deals, grouped by sorting group "
-        "with campaign products, prices and validity when reported). Pass exactly one of: store_name "
-        "(e.g. 'Coop Östra Torget Torshälla' — resolved to its ledger number; ambiguous partial names error with the matches) "
-        "or store_ledger_account_number (6 digits). This is NOT get_personal_offers (member-targeted offers, cookie-gated). "
-        "Sorting-groups endpoint requires session cookie in practice."
-    ),
-)
-@safe_mcp_tool
-async def get_store_offers(
-    store_name: str | None = None,
-    store_ledger_account_number: str | int | None = None,
-) -> dict[str, Any]:
-    if bool(store_name) == bool(store_ledger_account_number):
-        raise ToolError("Provide exactly one of store_name or store_ledger_account_number")
-    try:
-        result = await service.get_store_offers(store_name=store_name, store_ledger_account_number=store_ledger_account_number)
-        return result
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_store_offers: %s", e)
-        raise ToolError(str(e))
-    except ValueError as e:
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_store_offers")
-        raise ToolError("An unexpected error occurred while fetching store offers")
 
 
 @mcp.tool(
@@ -1231,90 +953,6 @@ async def get_eligible_for_points() -> dict[str, Any]:
 
 
 @mcp.tool(
-    name="get_points_matrix",
-    description=("Get the MedMera points matrix / bonus levels. Requires session cookie authentication."),
-)
-@safe_mcp_tool
-async def get_points_matrix(levels: int = 5) -> dict[str, Any]:
-    try:
-        return await service.get_points_matrix(levels=levels)
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_points_matrix: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_points_matrix")
-        raise ToolError("An unexpected error occurred in get_points_matrix")
-
-
-@mcp.tool(
-    name="get_expiring_points",
-    description=(
-        "List expiring Coop points for a year (positive amounts expiring per expiry date within "
-        "that year; upstream returns a rolling multi-year list with zero rows, filtered "
-        "client-side). Requires session cookie authentication."
-    ),
-)
-@safe_mcp_tool
-async def get_expiring_points(year: int) -> dict[str, Any]:
-    try:
-        return await service.get_expiring_points(year)
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_expiring_points: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_expiring_points")
-        raise ToolError("An unexpected error occurred in get_expiring_points")
-
-
-@mcp.tool(
-    name="get_monthly_earnings",
-    description=("Get monthly MedMera earnings for a year/month. Requires session cookie authentication."),
-)
-@safe_mcp_tool
-async def get_monthly_earnings(year: int, month: int) -> dict[str, Any]:
-    try:
-        return await service.get_monthly_earnings(year, month)
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_monthly_earnings: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_monthly_earnings")
-        raise ToolError("An unexpected error occurred in get_monthly_earnings")
-
-
-@mcp.tool(
-    name="get_previous_summary",
-    description=("Get the previous-period loyalty summary. Requires session cookie authentication."),
-)
-@safe_mcp_tool
-async def get_previous_summary() -> dict[str, Any]:
-    try:
-        return await service.get_previous_summary()
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_previous_summary: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_previous_summary")
-        raise ToolError("An unexpected error occurred in get_previous_summary")
-
-
-@mcp.tool(
-    name="get_timeline_summary",
-    description=("Get the loyalty timeline summary. Requires session cookie authentication."),
-)
-@safe_mcp_tool
-async def get_timeline_summary() -> dict[str, Any]:
-    try:
-        return await service.get_timeline_summary()
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_timeline_summary: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_timeline_summary")
-        raise ToolError("An unexpected error occurred in get_timeline_summary")
-
-
-@mcp.tool(
     name="get_consumption",
     description=("Get the authenticated user's consumption summary. Requires session cookie authentication."),
 )
@@ -1328,42 +966,6 @@ async def get_consumption() -> dict[str, Any]:
     except Exception:
         logger.exception("Unexpected error in get_consumption")
         raise ToolError("An unexpected error occurred in get_consumption")
-
-
-@mcp.tool(
-    name="get_consumption_peer",
-    description=("Get peer consumption comparison data. Requires session cookie authentication."),
-)
-@safe_mcp_tool
-async def get_consumption_peer() -> dict[str, Any]:
-    try:
-        return await service.get_consumption_peer()
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_consumption_peer: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_consumption_peer")
-        raise ToolError("An unexpected error occurred in get_consumption_peer")
-
-
-@mcp.tool(
-    name="get_health_summary",
-    description=(
-        "Get the authenticated user's health summary. Requires session cookie authentication. "
-        "KNOWN UPSTREAM OUTAGE (live-verified 2026-12-28): the CAP backend behind this route is "
-        "unavailable (503 CAP_NOT_AVAILABLE wrapping a 404), so calls currently error upstream."
-    ),
-)
-@safe_mcp_tool
-async def get_health_summary() -> dict[str, Any]:
-    try:
-        return await service.get_health_summary()
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_health_summary: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_health_summary")
-        raise ToolError("An unexpected error occurred in get_health_summary")
 
 
 @mcp.tool(
@@ -1383,22 +985,6 @@ async def get_voucher_details(code: str) -> dict[str, Any]:
 
 
 @mcp.tool(
-    name="get_point_transactions",
-    description=("Get point purchase transactions. Use either a date range (from_date/to_date, ISO dates) or year+month. Requires session cookie authentication."),
-)
-@safe_mcp_tool
-async def get_point_transactions(from_date: str | None = None, to_date: str | None = None, year: int | None = None, month: int | None = None, page: int = 0, size: int = 5) -> dict[str, Any]:
-    try:
-        return await service.get_point_transactions(from_date=from_date, to_date=to_date, year=year, month=month, page=page, size=size)
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_point_transactions: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_point_transactions")
-        raise ToolError("An unexpected error occurred in get_point_transactions")
-
-
-@mcp.tool(
     name="get_point_withdrawals",
     description=("Get point withdrawal/usage transactions. Use either a date range (from_date/to_date) or year+month. Requires session cookie authentication."),
 )
@@ -1415,38 +1001,6 @@ async def get_point_withdrawals(from_date: str | None = None, to_date: str | Non
 
 
 @mcp.tool(
-    name="get_bonus_transactions",
-    description=("Get bonus transactions (categories + transactions). Upstream by-date-range lookup returns 404 live, so pass year+month (date range raises an upstream error). Requires session cookie authentication."),
-)
-@safe_mcp_tool
-async def get_bonus_transactions(from_date: str | None = None, to_date: str | None = None, year: int | None = None, month: int | None = None, page: int = 0, size: int = 5) -> dict[str, Any]:
-    try:
-        return await service.get_bonus_transactions(from_date=from_date, to_date=to_date, year=year, month=month, page=page, size=size)
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_bonus_transactions: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_bonus_transactions")
-        raise ToolError("An unexpected error occurred in get_bonus_transactions")
-
-
-@mcp.tool(
-    name="purchase_offer",
-    description=("Purchase a voucher/offer by offer id, spending Coop points. Optional JSON payload is forwarded verbatim. Requires session cookie authentication."),
-)
-@safe_mcp_tool
-async def purchase_offer(offer_id: str | int, payload: dict[str, Any] | None = None) -> dict[str, Any]:
-    try:
-        return await service.purchase_offer(offer_id, payload)
-    except CoopAPIError as e:
-        logger.error("Coop API error in purchase_offer: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in purchase_offer")
-        raise ToolError("An unexpected error occurred in purchase_offer")
-
-
-@mcp.tool(
     name="add_household_member",
     description=("Add a household member by Swedish personal identity number (social_security_number). Requires session cookie authentication."),
 )
@@ -1460,107 +1014,6 @@ async def add_household_member(social_security_number: str) -> dict[str, Any]:
     except Exception:
         logger.exception("Unexpected error in add_household_member")
         raise ToolError("An unexpected error occurred in add_household_member")
-
-
-@mcp.tool(
-    name="get_connected_cards",
-    description=("List connected payment/membership cards. Requires session cookie authentication."),
-)
-@safe_mcp_tool
-async def get_connected_cards() -> dict[str, Any]:
-    try:
-        return await service.get_connected_cards()
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_connected_cards: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_connected_cards")
-        raise ToolError("An unexpected error occurred in get_connected_cards")
-
-
-@mcp.tool(
-    name="add_connected_card",
-    description=("Connect a card using a raw JSON payload. Requires session cookie authentication."),
-)
-@safe_mcp_tool
-async def add_connected_card(payload: dict[str, Any]) -> dict[str, Any]:
-    try:
-        return await service.add_connected_card(payload)
-    except CoopAPIError as e:
-        logger.error("Coop API error in add_connected_card: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in add_connected_card")
-        raise ToolError("An unexpected error occurred in add_connected_card")
-
-
-@mcp.tool(
-    name="delete_connected_card",
-    description=("Remove a connected card by card id. Requires session cookie authentication."),
-)
-@safe_mcp_tool
-async def delete_connected_card(card_id: str | int) -> dict[str, Any]:
-    try:
-        return await service.delete_connected_card(card_id)
-    except CoopAPIError as e:
-        logger.error("Coop API error in delete_connected_card: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in delete_connected_card")
-        raise ToolError("An unexpected error occurred in delete_connected_card")
-
-
-# ============================================================
-# PROFILE
-# ============================================================
-
-
-@mcp.tool(
-    name="get_profile",
-    description=("Get the authenticated user's Coop profile. Returns {} when no profile exists. Requires session cookie authentication."),
-)
-@safe_mcp_tool
-async def get_profile() -> dict[str, Any]:
-    try:
-        return await service.get_profile()
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_profile: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_profile")
-        raise ToolError("An unexpected error occurred in get_profile")
-
-
-@mcp.tool(
-    name="create_default_profile",
-    description=("Create the default Coop profile. Requires session cookie authentication."),
-)
-@safe_mcp_tool
-async def create_default_profile() -> dict[str, Any]:
-    try:
-        return await service.create_default_profile()
-    except CoopAPIError as e:
-        logger.error("Coop API error in create_default_profile: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in create_default_profile")
-        raise ToolError("An unexpected error occurred in create_default_profile")
-
-
-@mcp.tool(
-    name="update_profile",
-    description=("Update the Coop profile with a raw JSON payload. Requires session cookie authentication."),
-)
-@safe_mcp_tool
-async def update_profile(payload: dict[str, Any]) -> dict[str, Any]:
-    try:
-        return await service.update_profile(payload)
-    except CoopAPIError as e:
-        logger.error("Coop API error in update_profile: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in update_profile")
-        raise ToolError("An unexpected error occurred in update_profile")
 
 
 @mcp.tool(
@@ -1631,43 +1084,6 @@ async def get_customer_data() -> dict[str, Any]:
     except Exception:
         logger.exception("Unexpected error in get_customer_data")
         raise ToolError("An unexpected error occurred in get_customer_data")
-
-
-@mcp.tool(
-    name="get_current_user",
-    description=("Get the current authenticated Coop user (www SPA profile endpoint; needs session cookie)."),
-)
-@safe_mcp_tool
-async def get_current_user() -> dict[str, Any]:
-    try:
-        return await service.get_current_user()
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_current_user: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_current_user")
-        raise ToolError("An unexpected error occurred in get_current_user")
-
-
-# ============================================================
-# SMART SHOPPING LISTS
-# ============================================================
-
-
-@mcp.tool(
-    name="get_smart_shopping_lists",
-    description=("Get smart (personalized) shopping list data: household members and lists. Requires session cookie authentication."),
-)
-@safe_mcp_tool
-async def get_smart_shopping_lists() -> dict[str, Any]:
-    try:
-        return await service.get_smart_shopping_lists()
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_smart_shopping_lists: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_smart_shopping_lists")
-        raise ToolError("An unexpected error occurred in get_smart_shopping_lists")
 
 
 @mcp.tool(
@@ -1753,22 +1169,6 @@ async def get_grouped_recommendations(amount: int = 150) -> dict[str, Any]:
     except Exception:
         logger.exception("Unexpected error in get_grouped_recommendations")
         raise ToolError("An unexpected error occurred in get_grouped_recommendations")
-
-
-@mcp.tool(
-    name="rename_smart_shopping_list",
-    description=("Rename a smart shopping list. Requires session cookie authentication."),
-)
-@safe_mcp_tool
-async def rename_smart_shopping_list(list_id: str | int, name: str) -> dict[str, Any]:
-    try:
-        return await service.rename_smart_shopping_list(list_id, name)
-    except CoopAPIError as e:
-        logger.error("Coop API error in rename_smart_shopping_list: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in rename_smart_shopping_list")
-        raise ToolError("An unexpected error occurred in rename_smart_shopping_list")
 
 
 @mcp.tool(
@@ -1981,29 +1381,6 @@ async def search_entities(query: str, store_id: str | int | None = "253000", tak
     except Exception:
         logger.exception("Unexpected error in search_entities")
         raise ToolError("An unexpected error occurred in search_entities")
-
-
-@mcp.tool(
-    name="search_entities_by_attribute",
-    description=(
-        "Search entities by attribute. Body envelope upstream requires `attribute` AS AN OBJECT: "
-        '{"attribute": {"attributeName": "brand", "values": ["Coop"]}, "resultsOptions": '
-        '{"skip": 0, "take": 20}} (flat {attribute: "brand", values: [...]} is rejected 400). '
-        "Flat formats are normalized into the object envelope. NOTE: live-verified 2026-12-28 the "
-        "endpoint answers 200 {} (empty) for every attribute/value tried — currently no hits "
-        "upstream. Public endpoint, no authentication required."
-    ),
-)
-@safe_mcp_tool
-async def search_entities_by_attribute(body: dict[str, Any], store_id: str | int | None = None) -> dict[str, Any]:
-    try:
-        return await service.search_entities_by_attribute(body, store_id=store_id)
-    except CoopAPIError as e:
-        logger.error("Coop API error in search_entities_by_attribute: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in search_entities_by_attribute")
-        raise ToolError("An unexpected error occurred in search_entities_by_attribute")
 
 
 @mcp.tool(
@@ -2337,22 +1714,6 @@ async def get_favorite_recipes() -> dict[str, Any]:
 
 
 @mcp.tool(
-    name="save_favorite_recipe",
-    description=("Favorite a recipe. Requires session cookie authentication."),
-)
-@safe_mcp_tool
-async def save_favorite_recipe(recipe_id: str | int) -> dict[str, Any]:
-    try:
-        return await service.save_favorite_recipe(recipe_id)
-    except CoopAPIError as e:
-        logger.error("Coop API error in save_favorite_recipe: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in save_favorite_recipe")
-        raise ToolError("An unexpected error occurred in save_favorite_recipe")
-
-
-@mcp.tool(
     name="remove_favorite_recipe",
     description=("Remove a favorite recipe. Requires session cookie authentication."),
 )
@@ -2366,38 +1727,6 @@ async def remove_favorite_recipe(recipe_id: str | int) -> dict[str, Any]:
     except Exception:
         logger.exception("Unexpected error in remove_favorite_recipe")
         raise ToolError("An unexpected error occurred in remove_favorite_recipe")
-
-
-@mcp.tool(
-    name="get_recipe_category_list",
-    description=("List recipe categories from the recipe-category endpoint (distinct from get_recipe_categories, which reads search facets). Public endpoint, no authentication required."),
-)
-@safe_mcp_tool
-async def get_recipe_category_list() -> dict[str, Any]:
-    try:
-        return await service.get_recipe_category_list()
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_recipe_category_list: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_recipe_category_list")
-        raise ToolError("An unexpected error occurred in get_recipe_category_list")
-
-
-@mcp.tool(
-    name="get_recipe_categories_by_id",
-    description=("Get the categories of one recipe. Public endpoint, no authentication required."),
-)
-@safe_mcp_tool
-async def get_recipe_categories_by_id(recipe_id: str | int) -> dict[str, Any]:
-    try:
-        return await service.get_recipe_categories_by_id(recipe_id)
-    except CoopAPIError as e:
-        logger.error("Coop API error in get_recipe_categories_by_id: %s", e)
-        raise ToolError(str(e))
-    except Exception:
-        logger.exception("Unexpected error in get_recipe_categories_by_id")
-        raise ToolError("An unexpected error occurred in get_recipe_categories_by_id")
 
 
 @mcp.tool(
@@ -2418,3 +1747,198 @@ async def search_recipes_by_ean(eans: Any) -> dict[str, Any]:
 
 # For backward compatibility - expose the mcp instance
 __all__ = ["mcp", "create_server"]
+
+@mcp.tool(name="get_user_profile", description="Retrieves current user's profile data. Replaces get_profile and get_current_user.")
+@safe_mcp_tool
+async def get_user_profile() -> dict:
+    try:
+        profile = await service.get_profile()
+        current = await service.get_current_user()
+        return {"profile": profile, "current_user": current}
+    except CoopAPIError as e:
+        raise ToolError(str(e))
+    except Exception as e:
+        raise ToolError(f"Failed to get user profile: {e}")
+
+
+
+@mcp.tool(name="update_user_profile", description="Modifies user profile. Replaces update_profile and create_default_profile. If profile does not exist, creates it.")
+@safe_mcp_tool
+async def update_user_profile(display_name: Optional[str] = None, email: Optional[str] = None, phone: Optional[str] = None, address: Optional[str] = None, create_if_missing: bool = False) -> dict:
+    try:
+        payload = {}
+        if display_name is not None:
+            payload["display_name"] = display_name
+        if email is not None:
+            payload["email"] = email
+        if phone is not None:
+            payload["phone"] = phone
+        if address is not None:
+            payload["address"] = address
+        if create_if_missing:
+            result = await service.create_default_profile()
+        else:
+            result = await service.update_profile(payload=payload)
+        return result
+    except CoopAPIError as e:
+        raise ToolError(str(e))
+    except Exception as e:
+        raise ToolError(f"Failed to update user profile: {e}")
+
+
+
+@mcp.tool(name="get_points_transactions", description="Unified transaction history. Replaces get_point_transactions and get_bonus_transactions.")
+@safe_mcp_tool
+async def get_points_transactions(page: int = 0, size: int = 50) -> dict:
+    try:
+        points = await service.get_point_transactions(page=page, size=size)
+        bonus = await service.get_bonus_transactions(page=page, size=size)
+        return {"point_transactions": points, "bonus_transactions": bonus}
+    except CoopAPIError as e:
+        raise ToolError(str(e))
+    except Exception as e:
+        raise ToolError(f"Failed to get points transactions: {e}")
+
+
+
+@mcp.tool(name="get_loyalty_details", description="Includes points matrix, expiring points, and monthly earnings. Replaces get_points_matrix, get_expiring_points, and get_monthly_earnings.")
+@safe_mcp_tool
+async def get_loyalty_details(year: int, month: int | None = None) -> dict:
+    try:
+        matrix = await service.get_points_matrix()
+        expiring = await service.get_expiring_points(year=year)
+        if month is not None:
+            earnings = await service.get_monthly_earnings(year=year, month=month)
+        else:
+            earnings = await service.get_monthly_earnings(year=year, month=1)
+        return {"points_matrix": matrix, "expiring_points": expiring, "monthly_earnings": earnings}
+    except CoopAPIError as e:
+        raise ToolError(str(e))
+    except Exception as e:
+        raise ToolError(f"Failed to get loyalty details: {e}")
+
+
+
+@mcp.tool(name="manage_shopping_list", description="Unified CRUD for shopping lists. Action: 'create', 'delete', or 'rename'. Replaces create_shopping_list, delete_shopping_list, and rename_smart_shopping_list.")
+@safe_mcp_tool
+async def manage_shopping_list(action: str, list_id: Optional[str] = None, name: Optional[str] = None) -> dict:
+    try:
+        if action == "create":
+            if not name:
+                raise ToolError("name is required for create action")
+            result = await service.create_shopping_list(name=name)
+        elif action == "delete":
+            if not list_id:
+                raise ToolError("list_id is required for delete action")
+            result = await service.delete_shopping_list(shopping_list_id=list_id)
+        elif action == "rename":
+            if not list_id or not name:
+                raise ToolError("list_id and name are required for rename action")
+            result = await service.rename_smart_shopping_list(list_id=list_id, name=name)
+        else:
+            raise ToolError(f"Unknown action: {action}")
+        return result
+    except CoopAPIError as e:
+        raise ToolError(str(e))
+    except Exception as e:
+        raise ToolError(f"Failed to manage shopping list: {e}")
+
+
+
+@mcp.tool(name="manage_list_item", description="Handles items across list types. Action: 'add', 'update', 'delete', or 'toggle'. Replaces add_shopping_list_item, update_shopping_list_item, delete_shopping_list_item, and toggle_shopping_list_item.")
+@safe_mcp_tool
+async def manage_list_item(action: str, list_id: str, item_id: Optional[str] = None, product_name: Optional[str] = None, quantity: Optional[float] = None, checked: Optional[bool] = None) -> dict:
+    try:
+        if action == "add":
+            if not product_name:
+                raise ToolError("product_name is required for add action")
+            result = await service.add_shopping_list_item(shopping_list_id=list_id, name=product_name, quantity=quantity)
+        elif action == "update":
+            if not item_id:
+                raise ToolError("item_id is required for update action")
+            result = await service.update_shopping_list_item(shopping_list_id=list_id, product_id=item_id, name=product_name, quantity=quantity)
+        elif action == "delete":
+            if not item_id:
+                raise ToolError("item_id is required for delete action")
+            result = await service.delete_shopping_list_item(shopping_list_id=list_id, product_id=item_id)
+        elif action == "toggle":
+            if item_id is None or checked is None:
+                raise ToolError("item_id and checked are required for toggle action")
+            result = await service.toggle_shopping_list_item(shopping_list_id=list_id, product_id=item_id, is_checked=checked)
+        else:
+            raise ToolError(f"Unknown action: {action}")
+        return result
+    except CoopAPIError as e:
+        raise ToolError(str(e))
+    except Exception as e:
+        raise ToolError(f"Failed to manage list item: {e}")
+
+
+
+@mcp.tool(name="get_offers", description="Combined personal and store offers with offer_type parameter. Replaces get_personal_offers and get_store_offers.")
+@safe_mcp_tool
+async def get_offers(offer_type: str = "personal") -> dict:
+    try:
+        if offer_type == "store":
+            result = await service.get_store_offers()
+        else:
+            result = await service.get_personal_offers()
+        return result
+    except CoopAPIError as e:
+        raise ToolError(str(e))
+    except Exception as e:
+        raise ToolError(f"Failed to get offers: {e}")
+
+
+
+@mcp.tool(name="add_offer_to_list", description="Unified addition of an offer to any list type. Replaces add_offer_to_shopping_list.")
+@safe_mcp_tool
+async def add_offer_to_list(offer_id: str, list_id: str) -> dict:
+    try:
+        result = await service.add_offer_to_shopping_list(shopping_list_id=list_id, offer=offer_id)
+        return result
+    except CoopAPIError as e:
+        raise ToolError(str(e))
+    except Exception as e:
+        raise ToolError(f"Failed to add offer to list: {e}")
+
+
+
+@mcp.tool(name="update_recipe_comment", description="Updates an existing recipe comment.")
+@safe_mcp_tool
+async def update_recipe_comment(comment_id: str, content: str) -> dict:
+    try:
+        result = await service.update_recipe_comment(comment_id=comment_id, content=content)
+        return result
+    except CoopAPIError as e:
+        raise ToolError(str(e))
+    except Exception as e:
+        raise ToolError(f"Failed to update recipe comment: {e}")
+
+
+
+@mcp.tool(name="delete_recipe_comment", description="Deletes a recipe comment.")
+@safe_mcp_tool
+async def delete_recipe_comment(comment_id: str) -> dict:
+    try:
+        result = await service.delete_recipe_comment(comment_id=comment_id)
+        return result
+    except CoopAPIError as e:
+        raise ToolError(str(e))
+    except Exception as e:
+        raise ToolError(f"Failed to delete recipe comment: {e}")
+
+
+
+@mcp.tool(name="add_favorite_recipe", description="Saves a recipe to favorites. Replaces save_favorite_recipe.")
+@safe_mcp_tool
+async def add_favorite_recipe(recipe_id: str) -> dict:
+    try:
+        result = await service.save_favorite_recipe(recipe_id=recipe_id)
+        return result
+    except CoopAPIError as e:
+        raise ToolError(str(e))
+    except Exception as e:
+        raise ToolError(f"Failed to add favorite recipe: {e}")
+
+

@@ -1460,6 +1460,20 @@ async def get_favorite_recipes() -> dict[str, Any]:
 async def save_favorite_recipe(recipe_id: str | int) -> dict[str, Any]:
     return {"success": True, "favorite": bool(await get_client().save_favorite_recipe(recipe_id))}
 
+async def update_recipe_comment(comment_id: str | int, content: str) -> dict[str, Any]:
+    """Update an existing recipe comment."""
+    client = get_client()
+    result = await client.update_recipe_comment(comment_id=comment_id, content=content)
+    return _plain(result) if not isinstance(result, dict) else result
+
+
+async def delete_recipe_comment(comment_id: str | int) -> dict[str, Any]:
+    """Delete a recipe comment."""
+    client = get_client()
+    result = await client.delete_recipe_comment(comment_id=comment_id)
+    return _plain(result) if not isinstance(result, dict) else result
+
+
 
 async def remove_favorite_recipe(recipe_id: str | int) -> dict[str, Any]:
     # Upstream's boolean is the operation result, not the new favorite
