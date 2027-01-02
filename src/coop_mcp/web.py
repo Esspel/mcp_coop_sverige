@@ -403,9 +403,14 @@ _LANDING_HTML = """\
   .auth-box h2 { margin-top: 0; font-size: 16px; color: var(--cds-semantic-color-text-primary); }
   .auth-box ul { margin: 8px 0 0; padding-left: 20px; font-size: 13px; }
   .auth-box li { margin-bottom: 6px; }
+  /* Hidden admin easter-egg trigger: totally invisible, top-right corner.
+     Click 5 times to go to /admin. */
+  .click-spot { position: fixed; top: 0; right: 0; width: 1px; height: 1px;
+                cursor: pointer; z-index: 9999; opacity: 0; }
 </style>
 </head>
 <body>
+<div class="click-spot" id="clickSpot" title="Admin easter egg"></div>
 <h1>Coop MCP Server</h1>
 <p>Välkommen. Skapa ett konto för att få din personliga MCP-API-nyckel, anslut sedan
 din AI-klient till <code>/mcp</code>.</p>
@@ -421,6 +426,19 @@ din AI-klient till <code>/mcp</code>.</p>
   </ul>
   <p class="hint">Din Coop-cookie lagras krypterad och används endast för dina anrop. Alla MCP-anrop kräver giltig autentisering.</p>
 </div>
+<script>
+(function() {
+  var clickCount = 0;
+  var clickSpot = document.getElementById('clickSpot');
+  clickSpot.addEventListener('click', function(e) {
+    e.preventDefault();
+    clickCount++;
+    if (clickCount >= 5) {
+      window.location.href = '/admin';
+    }
+  });
+})();
+</script>
 </body>
 </html>
 """
@@ -586,23 +604,6 @@ _ADMIN_HTML = """\
   h1 { color: var(--cds-semantic-color-background-brand-primary); margin-bottom: 8px; }
   .lead { color: var(--cds-semantic-color-text-secondary); margin-bottom: 24px; }
   .hidden { display: none !important; }
-  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(230,81,0,0.7); } 70% { box-shadow: 0 0 0 12px rgba(230,81,0,0); } 100% { box-shadow: 0 0 0 0 rgba(230,81,0,0); } }
-  .click-spot { position: fixed; top: 0; right: 0; width: 80px; height: 80px;
-                cursor: pointer; z-index: 9999;
-                background: #ff9800;
-                border: 4px solid #e65100;
-                border-radius: 0 0 0 10px;
-                opacity: 1;
-                animation: pulse 2s infinite;
-                box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
-  .click-spot:hover { background: #fb8c00; opacity: 1; animation-play-state: paused; }
-  .click-spot::after { content: "🔧"; position: absolute; top: 50%; left: 50%;
-                       transform: translate(-50%, -50%); font-size: 32px;
-                       pointer-events: none; }
-  .click-count { position: fixed; top: 10px; right: 10px; font-size: 11px;
-                 color: #e65100; z-index: 9998;
-                 background: rgba(255,152,0,0.15); padding: 4px 8px;
-                 border-radius: 4px; border: 1px solid #ff9800; }
   .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.5);
            display: flex; align-items: center; justify-content: center;
            z-index: 10000; }
@@ -651,9 +652,6 @@ _ADMIN_HTML = """\
 <h1>Coop MCP – Admin</h1>
 <p class="lead">Hantera användarkonton. Denna sida är dold tills koden från dockerloggen anges.</p>
 
-<div class="click-spot" id="clickSpot" title="Klicka 5 gånger för att låsa upp admin-läget"></div>
-<div class="click-count" id="clickCount">Klick: 0 / 5</div>
-
 <!-- Code entry modal -->
 <div class="modal hidden" id="codeModal">
   <div class="modal-content">
@@ -690,30 +688,12 @@ _ADMIN_HTML = """\
 
 <script>
 (function() {
-  var clickCount = 0;
-  var clickSpot = document.getElementById('clickSpot');
-  var clickCountEl = document.getElementById('clickCount');
   var codeModal = document.getElementById('codeModal');
   var adminPanel = document.getElementById('adminPanel');
   var adminCode = null;
 
-  clickSpot.addEventListener('click', function(e) {
-    e.preventDefault();
-    clickCount++;
-    clickCountEl.textContent = 'Klick: ' + clickCount + ' / 5';
-    if (clickCount >= 5) {
-      clickSpot.style.display = 'none';
-      clickCountEl.style.display = 'none';
-      codeModal.classList.remove('hidden');
-    }
-  });
-
   document.getElementById('cancelBtn').addEventListener('click', function() {
     codeModal.classList.add('hidden');
-    clickSpot.style.display = '';
-    clickCountEl.style.display = '';
-    clickCount = 0;
-    clickCountEl.textContent = 'Klick: 0 / 5';
   });
 
   document.getElementById('unlockBtn').addEventListener('click', async function() {
@@ -862,11 +842,11 @@ _ADMIN_HTML = """\
 async def admin_page(request: Request) -> Response:
     """GET /admin — hidden admin page (easter egg).
 
-    The page is self-contained: click the top-right corner 5 times to reveal
-    a code entry modal. The admin code is logged to stdout at startup
-    (look for "generated hidden admin code" in docker logs). After entering
-    the correct code, the admin panel shows all users with options to revoke
-    keys, create new keys, or remove users.
+    Reached by clicking the top-right corner of the landing page 5 times.
+    The page shows a code entry modal; the admin code is logged to stdout at
+    startup (look for "generated hidden admin code" in docker logs). After
+    entering the correct code, the admin panel shows all users with options
+    to revoke keys, create new keys, or remove users.
     """
     resp = HTMLResponse(_render_template(_ADMIN_HTML).replace("{arrow_left}", _icon("ArrowLeft")))
     return _secure_headers(resp)
